@@ -147,8 +147,8 @@ export class Stage {
 
   /** Lower the internal resolution if the machine can't keep up. */
   easeOff(): boolean {
-    if (this.ratio <= 0.6) return false;
-    this.ratio = Math.max(0.6, this.ratio * 0.85);
+    if (this.ratio <= 0.85) return false;
+    this.ratio = Math.max(0.85, this.ratio * 0.9);
     this.resize();
     return true;
   }

@@ -73,7 +73,8 @@ async function main(): Promise<void> {
       else attack.settleTilt(1 / 120);
     }
     attack.draw();
-    times.push(real * 1000);
+    // A paused or background window is not a slow computer
+    if (real < 0.05) times.push(real * 1000);
     if (times.length > 120) times.shift();
     if (times.length === 120) {
       const avg = times.reduce((a, b) => a + b, 0) / 120;
