@@ -44,7 +44,10 @@ export class PerfMonitor {
           this.settledAt = t + 1000;
           this.slowSince = 0;
         }
-        const judging = !!screen && t > this.settledAt && document.hasFocus() && document.getAnimations().length > 0 && this.samples.length === WINDOW;
+        // 3D battles look after their own speed (they lower their sharpness, then switch themselves off).
+        const in3d = !!document.querySelector('.clash-view');
+        if (in3d) this.samples = [];
+        const judging = !in3d && !!screen && t > this.settledAt && document.hasFocus() && document.getAnimations().length > 0 && this.samples.length === WINDOW;
         if (judging && median > BUDGET_MS) this.slowSince ||= t;
         else this.slowSince = 0;
         if (this.slowSince && t - this.slowSince > 3000 && !this.degraded && settings().speed !== 'instant' && settings().autoReduce) this.degrade();

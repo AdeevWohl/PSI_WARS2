@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { loadManifest } from '../assets';
 import { baseCards } from '../data';
-import { Attack, END } from './attack';
+import '../styles/clash.css';
+import { Clash, Effects } from './clash';
 import { Card3D } from './card3d';
 import { Sound } from './sound';
 import { Stage } from './stage';
@@ -16,13 +17,15 @@ async function main(): Promise<void> {
   const stage = new Stage($('host'));
   const [attacker, defender, f1, f2, e1, e2] = await Promise.all(['BU_AA', 'BU_SH', 'BU_CW', 'BU_ML', 'BU_SM', 'BU_GM'].map(card));
   await stage.board();
-  const attack = new Attack(stage, { attacker: attacker!, defender: defender!, friends: [f1!, f2!], foes: [e1!, e2!] }, { a: $('ta'), d: $('td') });
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) attack.shake = 0.15;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const attack = new Clash(stage, new Effects(stage), { attackers: [{ card: attacker!, dies: false }], defenders: [{ card: defender!, dies: true }], friends: [f1!, f2!], foes: [e1!, e2!] },
+    { totals: { att: 7, def: 5 }, shake: calm ? 0.15 : 1, linger: true });
   // Warm up every effect on the heaviest moment, so the first play never stutters
   attack.seek(2.22);
   const warm = stage.calibrate(() => attack.draw());
   attack.reset();
   const sound = new Sound();
+  const score = { attacker: 'Creature', breaks: ['Robot'], struck: 'Robot', core: true, land: attack.land } as const;
   let slow = false;
   let manual = false;
   let playing = false;
@@ -30,7 +33,7 @@ async function main(): Promise<void> {
     manual = false;
     attack.reset();
     playing = true;
-    sound.play(slow ? 0.3 : 1);
+    if (sound.on) sound.play(score, slow ? 0.3 : 1);
   };
   $('replay').onclick = replay;
   window.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -66,7 +69,7 @@ async function main(): Promise<void> {
     last = now;
     if (manual) return;
     attack.mouse.lerp(ptr, 1 - Math.exp(-real * 5));
-    acc += real * (slow && attack.rt < END ? 0.3 : 1);
+    acc += real * (slow && attack.rt < attack.end ? 0.3 : 1);
     while (acc >= 1 / 120) {
       acc -= 1 / 120;
       if (playing || attack.rt < 0.28) attack.step(1 / 120);

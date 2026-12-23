@@ -9,10 +9,11 @@
  */
 import type { Ability, CUType, GameEvent, Seat } from '@psi-wars/shared';
 import type { GameView } from '@psi-wars/engine';
-import { playSfx, type Sfx } from '../audio';
+import { playSfx, sfxVolume, type Sfx } from '../audio';
 import { settings } from '../settings';
 import { createCardEl, updateOverlays } from '../render/card';
 import { BattleStage } from './battle-stage';
+import type { Arena, ArenaUnit } from '../battle3d/arena';
 import { castSpell, type SpellEnv } from './spell-fx';
 import { rules } from '../data';
 import type { Board } from '../render/board';
@@ -36,6 +37,8 @@ export interface PresentEnv {
   onBattle: (ev: GameEvent) => void;
   /** Plain-language narration for one event (null = nothing to say). */
   caption?: (ev: GameEvent) => { text: string; kind?: string } | null;
+  /** The 3D battlefield, once it has loaded (null = use the flat animations). */
+  arena?: () => Arena | null;
 }
 
 /** Events after which the rest of the board re-lays out (cards left or joined a row). */
@@ -146,7 +149,7 @@ export class Presenter {
       try {
         await this.step(ev);
         if (LAYOUT.has(ev.type)) this.releaseReflow(this.reflowScope(ev));
-        if (BEATS.has(ev.type) && !this.tl.instant) await this.tl.wait(HOLD[settings().holdTime] ?? HOLD.normal);
+        if (BEATS.has(ev.type) && !this.tl.instant && !this.seenIn3d(ev)) await this.tl.wait(HOLD[settings().holdTime] ?? HOLD.normal);
       } catch (err) {
         console.warn('animation step failed', ev?.type, err);
       }
@@ -243,23 +246,126 @@ export class Presenter {
       this.stage = null;
     }
     this.fighters.clear();
+    this.clashed.clear();
   }
 
   // ---------- spotlight / showcase ----------
 
-  private openStage(attackId: string): BattleStage | null {
-    if (this.stage?.attackId === attackId) return this.stage;
-    if (!settings().spotlight || this.tl.instant) return null;
+  /** The two sides of a battle, if it is a fight (blocked). */
+  private sidesOf(attackId: string): { att: string[]; def: string[]; attSeat: Seat; defSeat: Seat } | null {
     let f = this.fighters.get(attackId);
     if (!f) {
       const atk = this.view.battle?.attacks.find((a) => a.id === attackId);
       if (atk) f = { att: atk.units, def: atk.blockers, attSeat: atk.seat, defSeat: atk.target };
     }
-    if (!f || !f.att.length || !f.def.length) return null;
+    return f && f.att.length && f.def.length ? f : null;
+  }
+
+  private openStage(attackId: string): BattleStage | null {
+    if (this.stage?.attackId === attackId) return this.stage;
+    if (!settings().spotlight || this.tl.instant) return null;
+    const f = this.sidesOf(attackId);
+    if (!f) return null;
     const host = this.env.layer.parentElement ?? this.env.layer;
     this.stage = new BattleStage(host, this.tl, this.view, attackId, { units: f.att, seat: f.attSeat }, { units: f.def, seat: f.defSeat }, this.env.names);
     this.stage.setUnits(f.att, f.def);
     return this.stage;
+  }
+
+  // ---------- 3D clash ----------
+
+  /** Battles of this batch whose outcome was already shown on the 3D battlefield. */
+  private clashed = new Set<string>();
+  private seenIn3d(e: GameEvent): boolean {
+    return (e.type === 'UnitDestroyed' || (e.type === 'UnitDamaged' && e.cause === 'combat')) && this.clashed.has(String(e.attackId));
+  }
+
+  private arena(): Arena | null {
+    const a = settings().battles3d && !this.tl.instant ? this.env.arena?.() ?? null : null;
+    return a?.ok ? a : null;
+  }
+
+  /** Start loading a battle's cards (called as its dice begin to roll). */
+  private prepareClash(attackId: string): void {
+    const arena = this.arena();
+    const f = arena && this.sidesOf(attackId);
+    if (!f) return;
+    const v = this.view;
+    const res = this.batch.find((x) => x.type === 'BattleResolved' && x.attackId === attackId) as Record<string, any> | undefined;
+    const unit = (uid: string, side?: Record<string, any>): ArenaUnit[] => {
+      const c = v.cards[uid];
+      const def = c && v.defs[c.cardId];
+      if (!def || def.cardType !== 'BattleUnit') return [];
+      const now = v.unitStats[uid];
+      // A lone fighter's exact strengths come with the result (a destroyed unit has none left on the board).
+      const st = (ab: Ability) => side?.[ab]?.strength ?? now?.[ab] ?? null;
+      return [{ uid, def, stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical') } }];
+    };
+    const inFight = new Set([...f.att, ...f.def]);
+    const fighting = new Set((v.battle?.attacks ?? []).flatMap((a) => [...a.units, ...a.blockers]));
+    const beside = (seat: Seat) => (v.players.find((p) => p.seat === seat)?.lab ?? []).filter((u) => !inFight.has(u)).sort((a, b) => Number(fighting.has(b)) - Number(fighting.has(a))).flatMap((u) => unit(u)).slice(0, 2);
+    const side = (units: string[], r?: Record<string, any>) => units.flatMap((u) => unit(u, units.length === 1 ? r : undefined));
+    const att = side(f.att, res?.att);
+    const def = side(f.def, res?.def);
+    if (att.length && def.length) arena.prepare(attackId, { att, def, friends: beside(f.attSeat), foes: beside(f.defSeat) });
+  }
+
+  /** Play a resolved battle on the 3D battlefield. False = not shown; carry on with the flat version. */
+  private async playClash(e: GameEvent, stage: BattleStage | null): Promise<boolean> {
+    const arena = this.arena();
+    const id = String(e.attackId);
+    const f = this.sidesOf(id);
+    if (!arena || !f) return false;
+    this.prepareClash(id);
+    const att = e.att as Record<string, any>;
+    const def = e.def as Record<string, any>;
+    const mine = this.batch.slice(this.idx + 1).filter((x) => String(x.attackId) === id);
+    const damaged = mine.filter((x) => x.type === 'UnitDamaged' && x.cause === 'combat');
+    const dead = new Set(mine.filter((x) => x.type === 'UnitDestroyed').map((x) => String(x.uid)));
+    if (att.destroyed) for (const u of f.att) dead.add(u);
+    if (def.destroyed) for (const u of f.def) dead.add(u);
+    const hurt = new Map(damaged.filter((x) => !x.lethal).map((x) => [String(x.uid), Number(x.amount)] as const));
+    const bare = stage ? null : this.temp(h('div', { class: 'battle-stage', 'aria-hidden': 'true' }));
+    const [host, before] = stage ? stage.slot : [bare!, null];
+    const s = settings();
+    try {
+      const shown = await arena.play(id, host, before, {
+        dead, hurt, totals: { att: att.physical?.total ?? null, def: def.physical?.total ?? null },
+        // Your own units fight from the near side
+        dir: def.seat === this.viewer ? 1 : -1,
+        seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 2026 + this.idx + Number(att.physical?.total ?? 0) * 97),
+      }, {
+        speed: 1 / this.tl.factor(),
+        shake: { off: 0, subtle: 0.6, full: 1 }[s.shake],
+        amount: { off: 0, reduced: 0.45, full: 1 }[s.particles],
+        volume: sfxVolume(),
+        onOutcome: () => stage?.outcome(e, damaged),
+        until: (p, ms) => this.tl.until(p, ms),
+      });
+      if (!shown) return false;
+      this.clashed.add(id);
+      // The fallen have already broken apart: clear their stand-ins before the board shows again
+      for (const uid of dead) {
+        this.ghosts.get(uid)?.remove();
+        this.ghosts.delete(uid);
+        const el = this.el(uid);
+        if (el) {
+          el.style.opacity = '0';
+          this.hidden.add(el);
+        }
+      }
+      if (stage) {
+        await stage.close(dead.size ? 250 : 700);
+        this.stage = null;
+      } else if (!this.tl.instant) await this.tl.done(this.tl.animate(bare!, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.std, easing: EASE.inQuad, fill: 'forwards' }));
+      arena.hide();
+      return true;
+    } finally {
+      if (bare) {
+        bare.remove();
+        this.temps.delete(bare);
+      }
+    }
   }
 
   /** A played card is shown large in the middle first, then flies to where it goes. */
@@ -653,6 +759,7 @@ export class Presenter {
         return;
       }
       case 'UnitDamaged': {
+        if (this.seenIn3d(e)) return;
         // A unit killed outright is already off the board: aim at its stand-in at the old spot.
         const el = this.el(e.uid) ?? this.ghosts.get(String(e.uid));
         this.sfx('damage');
@@ -858,6 +965,7 @@ export class Presenter {
       }
       case 'DiceRolled': {
         const stage = this.openStage(String(e.attackId));
+        this.prepareClash(String(e.attackId));
         if (stage && !tl.instant) {
           await tl.wait(DUR.travel);
           // This battle's later events in this batch (up to its result), for step-by-step play.
@@ -958,9 +1066,20 @@ export class Presenter {
       case 'BattleResolved': {
         this.env.onBattle(e);
         const stage = this.openStage(String(e.attackId));
+        const in3d = !!this.arena();
         if (stage) {
-          await stage.resolved(e);
+          await stage.resolved(e, !in3d);
           await tl.wait(500);
+          if (in3d && !(await this.playClash(e, stage))) {
+            stage.outcome(e);
+            await tl.wait(500);
+          }
+          this.diceBox?.remove();
+          this.diceBox = null;
+          this.dice.clear();
+          return;
+        }
+        if (in3d && (await this.playClash(e, null))) {
           this.diceBox?.remove();
           this.diceBox = null;
           this.dice.clear();
@@ -983,8 +1102,19 @@ export class Presenter {
         const uid = String(e.uid);
         const b = this.start.before.get(uid);
         const a = anchorsOf(e.seat);
-        this.sfx('destroy');
         const real = this.el(uid);
+        if (this.seenIn3d(e)) {
+          // Already shattered in 3D: it simply turns up in the discard pile
+          this.pins.get(uid)?.finish();
+          this.pins.delete(uid);
+          if (real) {
+            this.hidden.delete(real);
+            real.style.opacity = '';
+            if (!tl.instant) tl.animate(real, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std });
+          }
+          return;
+        }
+        this.sfx('destroy');
         let shell = this.ghosts.get(uid);
         if (!shell && real && b) {
           shell = this.ghost(real.cloneNode(true) as HTMLElement, b);

@@ -50,7 +50,7 @@ export function shards(at: Pt, r: Rng, n = 54): Shard[] {
 }
 
 /** R = crack, G = when it appears (spreads out from the impact), B = claw gouges. */
-export function crackTexture(list: Shard[], at: Pt, claws: Pt[][], r: Rng): THREE.CanvasTexture {
+export function crackTexture(list: Shard[], at: Pt, claws: Pt[][], r: Rng, dent?: Pt): THREE.CanvasTexture {
   const S = 640;
   const cv = document.createElement('canvas');
   cv.width = S;
@@ -94,5 +94,28 @@ export function crackTexture(list: Shard[], at: Pt, claws: Pt[][], r: Rng): THRE
       [...side(1), ...side(-1).reverse()].forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p)));
       g.fill();
     }
+  if (dent) {
+    // A crushing blow: bare metal scuffed in a ring round a dark hollow
+    const [x, y] = px(dent);
+    for (let i = 0; i < 5; i++) {
+      const R = S * (0.2 - i * 0.028);
+      const o = g.createRadialGradient(x + (r() - 0.5) * 16, y + (r() - 0.5) * 16, R * 0.25, x, y, R);
+      o.addColorStop(0, `rgb(0,0,${15 + i * 5})`);
+      o.addColorStop(0.7, 'rgb(0,0,12)');
+      o.addColorStop(1, 'rgb(0,0,0)');
+      g.fillStyle = o;
+      g.fillRect(x - R, y - R, R * 2, R * 2);
+    }
+    g.strokeStyle = 'rgb(0,0,56)';
+    for (let i = 0; i < 26; i++) {
+      const a = r() * 6.283;
+      const d = S * (0.09 + r() * 0.07);
+      g.lineWidth = 1 + r() * 3;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      g.lineTo(x + Math.cos(a) * d * (1.2 + r() * 0.8), y + Math.sin(a) * d * (1.2 + r() * 0.8));
+      g.stroke();
+    }
+  }
   return new THREE.CanvasTexture(cv);
 }

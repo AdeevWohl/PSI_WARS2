@@ -139,6 +139,7 @@ It reports the win rate of each deck (and per seat order), the first-player win 
 - **"Port 8787 (or 5173) is already in use"** — an earlier copy is still running. Close that terminal window, or run the server on another port: `$env:PORT=8788; npm run serve`, then tunnel to `http://localhost:8788`.
 - **"This room runs game version …"** when joining — the host updated the game. Refresh the page (Ctrl+F5) and join again.
 - **A friend can't reach the room** — everyone must use the same address (the tunnel or workers.dev address), not `localhost`. Quick Tunnel addresses change every time the tunnel restarts.
+- **Only the 3D battles feel slow** — Settings → turn off **3D battles**. Everything else stays the same.
 - **The game feels slow on an older laptop** — Settings → **Performance preset**. The game also switches to it automatically if animations drop below about 40 frames per second, and tells you (with an Undo button).
 - **Start over with the standard cards** — if a custom card balance is in force, the main menu says so and has a **Use standard cards** button.
 

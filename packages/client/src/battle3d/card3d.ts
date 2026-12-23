@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import type { CardDef } from '@psi-wars/engine';
 import { artAspect, artUrl } from '../assets';
-import { CARD_H, drawFace, type Face } from './face';
+import { cropFor } from '../render/crops';
+import { CARD_H, drawFace, type Face, type LiveStats } from './face';
 
 export const RATIO = CARD_H / 100;
 export const THICK = 0.035;
@@ -67,12 +68,37 @@ export function plate(poly: Pt[], c: Pt = [0, 0], thick = THICK): THREE.BufferGe
   return g;
 }
 
-const load = (url: string, srgb: boolean) =>
-  new THREE.TextureLoader().loadAsync(url).then((t) => {
+/** Paintings and depth maps, shared between cards; the least recently used ones are let go. */
+const textures = new Map<string, Promise<THREE.Texture>>();
+const KEEP = 24;
+function load(url: string, srgb: boolean): Promise<THREE.Texture> {
+  const had = textures.get(url);
+  if (had) {
+    textures.delete(url);
+    textures.set(url, had);
+    return had;
+  }
+  const p = new THREE.TextureLoader().loadAsync(url).then((t) => {
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     return t;
   });
+  p.catch(() => textures.delete(url));
+  textures.set(url, p);
+  return p;
+}
+/** Free paintings nobody has used for a while. Call only when no cards are on the table. */
+export function trimTextures(): void {
+  for (const [url, p] of [...textures].slice(0, Math.max(0, textures.size - KEEP))) {
+    textures.delete(url);
+    void p.then((t) => t.dispose(), () => {});
+  }
+}
+const pixel = (v: number): THREE.DataTexture => {
+  const t = new THREE.DataTexture(new Uint8Array([v, v, v, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
 
 function fromCanvas(c: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
@@ -84,7 +110,7 @@ function fromCanvas(c: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture {
 const FRAG_HEAD = /* glsl */ `
 uniform sampler2D uArt, uDepth, uFrame, uSurface, uCrack;
 uniform vec4 uWin, uMap;
-uniform vec3 uCoreColor;
+uniform vec3 uCoreColor, uDeadColor;
 uniform float uParallax, uCrackT, uGouge, uCore, uDead, uFlash, uDissolve;
 varying vec3 vViewL;
 vec2 artUV(vec2 w, vec2 shift) { vec2 p = w + shift / uWin.zw; return vec2(p.x * uMap.x + uMap.z, 1. - (p.y * uMap.y + uMap.w)); }
@@ -112,11 +138,21 @@ base = mix(base, vec3(.012, .01, .014), clamp(crack * 1.2, 0., 1.));
 base = mix(base, vec3(.62, .53, .46), smoothstep(.15, .5, gouge) * .8);
 base = mix(base, vec3(.02), smoothstep(.55, .9, gouge));
 float lum = dot(base, vec3(.3, .59, .11));
-base = mix(base, lum * vec3(.60, .40, .27), uDead);
+base = mix(base, lum * uDeadColor, uDead);
 float grain = vnoise(vUv * vec2(26., 36.)) * .7 + vnoise(vUv * vec2(80., 110.)) * .3;
 if (grain < uDissolve) discard;
 diffuseColor.rgb = base;
 `;
+
+export type Kind = 'Creature' | 'Robot' | 'Cyborg';
+export const kindOf = (d: CardDef): Kind => (d.unitType as Kind) ?? 'Creature';
+/** What a unit is made of: the light in its cracks, how it looks when it dies, and the plate behind the paint. */
+const KIND: Record<Kind, { core: string; dead: [number, number, number]; side: string }> = {
+  Robot: { core: '#2fd58a', dead: [0.6, 0.4, 0.27], side: '#4a4745' }, // green filigree; rusts
+  Creature: { core: '#a8231c', dead: [0.52, 0.48, 0.42], side: '#5a4238' }, // fever red; goes to bone ash
+  Cyborg: { core: '#ff2fae', dead: [0.42, 0.42, 0.47], side: '#4b4552' }, // Quickmetal; dulls to lead
+};
+let whole: THREE.BufferGeometry | null = null;
 
 export class Card3D {
   readonly group = new THREE.Group();
@@ -126,13 +162,13 @@ export class Card3D {
   readonly side: THREE.MeshStandardMaterial;
 
   private constructor(readonly def: CardDef, readonly face: Face, art: THREE.Texture, depth: THREE.Texture) {
+    const kind = KIND[kindOf(def)];
     this.u = {
       uArt: { value: art }, uDepth: { value: depth }, uFrame: { value: fromCanvas(face.frame, true) }, uSurface: { value: fromCanvas(face.surface, false) },
-      uCrack: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uWin: { value: new THREE.Vector4(...face.win) }, uMap: { value: new THREE.Vector4(...face.map) },
-      uCoreColor: { value: new THREE.Color('#ff2fae') }, uParallax: { value: 13 }, uCrackT: { value: -1 }, uGouge: { value: 0 }, uCore: { value: 0 },
+      uCrack: { value: pixel(0) }, uWin: { value: new THREE.Vector4(...face.win) }, uMap: { value: new THREE.Vector4(...face.map) },
+      uCoreColor: { value: new THREE.Color(kind.core) }, uDeadColor: { value: new THREE.Vector3(...kind.dead) }, uParallax: { value: 13 }, uCrackT: { value: -1 }, uGouge: { value: 0 }, uCore: { value: 0 },
       uDead: { value: 0 }, uFlash: { value: 0 }, uDissolve: { value: -1 },
     };
-    (this.u.uCrack!.value as THREE.DataTexture).needsUpdate = true;
     this.front = new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 });
     this.front.defines = { ...this.front.defines, USE_UV: '' };
     this.front.onBeforeCompile = (sh) => {
@@ -146,15 +182,32 @@ export class Card3D {
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= mix(.12, 1., fr.a);\nreflectedLight.indirectSpecular *= mix(.12, 1., fr.a);')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += base * mix(.26, .12, fr.a) * (1. - uDead) + uCoreColor * crack * uCore + vec3(1., .96, .9) * uFlash;');
     };
-    this.side = new THREE.MeshStandardMaterial({ color: '#4a4745', metalness: 0.5, roughness: 0.62 });
-    this.mesh = new THREE.Mesh(plate(outline()), [this.front, this.side]);
+    this.side = new THREE.MeshStandardMaterial({ color: kind.side, metalness: 0.5, roughness: 0.62 });
+    this.mesh = new THREE.Mesh((whole ??= plate(outline())), [this.front, this.side]);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.group.add(this.mesh);
   }
 
-  static async create(def: CardDef): Promise<Card3D> {
-    const [art, depth] = await Promise.all([load(artUrl(def.art, 'lg')!, true), load(`battle/depth-${def.id}.webp`, false)]);
-    return new Card3D(def, drawFace(def, artAspect(def.art)), art, depth);
+  /** `sharp` cards carry readable text; bystanders use smaller pictures. */
+  static async create(def: CardDef, live: LiveStats = {}, sharp = true): Promise<Card3D> {
+    const url = artUrl(def.art, sharp ? 'lg' : 'md');
+    const [art, depth] = await Promise.all([url ? load(url, true).catch(() => pixel(30)) : pixel(30), load(`battle/depth-${def.id}.webp`, false).catch(() => pixel(180))]);
+    return new Card3D(def, drawFace(def, artAspect(def.art), live, sharp ? 10.24 : 6), art, depth);
+  }
+
+  /** Where the subject's body is, for cracks to spread from. */
+  get heart(): Pt {
+    if (this.def.id === 'BU_SH') return this.artPoint(0.505, 0.36); // the caged seed core
+    const crop = cropFor(this.def.art);
+    return this.artPoint(crop.bottom === 1 ? 0.5 : 0.58, crop.fy);
+  }
+
+  /** Free what belongs to this card alone (paintings are shared). */
+  dispose(): void {
+    this.group.removeFromParent();
+    for (const k of ['uFrame', 'uSurface', 'uCrack']) (this.u[k]!.value as THREE.Texture).dispose();
+    this.front.dispose();
+    this.side.dispose();
   }
 
   /** Card-space position of a point in the painting (fractions of the image, from its top-left). */

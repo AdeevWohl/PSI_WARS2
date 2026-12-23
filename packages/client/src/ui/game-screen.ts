@@ -11,6 +11,7 @@ import { renderBreakdown } from '../render/breakdown';
 import { createCardEl, updateOverlays } from '../render/card';
 import { eventLine, Namer } from '../render/log';
 import { onSettings, settings, speedFactor } from '../settings';
+import type { Arena } from '../battle3d/arena';
 import type { GameSource } from '../game/source';
 import { Controller } from './controller';
 import { DragManager } from './drag';
@@ -125,6 +126,7 @@ export class GameScreen {
         this.namer.learnEvent(ev);
         return eventLine(ev, (s) => this.nameOf(s), this.namer, this.lastView?.viewer ?? null, 'normal');
       },
+      arena: () => this.arena,
     });
     if (opts.aiSeed) this.aiRng = seedRng(opts.aiSeed);
     if (opts.tutorial) this.el.append(opts.tutorial.el);
@@ -250,8 +252,20 @@ export class GameScreen {
     this.el.remove();
   }
 
+  private arena: Arena | null = null;
+  private arenaAsked = false;
+  /** Fetch the 3D battlefield in the background; battles use the flat version until it is ready. */
+  private loadArena(): void {
+    if (this.arenaAsked || !settings().battles3d || speedFactor() === 0) return;
+    this.arenaAsked = true;
+    setTimeout(() => {
+      import('../battle3d/arena').then((m) => m.Arena.get()).then((a) => (this.arena = a), (e) => console.warn('3D battles could not load:', e));
+    }, 1200);
+  }
+
   private applyLocalSettings(): void {
     const s = settings();
+    this.loadArena();
     this.preview.enabled = s.zoomOnHover;
     this.preview.size = s.zoomSize;
     if (!this.playing) this.render();

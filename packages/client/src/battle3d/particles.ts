@@ -10,8 +10,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const C = new THREE.Color();
 const E = new THREE.Euler();
 
-interface P { life: number; max: number; p: THREE.Vector3; v: THREE.Vector3; size: number; r: THREE.Vector3; w: THREE.Vector3; heat: number; grow: number; a: number }
-const blank = (): P => ({ life: 0, max: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), size: 1, r: new THREE.Vector3(), w: new THREE.Vector3(), heat: 1, grow: 0, a: 1 });
+interface P { life: number; max: number; p: THREE.Vector3; v: THREE.Vector3; size: number; r: THREE.Vector3; w: THREE.Vector3; heat: number; grow: number; a: number; i: number }
+const blank = (_: unknown, i: number): P => ({ i, life: 0, max: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), size: 1, r: new THREE.Vector3(), w: new THREE.Vector3(), heat: 1, grow: 0, a: 1 });
 
 abstract class Pool {
   protected list: P[];
@@ -89,16 +89,17 @@ export class Sparks extends Pool {
 /** Chips of scrap and stone that bounce and come to rest on the table. */
 export class Chips extends Pool {
   readonly mesh: THREE.InstancedMesh;
-  constructor(readonly palette: string[], n = 220) {
+  constructor(n = 220) {
     super(n);
     this.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0).scale(1, 0.45, 0.7), new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.25, flatShading: true }), n);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
-    for (let i = 0; i < n; i++) this.mesh.setColorAt(i, C.set(palette[i % palette.length]!));
+    for (let i = 0; i < n; i++) this.mesh.setColorAt(i, C.set(0x555555));
   }
-  burst(r: Rng, n: number, at: THREE.Vector3, box: [number, number], v: (dx: number, dz: number) => [number, number, number], size = 1): void {
+  burst(r: Rng, n: number, at: THREE.Vector3, box: [number, number], v: (dx: number, dz: number) => [number, number, number], size: number, palette: string[]): void {
     for (let i = 0; i < n; i++) {
       const p = this.take();
+      this.mesh.setColorAt(p.i, C.set(palette[Math.floor(r() * palette.length)]!));
       p.max = p.life = 2.2 + r() * 1.6;
       const dx = (r() - 0.5) * box[0];
       const dz = (r() - 0.5) * box[1];
@@ -131,6 +132,7 @@ export class Chips extends Pool {
       this.mesh.setMatrixAt(i, M);
     });
     this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
   }
 }
 

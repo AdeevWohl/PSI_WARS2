@@ -57,6 +57,7 @@ export function settingsPanel(onClose?: () => void): HTMLElement {
         row('Dice', select('dice', [{ value: '3d', label: '3D' }, { value: '2d', label: '2D flip' }, { value: 'instant', label: 'Instant result' }])),
         row('Showcase played cards', select('showcase', [{ value: 'on', label: 'All cards' }, { value: 'opponents', label: "Opponents' cards only" }, { value: 'off', label: 'Off' }]), 'a played card is shown large in the middle first'),
         row('Battle spotlight', toggle('spotlight'), 'each battle is shown big in the centre, step by step'),
+        row('3D battles', toggle('battles3d'), 'each battle’s outcome plays out on the 3D battlefield; off = flat cards'),
         row('Hold time', select('holdTime', [{ value: 'short', label: 'Short' }, { value: 'normal', label: 'Normal' }, { value: 'long', label: 'Long' }]), 'pause after each action so you can read what happened'),
         row('Reduced motion', toggle('reducedMotion'), 'master switch: instant animations, no particles or shake'),
       ),

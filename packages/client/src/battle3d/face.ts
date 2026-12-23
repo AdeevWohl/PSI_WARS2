@@ -1,10 +1,10 @@
 /** Draws a card's frame to canvas for the 3D battlefield. Same layout as the live DOM card (card.css, .lf). */
 import type { CardDef } from '@psi-wars/engine';
+import type { Ability } from '@psi-wars/shared';
 import { boxesFor, costPips, textMode } from '../render/card';
 import { cropFor } from '../render/crops';
 
 export const CARD_H = 138.07; // card height when the width is 100
-const PX = 10.24;
 const TINT: Record<string, string> = { Creature: '#ff8a4c', Robot: '#4fd1ff', Cyborg: '#c77dff' };
 const CU: Record<string, string> = { G: '#3ddc5c', B: '#3aa0ff', R: '#ff4a4a', P: '#b867ff' };
 const BOX: Record<string, string> = { cyber: '#2fae49', psionic: '#2f86dc', physical: '#d63b3b' };
@@ -19,16 +19,19 @@ export interface Face {
   map: [number, number, number, number];
 }
 
-function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** Strengths to print instead of the card's own (already resolved X, bonuses, damage). */
+export type LiveStats = Partial<Record<Ability, number | string | null>>;
+
+function canvas(px: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
-  c.width = Math.round(100 * PX);
-  c.height = Math.round(CARD_H * PX);
+  c.width = Math.round(100 * px);
+  c.height = Math.round(CARD_H * px);
   const g = c.getContext('2d')!;
-  g.scale(PX, PX);
+  g.scale(px, px);
   return [c, g];
 }
 
-export function drawFace(def: CardDef, aspect: number): Face {
+export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px = 10.24): Face {
   const tint = TINT[def.unitType ?? ''] ?? '#4fd1ff';
   const mode = textMode(def.text ?? '');
   const tp = { none: 0, s: 18, m: 31, l: 8.5 }[mode];
@@ -38,8 +41,8 @@ export function drawFace(def: CardDef, aspect: number): Face {
   const artH = CARD_H - 2 - (bName + 9.3);
   const fromBottom = (b: number, h: number) => CARD_H - b - h;
 
-  const [frame, g] = canvas();
-  const [surface, m] = canvas();
+  const [frame, g] = canvas(px);
+  const [surface, m] = canvas(px / 3);
   const round = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
     c.beginPath();
     c.roundRect(x, y, w, h, r);
@@ -115,9 +118,12 @@ export function drawFace(def: CardDef, aspect: number): Face {
     m.fillStyle = 'rgb(120,80,0)';
     round(m, x, sy, bw, 12.5, 2);
     m.fill();
-    g.fillStyle = '#fff';
+    const base = def.stats![ab];
+    const now = live[ab] ?? base;
+    const up = Number(now) - Number(base);
+    g.fillStyle = up > 0 ? '#c9ffd2' : up < 0 ? '#ffc9b0' : '#fff';
     g.font = '800 9px Orbitron';
-    g.fillText(String(def.stats![ab]), x + bw / 2, sy + 6.9);
+    g.fillText(String(now), x + bw / 2, sy + 6.9, bw - 4);
   });
   // Type line
   g.fillStyle = tint;
@@ -148,10 +154,6 @@ export function drawFace(def: CardDef, aspect: number): Face {
     }
     g.textAlign = 'left';
     lines.forEach((l, i) => g.fillText(l, 7, top + 2.4 + size * 1.22 * (i + 0.5)));
-  } else if (mode === 'l') {
-    g.fillStyle = '#e8eef8';
-    g.font = '800 4.6px Orbitron';
-    g.fillText('DESCRIPTION', 50, fromBottom(3, tp) + 4.2);
   }
   // Cost
   costPips(def.cost).forEach((p, i) => {
@@ -178,10 +180,14 @@ export function drawFace(def: CardDef, aspect: number): Face {
     g.stroke();
   });
 
-  // Cover the window like the DOM card does, 5% oversized so the parallax has paint to reveal.
+  // Cover the window like the DOM card does, slightly oversized so the parallax has paint to reveal.
+  // Old printed cards sit against their right edge, so the printed cost strip stays out of view.
   const crop = cropFor(def.art);
-  const iw = Math.max(win[2], win[3] / aspect) * 1.05;
+  const full = crop.bottom === 1;
+  const iw = full ? Math.max(win[2], win[3] / aspect) * 1.05 : win[2] * crop.z * 1.03;
   const ih = iw * aspect;
-  const top = Math.min(-win[3] * 0.02, Math.max(win[3] * 1.02 - ih, win[3] / 2 - crop.fy * ih));
-  return { frame, surface, win, map: [win[2] / iw, win[3] / ih, (1 - win[2] / iw) / 2, -top / ih] };
+  const slack = win[3] * (full ? 0.02 : 0.01);
+  const top = Math.min(-slack, Math.max(win[3] + (full ? slack : 0) - ih * (crop.bottom ?? 0.76), win[3] / 2 - crop.fy * ih));
+  const left = full ? (1 - win[2] / iw) / 2 : 0.99 - win[2] / iw;
+  return { frame, surface, win, map: [win[2] / iw, win[3] / ih, left, -top / ih] };
 }

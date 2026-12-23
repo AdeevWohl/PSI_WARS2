@@ -10,7 +10,6 @@
     <style>
       html, body { margin: 0; height: 100%; background: #07080c; overflow: hidden; color: #e6eefc; font-family: 'Exo 2', 'Segoe UI', sans-serif; }
       #host { position: fixed; inset: 0; } #host canvas { display: block; }
-      .total { position: fixed; left: 0; top: 0; opacity: 0; pointer-events: none; font: 900 clamp(40px, 6vw, 96px) / 1 Orbitron, sans-serif; color: #fff; -webkit-text-stroke: .05em #1b0d0b; paint-order: stroke fill; text-shadow: 0 .05em .14em rgba(0, 0, 0, .85); }
       .bar { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; display: flex; gap: 8px; }
       .bar button, .bar a { font: 700 14px 'Exo 2', sans-serif; color: #e6eefc; background: rgba(12, 16, 26, .82); border: 1px solid #4a566c; border-radius: 6px; padding: 9px 15px; cursor: pointer; text-decoration: none; }
       .bar button:hover, .bar a:hover { background: #26324a; } .bar button:focus-visible, .bar a:focus-visible { outline: 2px solid #ffc857; outline-offset: 2px; }
@@ -20,8 +19,6 @@
   </head>
   <body>
     <div id="host"></div>
-    <div class="total" id="ta">7</div>
-    <div class="total" id="td">5</div>
     <div class="bar">
       <button class="main" id="replay">Replay attack</button>
       <button id="slow" aria-pressed="false">Slow motion</button>

@@ -79,6 +79,11 @@ export class BattleStage {
     return el;
   }
 
+  /** The 3D view goes above the panel and below the result line. */
+  get slot(): [HTMLElement, Element] {
+    return [this.el, this.result];
+  }
+
   /** Where the dice for one ability and side go (null if this stage is closed). */
   dieSlot(side: 'att' | 'def', ab: Ability): HTMLElement | null {
     if (this.closed) return null;
@@ -235,8 +240,8 @@ export class BattleStage {
     else this.tl.done(this.tl.animate(tag, [{ transform: 'translate(-50%, -50%) scale(1.8)', opacity: 0 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.15 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.7 }, { transform: 'translate(-50%, -50%) scale(0.85)', opacity: 0 }], { duration: 1700, easing: 'ease-out', fill: 'forwards' })).then(() => tag.remove());
   }
 
-  /** Reveal each battle's maths in turn, then say what happened. */
-  async resolved(e: GameEvent): Promise<void> {
+  /** Reveal each battle's maths in turn, then say what happened (unless the 3D clash will show it). */
+  async resolved(e: GameEvent, tell = true): Promise<void> {
     type Part = { strength: number; die: number; total: number; side5?: number } | null;
     const att = e.att as Record<string, any>;
     const def = e.def as Record<string, any>;
@@ -275,6 +280,14 @@ export class BattleStage {
         await this.tl.wait(260);
       }
     }
+    if (tell) this.outcome(e);
+  }
+
+  /** Say how the battle ended, in words. */
+  outcome(e: GameEvent, damaged: GameEvent[] = []): void {
+    const att = e.att as Record<string, any>;
+    const def = e.def as Record<string, any>;
+    const winners = e.winners as Record<Ability, 'att' | 'def' | null>;
     const names = (side: 'att' | 'def') => ((side === 'att' ? att : def).units as string[]).map((u) => this.cardName(u)).join(' + ');
     let text: string;
     if (att.destroyed && def.destroyed) text = 'Both are destroyed';
@@ -283,6 +296,11 @@ export class BattleStage {
     else if (att.disoriented && def.disoriented) text = 'Both are Disoriented — nothing is destroyed';
     else if (winners.physical && (winners.physical === 'att' ? att.disoriented : def.disoriented)) text = `${names(winners.physical)} wins on Physical but is Disoriented — it can’t destroy`;
     else text = 'A tie on Physical — nothing is destroyed';
+    const hit = damaged[0];
+    if (hit) {
+      const total = damaged.reduce((n, d) => n + Number(d.amount), 0);
+      text = `${names(winners.physical!)} is Disoriented: it can’t destroy, and takes ${total} damage${hit.lethal ? ' — destroyed' : ''}`;
+    }
     this.say(text);
     for (const side of ['att', 'def'] as const) {
       if ((side === 'att' ? att : def).destroyed) {

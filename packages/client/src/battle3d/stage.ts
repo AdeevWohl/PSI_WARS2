@@ -66,6 +66,7 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+    Object.assign(this.renderer.domElement.style, { display: 'block', width: '100%', height: '100%' });
     host.appendChild(this.renderer.domElement);
     this.scene.background = new THREE.Color('#07080c');
     this.scene.fog = new THREE.Fog('#0b0c12', 19, 34);
@@ -109,11 +110,13 @@ export class Stage {
   }
 
   resize(): void {
-    const w = this.host.clientWidth || 1280;
-    const h = this.host.clientHeight || 720;
+    // On-screen size: the game scales its whole 1920x1080 stage to fit the window
+    const box = this.host.getBoundingClientRect();
+    const w = Math.round(box.width) || 1280;
+    const h = Math.round(box.height) || 720;
     this.camera.aspect = w / h;
     this.renderer.setPixelRatio(this.ratio);
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(this.ratio);
     this.composer.setSize(w, h);
     this.bloom.setSize((w * this.ratio) / 4, (h * this.ratio) / 4);
@@ -123,6 +126,10 @@ export class Stage {
 
   get sharpness(): number {
     return this.ratio;
+  }
+  set sharpness(r: number) {
+    this.ratio = Math.min(Math.max(1, devicePixelRatio), Math.max(0.85, r));
+    this.resize();
   }
 
   /** Time `draw` at falling resolutions and keep the first that leaves headroom at 60 fps (never below full size: card text must stay sharp). */

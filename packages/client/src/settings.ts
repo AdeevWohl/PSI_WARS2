@@ -26,6 +26,8 @@ export interface Settings {
   /** Change Request 1, Part D: readability. */
   showcase: 'on' | 'opponents' | 'off';
   spotlight: boolean;
+  /** Play each battle's outcome on the 3D battlefield. */
+  battles3d: boolean;
   holdTime: 'short' | 'normal' | 'long';
   // Audio
   volMaster: number;
@@ -68,6 +70,7 @@ export const DEFAULTS: Settings = {
   autoReduce: true,
   showcase: 'on',
   spotlight: true,
+  battles3d: true,
   holdTime: 'normal',
   volMaster: 0.8,
   volMusic: 0.5,
@@ -86,8 +89,8 @@ export const DEFAULTS: Settings = {
 };
 
 export const PRESETS: Record<'performance' | 'quality', Partial<Settings>> = {
-  performance: { speed: 'instant', particles: 'off', shake: 'off', shadows: 'simple', glow: 'subtle', dice: 'instant', flip3d: false },
-  quality: { speed: 'cinematic', particles: 'full', shake: 'full', shadows: 'soft', glow: 'full', dice: '3d', flip3d: true, reducedMotion: false },
+  performance: { speed: 'instant', particles: 'off', shake: 'off', shadows: 'simple', glow: 'subtle', dice: 'instant', flip3d: false, battles3d: false },
+  quality: { speed: 'cinematic', particles: 'full', shake: 'full', shadows: 'soft', glow: 'full', dice: '3d', flip3d: true, battles3d: true, reducedMotion: false },
 };
 
 const KEY = 'psiwars.settings';

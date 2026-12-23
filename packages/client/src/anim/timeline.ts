@@ -89,6 +89,21 @@ export class Timeline {
     });
   }
 
+  /** Resolve with `p`, after `limitMs` (not scaled), or at once when skipping / instant. */
+  until(p: Promise<unknown>, limitMs: number): Promise<void> {
+    if (this.instant) return Promise.resolve();
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(id);
+        this.waits.delete(finish);
+        resolve();
+      };
+      const id = setTimeout(finish, limitMs);
+      this.waits.add(finish);
+      p.then(finish, finish);
+    });
+  }
+
   /**
    * Await an animation (resolves immediately if it was skipped). Safety net: if the page stops
    * drawing frames without reporting itself hidden (an occluded or throttled window), animations

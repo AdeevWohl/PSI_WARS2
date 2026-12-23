@@ -1,9 +1,10 @@
 """
 Bake textures for the 3D battle demo into packages/client/public/battle/:
   depth-<ID>.webp   hand-placed depth (white = near) for the living cards, snapped to painted edges
-  board-*.webp      stone table: colour, normal, roughness
+  board-*.webp      stone table: colour, normal, roughness (slow; only with "board" on the command line)
 """
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -14,31 +15,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.path.join(ROOT, 'packages', 'client', 'public', 'battle')
 os.makedirs(OUT, exist_ok=True)
 
-# Shapes in image fractions, far to near: ('p', depth, points) or ('e', depth, cx, cy, rx, ry). (top, bottom) = backdrop.
-DEPTH = {
-    'BU_AA': ((.05, .45), [
-        ('p', .62, [(.62, .33), (.76, .4), (.9, .6), (.86, .68), (.7, .52)]),
-        ('p', .55, [(.35, .5), (.62, .5), (.8, .62), (.72, .8), (.55, .74), (.36, .8)]),
-        ('p', .66, [(.3, .32), (.72, .32), (.7, .5), (.52, .66), (.36, .52)]),
-        ('e', .72, .54, .24, .13, .12),
-        ('e', .78, .32, .34, .11, .08),
-        ('p', .86, [(.07, .44), (.26, .4), (.28, .62), (.4, .62), (.42, .72), (.14, .8), (.06, .66)]),
-        ('p', 1.0, [(.14, .66), (.4, .62), (.5, .82), (.45, .97), (.28, .9), (.14, .78)]),
-        ('p', .8, [(.58, .86), (.84, .78), (1, .74), (1, 1), (.6, 1)]),
-        ('p', .85, [(0, .86), (.2, .92), (.25, 1), (0, 1)])]),
-    'BU_SH': ((.05, .3), [
-        ('p', .5, [(.12, .2), (.3, .07), (.36, .1), (.24, .24)]),
-        ('p', .62, [(.05, .25), (.42, .17), (.78, .26), (.8, .42), (.66, .56), (.64, .72), (.35, .72), (.1, .45)]),
-        ('e', .8, .5, .37, .13, .1),
-        ('p', .82, [(.68, .42), (.82, .5), (1, .6), (1, .78), (.86, .82), (.74, .6)]),
-        ('p', .8, [(.08, .4), (.28, .4), (.26, .58), (.1, .52)]),
-        ('p', .95, [(0, .54), (.3, .56), (.7, .72), (1, .9), (1, 1), (0, 1)]),
-        ('p', .7, [(.76, .28), (.98, .42), (.97, .53), (.86, .46)])]),
-    'BU_CW': ((.1, .3), [('p', .7, [(.45, 0), (.72, 0), (.72, .3), (.62, .85), (.4, .85), (.4, .4)]), ('e', .95, .5, .72, .2, .16)]),
-    'BU_ML': ((.05, .25), [('p', .75, [(.4, .15), (.8, .1), (.85, .5), (1, .8), (1, 1), (.1, 1), (.2, .75), (.5, .6)]), ('e', .95, .45, .8, .18, .12)]),
-    'BU_SM': ((.1, .35), [('p', .7, [(0, .9), (1, .55), (1, .75), (.1, 1)]), ('e', .85, .55, .5, .3, .24), ('e', 1, .42, .42, .16, .13)]),
-    'BU_GM': ((.1, .3), [('p', .65, [(.2, .25), (.8, .25), (.9, .65), (.1, .65)]), ('e', .72, .5, .2, .13, .14), ('p', .95, [(0, .62), (1, .58), (1, 1), (0, 1)])]),
-}
+from depth_shapes import DEPTH  # noqa: E402
 
 
 def guided(guide, src, r, eps):
@@ -66,6 +43,16 @@ for cid, ((top, bottom), shapes) in DEPTH.items():
     a = gaussian_filter(np.asarray(d, np.float32) / 255, 7)
     a = np.clip(guided(lum, a, 9, .004), 0, 1)
     Image.fromarray((gaussian_filter(a, 1.6) * 255).astype(np.uint8)).save(os.path.join(OUT, f'depth-{cid}.webp'), quality=90)
+
+if os.environ.get('SHEET'):  # optional preview, for checking the maps by eye
+    S = Image.new('RGB', (12 * 150, -(-len(DEPTH) // 12) * 402))
+    for i, c in enumerate(DEPTH):
+        at = (i % 12 * 150, i // 12 * 402)
+        S.paste(Image.open(os.path.join(ROOT, 'art', 'masters', 'cards', f'{c}.jpg')).convert('RGB').resize((148, 198)), at)
+        S.paste(Image.open(os.path.join(OUT, f'depth-{c}.webp')).convert('RGB').resize((148, 198)), (at[0], at[1] + 200))
+    S.save(os.environ['SHEET'])
+if 'board' not in sys.argv:
+    sys.exit()
 
 # ---- board: worn basalt slabs, engraved ring and centre line, windblown sand in the joints
 N = 2048
@@ -122,10 +109,3 @@ save(col ** (1 / 1.35), 'board-color.webp')
 save(nrm * .5 + .5, 'board-normal.webp')
 save(rough, 'board-rough.webp')
 print({f: os.path.getsize(os.path.join(OUT, f)) // 1024 for f in os.listdir(OUT)})
-S = Image.new('RGB', (1750, 700))
-for i, c in enumerate(DEPTH):
-    S.paste(Image.open(os.path.join(OUT, f'depth-{c}.webp')).convert('RGB').resize((170, 226)), (i * 175, 0))
-    S.paste(Image.open(os.path.join(ROOT, 'art', 'masters', 'cards', f'{c}.jpg')).resize((170, 226)), (i * 175, 232))
-S.paste(Image.open(os.path.join(OUT, 'board-color.webp')).resize((690, 690)), (1056, 5))
-if os.environ.get('SHEET'):
-    S.save(os.environ['SHEET'])  # optional preview, for checking the maps by eye
