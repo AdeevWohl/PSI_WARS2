@@ -5,7 +5,7 @@
  */
 import { ABILITIES, CU_TYPES, type Ability } from '@psi-wars/shared';
 import type { CardDef, Cost, StatValue, UnitStats } from '@psi-wars/engine';
-import { artUrl, hasArt, placeholder, type ArtSize } from '../assets';
+import { artAspect, artUrl, hasArt, placeholder, type ArtSize } from '../assets';
 import { h } from '../ui/dom';
 import { cropFor } from './crops';
 import { KEYWORD_HELP, keywordsFor } from './keywords';
@@ -228,6 +228,8 @@ export function liveFace(def: CardDef, size: ArtSize): HTMLElement {
     im.style.setProperty('--z', String(crop.z));
     im.style.setProperty('--fy', String(crop.fy));
     im.style.setProperty('--bot', String(crop.bottom ?? 0.76));
+    im.style.setProperty('--ar', artAspect(def.art).toFixed(4));
+    if (crop.bottom === 1) im.classList.add('lf-full');
     artWin.appendChild(im);
   } else {
     artWin.classList.add('lf-noart');

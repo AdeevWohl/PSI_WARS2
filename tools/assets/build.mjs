@@ -118,11 +118,14 @@ function backSvg(kind, logoDataUri) {
 
 async function main() {
   let built = 0;
+  // Full paintings keep their own proportions; scanned cards use the card ratio.
+  const listPath = join(REPO, 'tools', 'art', 'installed.json');
+  const full = existsSync(listPath) ? JSON.parse(readFileSync(listPath, 'utf8')) : {};
   const cardDir = join(MASTERS, 'cards');
   const cards = existsSync(cardDir) ? readdirSync(cardDir).filter((f) => f.endsWith('.jpg')) : [];
   for (const f of cards) {
     const id = f.replace(/\.jpg$/, '');
-    if (await writeVariants(`cards/${id}`, join(cardDir, f), CARD_SIZES, { aspect: CARD_W / CARD_H })) built++;
+    if (await writeVariants(`cards/${id}`, join(cardDir, f), CARD_SIZES, full[id]?.fullIllustration ? {} : { aspect: CARD_W / CARD_H })) built++;
   }
 
   const logoPath = join(MASTERS, 'ui', 'logo.jpg');

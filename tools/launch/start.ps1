@@ -39,8 +39,8 @@ try {
   Fail "Psi Wars is already running (another launcher window is open). Use that window, or close it and try again."
 } catch [System.Net.WebException] { }
 
-if (-not (Test-Path 'node_modules')) {
-  Say 'First run: installing the game''s parts (one time only, takes a minute)...'
+if (-not (Test-Path 'node_modules\three')) {
+  Say 'Installing the game''s parts (first run, or after an update; takes a minute)...'
   & npm install --no-fund --no-audit
   if ($LASTEXITCODE -ne 0) { Fail 'npm install failed. Check your internet connection and try again.' }
 }

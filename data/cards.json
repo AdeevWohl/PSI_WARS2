@@ -27,7 +27,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Swarm / flexible",
-   "designNote": "Vanilla red baseline; 3 Physical is intentionally strong but vulnerable to Psionic disorientation."
+   "designNote": "Vanilla red baseline; 3 Physical is intentionally strong but vulnerable to Psionic disorientation.",
+   "art": "cards/BU_BB",
+   "artSource": "painting: 01_Rupture_Brute.jpg"
   },
   {
    "id": "BU_DSH",
@@ -219,7 +221,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Evolution / flexible",
-   "designNote": "Vanilla blue baseline, no additional ability."
+   "designNote": "Vanilla blue baseline, no additional ability.",
+   "art": "cards/BU_PH",
+   "artSource": "painting: 02_Psi_Hatchling.jpg"
   },
   {
    "id": "BU_SA",
@@ -1030,7 +1034,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Control / industrial",
-   "designNote": "Vanilla green baseline; no extra free scry."
+   "designNote": "Vanilla green baseline; no extra free scry.",
+   "art": "cards/BU_SD",
+   "artSource": "painting: 19A_Scout_Drone_Paint.png"
   },
   {
    "id": "BU_SH",
@@ -1057,7 +1063,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Industrial / flexible",
-   "designNote": "Vanilla purple baseline mirrors Rupture Brute, not an ability unit."
+   "designNote": "Vanilla purple baseline mirrors Rupture Brute, not an ability unit.",
+   "art": "cards/BU_SH",
+   "artSource": "painting: 20B_The_Borrowed_Limp_Three_Quarter_Paint.png"
   },
   {
    "id": "BU_TB",
@@ -1559,7 +1567,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Flexible / anti-swarm",
-   "designNote": "Explicit separate burn and deplete pools. Flexible but requires two distinct resources."
+   "designNote": "Explicit separate burn and deplete pools. Flexible but requires two distinct resources.",
+   "art": "cards/PW_BP",
+   "artSource": "painting: 31_Bio_Pulse_The_Sown_Ward_Paint (1).png"
   },
   {
    "id": "PW_CR",
@@ -1799,7 +1809,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Flexible / aggression",
-   "designNote": "Avoid 9 points of cheap Lab burn."
+   "designNote": "Avoid 9 points of cheap Lab burn.",
+   "art": "cards/PW_OS",
+   "artSource": "ai: PW_OS.png"
   },
   {
    "id": "PW_RR",
@@ -1896,7 +1908,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Flexible / anti-industrial",
-   "designNote": "Targeted answer; no whole-board shutdown."
+   "designNote": "Targeted answer; no whole-board shutdown.",
+   "art": "cards/PW_SB",
+   "artSource": "painting: 33C_Inside_the_Hold_Paint.png"
   },
   {
    "id": "TR_GSF",
@@ -2000,7 +2014,9 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Industrial / flexible",
-   "designNote": "Single-use protection prevents recurrent white discount."
+   "designNote": "Single-use protection prevents recurrent white discount.",
+   "art": "cards/RS_RF",
+   "artSource": "painting: 48I_The_Safety_Catch_Paint.png"
   },
   {
    "id": "CU_BA",
@@ -2672,7 +2688,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / flexible",
-   "designNote": "Vanilla three-stat one-drop; test cheap Stacking carefully."
+   "designNote": "Vanilla three-stat one-drop; test cheap Stacking carefully.",
+   "art": "cards/BU_PI2",
+   "artSource": "painting: 13_Patchwork_Initiate_Paint.png"
   },
   {
    "id": "BU_SM",
@@ -2707,7 +2725,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control / industrial",
-   "designNote": "Trade one stat for information; playable across strategies."
+   "designNote": "Trade one stat for information; playable across strategies.",
+   "art": "cards/BU_SM",
+   "artSource": "painting: 21_Signal_Mite_The_Line_Is_Listening_Paint.png"
   },
   {
    "id": "BU_AW",
@@ -2740,7 +2760,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Movement uses ordinary Creation timing and costs."
+   "designNote": "Movement uses ordinary Creation timing and costs.",
+   "art": "cards/BU_AW",
+   "artSource": "painting: 22_The_Last_Procession_Paint.png"
   },
   {
    "id": "BU_TN",
@@ -2780,7 +2802,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "An inexpensive support node; narrower than Physical calibration."
+   "designNote": "An inexpensive support node; narrower than Physical calibration.",
+   "art": "cards/BU_TN",
+   "artSource": "painting: 23_Targeting_Node_The_Turn_Impact_Paint.png"
   },
   {
    "id": "BU_SL",
@@ -2813,7 +2837,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm / evolution",
-   "designNote": "Death trigger forces sequencing; weaker attacker."
+   "designNote": "Death trigger forces sequencing; weaker attacker.",
+   "art": "cards/BU_SL",
+   "artSource": "painting: 03_Spore_Larva.jpg"
   },
   {
    "id": "BU_ML",
@@ -2848,7 +2874,7 @@
    "role": "Swarm / evolution",
    "designNote": "Risk: zero Psionic disorientation versus psychic defenders.",
    "art": "cards/BU_ML",
-   "artSource": "ai: gpt-image-2.6-sunburst (tools/art)"
+   "artSource": "painting: 04_Mind_Leech.jpg"
   },
   {
    "id": "BU_BC2",
@@ -2884,7 +2910,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Consistency without extra cards or bodies."
+   "designNote": "Consistency without extra cards or bodies.",
+   "art": "cards/BU_BC2",
+   "artSource": "painting: 05_Brood_Carrier_Paint (1).png"
   },
   {
    "id": "BU_RC",
@@ -2940,7 +2968,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed",
-   "designNote": "Flexible hybrid; zero-Psi exposure outside stack."
+   "designNote": "Flexible hybrid; zero-Psi exposure outside stack.",
+   "art": "cards/BU_RC",
+   "artSource": "painting: Interrupted_Circuit_Paint.png"
   },
   {
    "id": "BU_FD",
@@ -2973,7 +3003,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Trade attack for discount; one discount per Equipment."
+   "designNote": "Trade attack for discount; one discount per Equipment.",
+   "art": "cards/BU_FD",
+   "artSource": "painting: 24_Fabricator_Drone_The_Fitting_Paint.png"
   },
   {
    "id": "BU_SH2",
@@ -3006,7 +3038,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Resource conversion competes with recursion."
+   "designNote": "Resource conversion competes with recursion.",
+   "art": "cards/BU_SH2",
+   "artSource": "painting: 25A_Scrap_Harvester_The_Crushed_Robot_Paint.png"
   },
   {
    "id": "BU_VS",
@@ -3045,7 +3079,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Reliable defender, weaker ceiling."
+   "designNote": "Reliable defender, weaker ceiling.",
+   "art": "cards/BU_VS",
+   "artSource": "painting: 26B_Vector_Sentinel_The_Glancing_Blast_Paint.png"
   },
   {
    "id": "BU_CA",
@@ -3085,7 +3121,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Each copy can pay for its own engagement; no player-wide limit."
+   "designNote": "Each copy can pay for its own engagement; no player-wide limit.",
+   "art": "cards/BU_CA",
+   "artSource": "painting: 27F_Countermeasure_Array_The_Drowned_Graves_Paint.png"
   },
   {
    "id": "BU_RO",
@@ -3129,7 +3167,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Clear vulnerable link; no repeated target selection."
+   "designNote": "Clear vulnerable link; no repeated target selection.",
+   "art": "cards/BU_RO",
+   "artSource": "painting: 28_Railgun_Overseer_The_Borrowed_Strength_Paint (1).png"
   },
   {
    "id": "BU_FT",
@@ -3162,7 +3202,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Finisher that rewards infrastructure, not automatic infinite discounts."
+   "designNote": "Finisher that rewards infrastructure, not automatic infinite discounts.",
+   "art": "cards/BU_FT",
+   "artSource": "painting: 29_Foundry_Titan_The_Anvil_Arm_Paint.png"
   },
   {
    "id": "BU_GM",
@@ -3218,7 +3260,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Personal operating modes, visible before combat; no remote Lock-On."
+   "designNote": "Personal operating modes, visible before combat; no remote Lock-On.",
+   "art": "cards/BU_GM",
+   "artSource": "painting: 30_Grid_Marshal_The_Reflected_Battle_Paint (1).png"
   },
   {
    "id": "BU_SC2",
@@ -3251,7 +3295,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Find cheap bodies; deck construction determines reliability."
+   "designNote": "Find cheap bodies; deck construction determines reliability.",
+   "art": "cards/BU_SC2",
+   "artSource": "painting: 06_Swarm_Caller.jpg"
   },
   {
    "id": "BU_CS",
@@ -3284,7 +3330,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Temporary payoff for losses, not permanent escalation."
+   "designNote": "Temporary payoff for losses, not permanent escalation.",
+   "art": "cards/BU_CS",
+   "artSource": "painting: 07_Carrion_Sprinter.jpg"
   },
   {
    "id": "BU_MA",
@@ -3327,7 +3375,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Player-controlled conversion, no random requirement."
+   "designNote": "Player-controlled conversion, no random requirement.",
+   "art": "cards/BU_MA",
+   "artSource": "painting: 08_Morphic_Adept_Paint.png"
   },
   {
    "id": "BU_CW",
@@ -3363,7 +3413,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Adapts to psychic pressure, including automatic loss at zero Psionic. No benefit from staying out of combat."
+   "designNote": "Adapts to psychic pressure, including automatic loss at zero Psionic. No benefit from staying out of combat.",
+   "art": "cards/BU_CW",
+   "artSource": "painting: 09_Chitin_Weaver_Paint.png"
   },
   {
    "id": "BU_HR",
@@ -3400,7 +3452,7 @@
    "role": "Swarm",
    "designNote": "Wide attack payoff capped at two bonus damage.",
    "art": "cards/BU_HR",
-   "artSource": "ai: gpt-image-2.6-sunburst (tools/art)"
+   "artSource": "painting: 10_Hive_Regent_Paint_v3.png"
   },
   {
    "id": "BU_AA",
@@ -3439,7 +3491,7 @@
    "role": "Evolution",
    "designNote": "Opposing Lock-On must weigh two different threats.",
    "art": "cards/BU_AA",
-   "artSource": "ai: gpt-image-2.6-sunburst (tools/art)"
+   "artSource": "painting: 11_Apex_Aberration_Paint.png"
   },
   {
    "id": "BU_SA2",
@@ -3472,7 +3524,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / industrial",
-   "designNote": "Equipment integration without mid-declaration shuffling."
+   "designNote": "Equipment integration without mid-declaration shuffling.",
+   "art": "cards/BU_SA2",
+   "artSource": "painting: 15_Suture_Architect_Strapped_Awake_Paint.png"
   },
   {
    "id": "BU_NI",
@@ -3505,7 +3559,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / evolution",
-   "designNote": "Reliability for biological risk, at a card cost."
+   "designNote": "Reliability for biological risk, at a card cost.",
+   "art": "cards/BU_NI",
+   "artSource": "painting: 16_Neural_Interface_The_Second_Thought_Paint (1).png"
   },
   {
    "id": "BU_AS",
@@ -3538,7 +3594,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / evolution",
-   "designNote": "Combat-tested augmentation for either faction; a permanent upgrade for Robots and a permanent buff for Creatures, not inherently a Mutation."
+   "designNote": "Combat-tested augmentation for either faction; a permanent upgrade for Robots and a permanent buff for Creatures, not inherently a Mutation.",
+   "art": "cards/BU_AS",
+   "artSource": "painting: 17_Alloy_Symbiont_B_The_Second_Signal_Paint.png"
   },
   {
    "id": "BU_CE",
@@ -3571,7 +3629,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed",
-   "designNote": "Explicit payoff for genuine multi-faction board, not just splashing a Cyborg."
+   "designNote": "Explicit payoff for genuine multi-faction board, not just splashing a Cyborg.",
+   "art": "cards/BU_CE",
+   "artSource": "painting: 18B_The_Focus_Tendon_Paint (1).png"
   },
   {
    "id": "PW_EF",
@@ -3601,7 +3661,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control / mixed",
-   "designNote": "Broad defensive response against disabling effects rather than a dedicated answer to one card."
+   "designNote": "Broad defensive response against disabling effects rather than a dedicated answer to one card.",
+   "art": "cards/PW_EF",
+   "artSource": "painting: 34A_The_Iris_Paint.png"
   },
   {
    "id": "PW_SP",
@@ -3631,7 +3693,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Tempo not ramp; cannot refund itself."
+   "designNote": "Tempo not ramp; cannot refund itself.",
+   "art": "cards/PW_SP",
+   "artSource": "painting: 35A_The_Last_Twitch_Paint.png"
   },
   {
    "id": "PW_MA",
@@ -3673,7 +3737,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Operation; direct fabrication rather than a redundant, more expensive tutor."
+   "designNote": "Operation; direct fabrication rather than a redundant, more expensive tutor.",
+   "art": "cards/PW_MA",
+   "artSource": "painting: 36B_The_Convergence_Paint.png"
   },
   {
    "id": "PW_RC",
@@ -3717,7 +3783,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial / control",
-   "designNote": "Flexible small prevention, not a combat win guarantee."
+   "designNote": "Flexible small prevention, not a combat win guarantee.",
+   "art": "cards/PW_RC",
+   "artSource": "painting: 37A_The_Last_Bridge_Paint.png"
   },
   {
    "id": "PW_SJ",
@@ -3747,7 +3815,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Interrupts engines but does not cancel an already declared activation."
+   "designNote": "Interrupts engines but does not cancel an already declared activation.",
+   "art": "cards/PW_SJ",
+   "artSource": "painting: 38C_The_Missed_Window_Paint.png"
   },
   {
    "id": "PW_M",
@@ -3779,7 +3849,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution / swarm",
-   "designNote": "Sheds psychic function to survive injury; useful in multiple matchups."
+   "designNote": "Sheds psychic function to survive injury; useful in multiple matchups.",
+   "art": "cards/PW_M",
+   "artSource": "painting: 39C_The_Shape_Left_Behind_Paint.png"
   },
   {
    "id": "PW_FE",
@@ -3839,7 +3911,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Temporary forced response, not a Mutation. Power roll is not eligible for Lock-On."
+   "designNote": "Temporary forced response, not a Mutation. Power roll is not eligible for Lock-On.",
+   "art": "cards/PW_FE",
+   "artSource": "painting: 40A_The_First_Joint_Paint (2).png"
   },
   {
    "id": "PW_CI",
@@ -3870,7 +3944,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm / evolution",
-   "designNote": "Uncapped transfer; includes printed Physical and permanent modifications, excludes Equipment, temporary effects, damage, auras and Stack partners. Cost destroys a body; Pulse enables combat surprises."
+   "designNote": "Uncapped transfer; includes printed Physical and permanent modifications, excludes Equipment, temporary effects, damage, auras and Stack partners. Cost destroys a body; Pulse enables combat surprises.",
+   "art": "cards/PW_CI",
+   "artSource": "painting: 41B_The_Empty_Breath_Paint.png"
   },
   {
    "id": "PW_BR",
@@ -3906,7 +3982,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Card advantage, not free board presence."
+   "designNote": "Card advantage, not free board presence.",
+   "art": "cards/PW_BR",
+   "artSource": "painting: 42J_The_First_Jolt_Shock_Paint.png"
   },
   {
    "id": "PW_UC",
@@ -3957,7 +4035,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Cheap risk with counterplay; no guaranteed major bonus."
+   "designNote": "Cheap risk with counterplay; no guaranteed major bonus.",
+   "art": "cards/PW_UC",
+   "artSource": "painting: 43F_The_Second_Hide_Paint.png"
   },
   {
    "id": "PW_C",
@@ -4000,7 +4080,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed",
-   "designNote": "Flexible costs, no Physical damage burst."
+   "designNote": "Flexible costs, no Physical damage burst.",
+   "art": "cards/PW_C",
+   "artSource": "painting: 44E_Crosslink_Revised_Paint.png"
   },
   {
    "id": "PW_ES",
@@ -4040,7 +4122,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed",
-   "designNote": "Sacrifice combined power to preserve a body; no extra block."
+   "designNote": "Sacrifice combined power to preserve a body; no extra block.",
+   "art": "cards/PW_ES",
+   "artSource": "painting: 45C2_The_Drawn_Seam_Paint.png"
   },
   {
    "id": "PW_IN",
@@ -4085,7 +4169,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Short tempo effect; not a separate card type."
+   "designNote": "Short tempo effect; not a separate card type.",
+   "art": "cards/PW_IN",
+   "artSource": "painting: 46B_The_Arc_Cage_Paint.png"
   },
   {
    "id": "PW_PS",
@@ -4128,7 +4214,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm / evolution",
-   "designNote": "Temporary opening; distinct from Grankor protection."
+   "designNote": "Temporary opening; distinct from Grankor protection.",
+   "art": "cards/PW_PS",
+   "artSource": "painting: 47B_The_Failing_Grip_Paint.png"
   },
   {
    "id": "EQ_SH",
@@ -4171,7 +4259,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Efficient initial equipment; moving the harness costs tempo."
+   "designNote": "Efficient initial equipment; moving the harness costs tempo.",
+   "art": "cards/EQ_SH",
+   "artSource": "painting: 49A_Paint.png"
   },
   {
    "id": "EQ_AM",
@@ -4210,7 +4300,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution / swarm",
-   "designNote": "Preserves investment, but reattaching requires normal creation cost."
+   "designNote": "Preserves investment, but reattaching requires normal creation cost.",
+   "art": "cards/EQ_AM",
+   "artSource": "painting: 50G_Paint.png"
   },
   {
    "id": "EQ_IP",
@@ -4274,7 +4366,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed",
-   "designNote": "Flexible mixed build; relocation is paid."
+   "designNote": "Flexible mixed build; relocation is paid.",
+   "art": "cards/EQ_IP",
+   "artSource": "painting: 51G_The_Unbroken_Note_Color.png"
   },
   {
    "id": "BU_CF",
@@ -4314,7 +4408,9 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm / evolution",
-   "designNote": "Feeding payoff; no sum of Stack costs, no free burn, no extra combat assignment. Test 4-cost finisher and cheap body generation."
+   "designNote": "Feeding payoff; no sum of Stack costs, no free burn, no extra combat assignment. Test 4-cost finisher and cheap body generation.",
+   "art": "cards/BU_CF",
+   "artSource": "painting: 12_Carrion_Foundress_Paint.png"
   }
  ]
 }

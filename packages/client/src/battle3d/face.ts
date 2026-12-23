@@ -1,0 +1,187 @@
+/** Draws a card's frame to canvas for the 3D battlefield. Same layout as the live DOM card (card.css, .lf). */
+import type { CardDef } from '@psi-wars/engine';
+import { boxesFor, costPips, textMode } from '../render/card';
+import { cropFor } from '../render/crops';
+
+export const CARD_H = 138.07; // card height when the width is 100
+const PX = 10.24;
+const TINT: Record<string, string> = { Creature: '#ff8a4c', Robot: '#4fd1ff', Cyborg: '#c77dff' };
+const CU: Record<string, string> = { G: '#3ddc5c', B: '#3aa0ff', R: '#ff4a4a', P: '#b867ff' };
+const BOX: Record<string, string> = { cyber: '#2fae49', psionic: '#2f86dc', physical: '#d63b3b' };
+
+export interface Face {
+  frame: HTMLCanvasElement;
+  /** R = metalness, G = roughness of the frame. */
+  surface: HTMLCanvasElement;
+  /** Art window: x, y (from the top), width, height, in card units. */
+  win: [number, number, number, number];
+  /** Window (0-1) to art image (0-1): scale x, scale y, offset x, offset y (y from the top). */
+  map: [number, number, number, number];
+}
+
+function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = Math.round(100 * PX);
+  c.height = Math.round(CARD_H * PX);
+  const g = c.getContext('2d')!;
+  g.scale(PX, PX);
+  return [c, g];
+}
+
+export function drawFace(def: CardDef, aspect: number): Face {
+  const tint = TINT[def.unitType ?? ''] ?? '#4fd1ff';
+  const mode = textMode(def.text ?? '');
+  const tp = { none: 0, s: 18, m: 31, l: 8.5 }[mode];
+  const bType = mode === 'none' ? 3 : 3 + tp + 1;
+  const bStats = bType + 6.5;
+  const bName = bStats + 14.6;
+  const artH = CARD_H - 2 - (bName + 9.3);
+  const fromBottom = (b: number, h: number) => CARD_H - b - h;
+
+  const [frame, g] = canvas();
+  const [surface, m] = canvas();
+  const round = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+  };
+  // Body
+  const body = g.createLinearGradient(0, 0, 0, CARD_H);
+  body.addColorStop(0, '#1a2537');
+  body.addColorStop(1, '#080d17');
+  g.fillStyle = body;
+  g.fillRect(0, 0, 100, CARD_H);
+  m.fillStyle = 'rgb(60,150,0)';
+  m.fillRect(0, 0, 100, CARD_H);
+  // Metal rim: steel with a tinted inner line
+  const steel = g.createLinearGradient(0, 0, 100, CARD_H);
+  for (const [at, c] of [[0, '#d5deea'], [0.22, '#76849a'], [0.45, '#c3cedd'], [0.7, '#56637a'], [1, '#a9b6c9']] as const) steel.addColorStop(at, c);
+  g.strokeStyle = steel;
+  g.lineWidth = 4;
+  round(g, 0.6, 0.6, 98.8, CARD_H - 1.2, 4.2);
+  g.stroke();
+  m.strokeStyle = 'rgb(215,112,0)';
+  m.lineWidth = 4.4;
+  round(m, 0.6, 0.6, 98.8, CARD_H - 1.2, 4.2);
+  m.stroke();
+  g.strokeStyle = tint;
+  g.lineWidth = 0.7;
+  round(g, 3, 3, 94, CARD_H - 6, 2.6);
+  g.stroke();
+  // Art window
+  const win: Face['win'] = [3.2, 3.2, 93.6, artH - 1.2];
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  round(g, ...win, 2.4);
+  g.fill();
+  g.restore();
+  // Name bar
+  const ny = fromBottom(bName, 8.5);
+  const bar = g.createLinearGradient(0, ny, 0, ny + 8.5);
+  bar.addColorStop(0, '#3a4a66');
+  bar.addColorStop(1, '#17202f');
+  g.fillStyle = bar;
+  round(g, 3.4, ny, 93.2, 8.5, 1);
+  g.fill();
+  g.fillStyle = tint;
+  g.globalAlpha = 0.24;
+  g.fill();
+  g.globalAlpha = 1;
+  m.fillStyle = 'rgb(170,95,0)';
+  round(m, 3.4, ny, 93.2, 8.5, 1);
+  m.fill();
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#f3f7ff';
+  g.font = '800 5.7px Orbitron';
+  g.fillText(def.name, 50, ny + 4.6, 88);
+  // Strength boxes
+  const boxes = boxesFor(def);
+  const bw = boxes.length === 2 ? 28 : 22;
+  const sy = fromBottom(bStats, 14) + 0.75;
+  boxes.forEach((ab, i) => {
+    const x = 4 + (92 / (boxes.length * 2)) * (2 * i + 1) - bw / 2;
+    g.fillStyle = BOX[ab]!;
+    round(g, x, sy, bw, 12.5, 2);
+    g.fill();
+    const sheen = g.createLinearGradient(0, sy, 0, sy + 12.5);
+    sheen.addColorStop(0, 'rgba(255,255,255,.28)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    sheen.addColorStop(1, 'rgba(0,0,0,.35)');
+    g.fillStyle = sheen;
+    g.fill();
+    g.strokeStyle = steel;
+    g.lineWidth = 0.9;
+    g.stroke();
+    m.fillStyle = 'rgb(120,80,0)';
+    round(m, x, sy, bw, 12.5, 2);
+    m.fill();
+    g.fillStyle = '#fff';
+    g.font = '800 9px Orbitron';
+    g.fillText(String(def.stats![ab]), x + bw / 2, sy + 6.9);
+  });
+  // Type line
+  g.fillStyle = tint;
+  g.font = '700 4.1px Orbitron';
+  g.fillText((def.unitType ?? '').toUpperCase(), 50, fromBottom(bType, 6.5) + 3.6);
+  // Rules text
+  if (mode === 's' || mode === 'm') {
+    const top = fromBottom(3, tp);
+    g.fillStyle = 'rgba(3,6,12,.8)';
+    round(g, 4, top, 92, tp - 1, 2);
+    g.fill();
+    g.fillStyle = '#e8eef8';
+    let size = 6;
+    let lines: string[] = [];
+    for (; size > 3; size *= 0.94) {
+      g.font = `500 ${size}px "Exo 2"`;
+      lines = [];
+      let line = '';
+      for (const word of (def.text ?? '').split(' ')) {
+        const next = line ? `${line} ${word}` : word;
+        if (g.measureText(next).width > 86 && line) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      lines.push(line);
+      if (lines.length * size * 1.22 < tp - 4) break;
+    }
+    g.textAlign = 'left';
+    lines.forEach((l, i) => g.fillText(l, 7, top + 2.4 + size * 1.22 * (i + 0.5)));
+  } else if (mode === 'l') {
+    g.fillStyle = '#e8eef8';
+    g.font = '800 4.6px Orbitron';
+    g.fillText('DESCRIPTION', 50, fromBottom(3, tp) + 4.2);
+  }
+  // Cost
+  costPips(def.cost).forEach((p, i) => {
+    const y = 9.6 + i * 10.6;
+    g.fillStyle = 'rgba(6,10,18,.92)';
+    round(g, 5, y - 3.8, 6, 7.6, 1.4);
+    g.fill();
+    g.textAlign = 'center';
+    g.fillStyle = '#fff';
+    g.font = '800 6.2px Orbitron';
+    g.fillText(String(p.n), 8, y + 0.4);
+    p.types.forEach((t, k) => {
+      const a = (k / p.types.length) * Math.PI * 2 - Math.PI / 2;
+      g.fillStyle = CU[t]!;
+      g.beginPath();
+      g.moveTo(17, y);
+      g.arc(17, y, 4, a, a + (Math.PI * 2) / p.types.length);
+      g.fill();
+    });
+    g.strokeStyle = p.burn ? '#05070b' : '#d9e0ea';
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.arc(17, y, 4, 0, Math.PI * 2);
+    g.stroke();
+  });
+
+  // Cover the window like the DOM card does, 5% oversized so the parallax has paint to reveal.
+  const crop = cropFor(def.art);
+  const iw = Math.max(win[2], win[3] / aspect) * 1.05;
+  const ih = iw * aspect;
+  const top = Math.min(-win[3] * 0.02, Math.max(win[3] * 1.02 - ih, win[3] / 2 - crop.fy * ih));
+  return { frame, surface, win, map: [win[2] / iw, win[3] / ih, (1 - win[2] / iw) / 2, -top / ih] };
+}

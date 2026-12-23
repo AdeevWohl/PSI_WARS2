@@ -13,9 +13,11 @@
   },
   "dependencies": {
     "@psi-wars/engine": "0.1.0",
-    "@psi-wars/shared": "0.1.0"
+    "@psi-wars/shared": "0.1.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "vite": "^6.0.7"
   }
 }

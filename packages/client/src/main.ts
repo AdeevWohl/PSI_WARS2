@@ -134,6 +134,7 @@ function toMenu(): void {
       { label: 'Join Game', sub: 'Enter a room code from a friend', onClick: () => toOnline('join') },
       { label: 'Hot-seat', sub: '2–4 players on one device, hidden-hand curtains; mix in computers', onClick: () => toLocal('hotseat') },
       { label: 'Deck Builder', sub: 'Build, save, import and export decks', onClick: () => { const db = new DeckBuilder(() => toMenu()); show(db.el); } },
+      { label: 'Battle Demo', sub: 'Preview of the new 3D battlefield: one finished attack', onClick: () => { location.href = 'battle-demo.html'; } },
       { label: 'How to Play', sub: 'Guided first game and the full rules reference', onClick: () => toHowTo() },
       { label: 'Settings', sub: 'Animation, effects, audio, gameplay, accessibility', onClick: () => toSettings() },
     ], menuFooter()),

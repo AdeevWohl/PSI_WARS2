@@ -92,7 +92,7 @@ export function startServer(opts: ServerOptions) {
     }
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(staticDir, 'index.html');
     path = file;
-    res.writeHead(200, { 'content-type': MIME[extname(path)] ?? 'application/octet-stream', 'cache-control': path.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600' });
+    res.writeHead(200, { 'content-type': MIME[extname(path)] ?? 'application/octet-stream', 'cache-control': path.endsWith('.html') ? 'no-cache' : 'public, max-age=3600' });
     createReadStream(path).pipe(res);
   }
 

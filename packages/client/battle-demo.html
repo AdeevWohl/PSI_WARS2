@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Psi Wars: battle demo</title>
+    <link rel="icon" href="art/ui/logo-sm.jpg" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&family=Orbitron:wght@500;700;800;900&display=swap" rel="stylesheet" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #07080c; overflow: hidden; color: #e6eefc; font-family: 'Exo 2', 'Segoe UI', sans-serif; }
+      #host { position: fixed; inset: 0; } #host canvas { display: block; }
+      .total { position: fixed; left: 0; top: 0; opacity: 0; pointer-events: none; font: 900 clamp(40px, 6vw, 96px) / 1 Orbitron, sans-serif; color: #fff; -webkit-text-stroke: .05em #1b0d0b; paint-order: stroke fill; text-shadow: 0 .05em .14em rgba(0, 0, 0, .85); }
+      .bar { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; display: flex; gap: 8px; }
+      .bar button, .bar a { font: 700 14px 'Exo 2', sans-serif; color: #e6eefc; background: rgba(12, 16, 26, .82); border: 1px solid #4a566c; border-radius: 6px; padding: 9px 15px; cursor: pointer; text-decoration: none; }
+      .bar button:hover, .bar a:hover { background: #26324a; } .bar button:focus-visible, .bar a:focus-visible { outline: 2px solid #ffc857; outline-offset: 2px; }
+      .bar button[aria-pressed='true'] { background: #ffc857; border-color: #ffc857; color: #14100a; } .bar .main { background: #a5321f; border-color: #d4644d; }
+      #msg { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; font-size: 17px; background: #07080c; transition: opacity .5s; } #msg.gone { opacity: 0; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="host"></div>
+    <div class="total" id="ta">7</div>
+    <div class="total" id="td">5</div>
+    <div class="bar">
+      <button class="main" id="replay">Replay attack</button>
+      <button id="slow" aria-pressed="false">Slow motion</button>
+      <button id="sound" aria-pressed="true">Sound</button>
+      <a href="./">Back to game</a>
+    </div>
+    <div id="msg" role="status">Loading the battlefield…</div>
+    <script type="module" src="/src/battle3d/demo.ts"></script>
+  </body>
+</html>

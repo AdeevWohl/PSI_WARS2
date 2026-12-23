@@ -60,6 +60,13 @@ export function artUrl(key: string | undefined, size: ArtSize | '1920' = 'sm'): 
   return `art/${useWebp ? v.webp : v.jpg}?v=${a.hash}`;
 }
 
+/** Height / width of an artwork (printed card scans are 1.381). */
+export function artAspect(key: string | undefined): number {
+  const a = key ? manifest?.assets[key] : undefined;
+  const v = a?.variants.md ?? a?.variants.sm;
+  return v ? v.h / v.w : 1088 / 788;
+}
+
 export function placeholder(key: string | undefined): string | null {
   return (key && manifest?.assets[key]?.placeholder) || null;
 }

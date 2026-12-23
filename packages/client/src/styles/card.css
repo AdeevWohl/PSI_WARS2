@@ -193,3 +193,9 @@
 .pay-cu.burn { border-color: #6b7380; background: #05070b; } .pay-cu.burn .pay-dot { border-color: #05070b; box-shadow: 0 0 0 2px #6b7380; }
 .pay-fort { position: absolute; top: 2px; right: 6px; color: #ffd36a; }
 .pay-status { font-size: 13px; color: #ff9db0; } .pay-status.ok { color: #8fe3b0; }
+
+/* Full paintings: any proportions. Fill the window (wider if the painting is short), centred. */
+.card .lf .lf-img.lf-full { --img-w: max(calc(var(--z) * 96cqw), calc(var(--art-h) / var(--ar))); --img-h: calc(var(--img-w) * var(--ar)); width: var(--img-w); height: var(--img-h); right: auto; left: calc((96cqw - var(--img-w)) / 2); }
+
+/* The blurred placeholder fills the picture while it loads (never tiles). */
+.card .lf .lf-img { background-size: 100% 100%; background-repeat: no-repeat; }

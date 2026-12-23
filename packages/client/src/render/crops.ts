@@ -12,12 +12,22 @@ export interface Crop {
   bottom?: number;
 }
 
-/** Full illustrations (generated art, no printed frame): whole width, no boxes to hide. */
-export const FULL_ART: Record<string, Crop> = {
-  BU_ML: { fy: 0.36, z: 1, bottom: 1 },
-  BU_AA: { fy: 0.42, z: 1, bottom: 1 },
-  BU_HR: { fy: 0.4, z: 1, bottom: 1 },
+/**
+ * Full illustrations (paintings with no printed frame): shown at full width, cropped only to fill the
+ * window. The value is the subject's vertical focus.
+ */
+const FOCUS: Record<string, number> = {
+  BU_BB: 0.45, BU_PH: 0.42, BU_SL: 0.58, BU_ML: 0.35, BU_BC2: 0.5, BU_SC2: 0.48,
+  BU_CS: 0.4, BU_MA: 0.36, BU_CW: 0.5, BU_HR: 0.42, BU_AA: 0.42, BU_CF: 0.36,
+  BU_PI2: 0.42, BU_RC: 0.45, BU_SA2: 0.42, BU_NI: 0.4, BU_AS: 0.42, BU_CE: 0.34,
+  BU_SD: 0.5, BU_SH: 0.4, BU_SM: 0.42, BU_AW: 0.42, BU_TN: 0.36, BU_FD: 0.42,
+  BU_SH2: 0.45, BU_VS: 0.4, BU_CA: 0.35, BU_RO: 0.35, BU_FT: 0.42, BU_GM: 0.42,
+  PW_BP: 0.5, PW_OS: 0.4, PW_SB: 0.42, PW_EF: 0.5, PW_SP: 0.45, PW_MA: 0.45,
+  PW_RC: 0.4, PW_SJ: 0.42, PW_M: 0.45, PW_FE: 0.42, PW_CI: 0.5, PW_BR: 0.35,
+  PW_UC: 0.4, PW_C: 0.42, PW_ES: 0.45, PW_IN: 0.5, PW_PS: 0.5, RS_RF: 0.5,
+  EQ_SH: 0.4, EQ_AM: 0.55, EQ_IP: 0.5,
 };
+export const FULL_ART: Record<string, Crop> = Object.fromEntries(Object.entries(FOCUS).map(([id, fy]) => [id, { fy, z: 1, bottom: 1 }]));
 
 const UNIT = 1.19; // hides the left strip (x < 16%)
 const WIDE = 1.08; // Creation Units / Creation Oracle: thinner strip

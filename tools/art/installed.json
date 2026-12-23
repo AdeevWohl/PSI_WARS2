@@ -1,14 +1,206 @@
 {
  "BU_ML": {
-  "source": "art/ai/gpt-image-2.6-sunburst-high/BU_ML.png",
+  "source": "04_Mind_Leech.jpg",
   "fullIllustration": true
  },
  "BU_AA": {
-  "source": "art/ai/gpt-image-2.6-sunburst-high/BU_AA.png",
+  "source": "11_Apex_Aberration_Paint.png",
   "fullIllustration": true
  },
  "BU_HR": {
-  "source": "art/ai/gpt-image-2.6-sunburst-high/BU_HR.png",
+  "source": "10_Hive_Regent_Paint_v3.png",
+  "fullIllustration": true
+ },
+ "BU_BB": {
+  "source": "01_Rupture_Brute.jpg",
+  "fullIllustration": true
+ },
+ "BU_PH": {
+  "source": "02_Psi_Hatchling.jpg",
+  "fullIllustration": true
+ },
+ "BU_SL": {
+  "source": "03_Spore_Larva.jpg",
+  "fullIllustration": true
+ },
+ "BU_BC2": {
+  "source": "05_Brood_Carrier_Paint (1).png",
+  "fullIllustration": true
+ },
+ "BU_SC2": {
+  "source": "06_Swarm_Caller.jpg",
+  "fullIllustration": true
+ },
+ "BU_CS": {
+  "source": "07_Carrion_Sprinter.jpg",
+  "fullIllustration": true
+ },
+ "BU_MA": {
+  "source": "08_Morphic_Adept_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_CW": {
+  "source": "09_Chitin_Weaver_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_CF": {
+  "source": "12_Carrion_Foundress_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_PI2": {
+  "source": "13_Patchwork_Initiate_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_RC": {
+  "source": "Interrupted_Circuit_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_SA2": {
+  "source": "15_Suture_Architect_Strapped_Awake_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_NI": {
+  "source": "16_Neural_Interface_The_Second_Thought_Paint (1).png",
+  "fullIllustration": true
+ },
+ "BU_AS": {
+  "source": "17_Alloy_Symbiont_B_The_Second_Signal_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_CE": {
+  "source": "18B_The_Focus_Tendon_Paint (1).png",
+  "fullIllustration": true
+ },
+ "BU_SD": {
+  "source": "19A_Scout_Drone_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_SH": {
+  "source": "20B_The_Borrowed_Limp_Three_Quarter_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_SM": {
+  "source": "21_Signal_Mite_The_Line_Is_Listening_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_AW": {
+  "source": "22_The_Last_Procession_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_TN": {
+  "source": "23_Targeting_Node_The_Turn_Impact_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_FD": {
+  "source": "24_Fabricator_Drone_The_Fitting_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_SH2": {
+  "source": "25A_Scrap_Harvester_The_Crushed_Robot_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_VS": {
+  "source": "26B_Vector_Sentinel_The_Glancing_Blast_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_CA": {
+  "source": "27F_Countermeasure_Array_The_Drowned_Graves_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_RO": {
+  "source": "28_Railgun_Overseer_The_Borrowed_Strength_Paint (1).png",
+  "fullIllustration": true
+ },
+ "BU_FT": {
+  "source": "29_Foundry_Titan_The_Anvil_Arm_Paint.png",
+  "fullIllustration": true
+ },
+ "BU_GM": {
+  "source": "30_Grid_Marshal_The_Reflected_Battle_Paint (1).png",
+  "fullIllustration": true
+ },
+ "PW_BP": {
+  "source": "31_Bio_Pulse_The_Sown_Ward_Paint (1).png",
+  "fullIllustration": true
+ },
+ "PW_OS": {
+  "source": "art/ai/gpt-image-2.6-sunburst-high/PW_OS.png",
+  "fullIllustration": true
+ },
+ "PW_SB": {
+  "source": "33C_Inside_the_Hold_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_EF": {
+  "source": "34A_The_Iris_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_SP": {
+  "source": "35A_The_Last_Twitch_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_MA": {
+  "source": "36B_The_Convergence_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_RC": {
+  "source": "37A_The_Last_Bridge_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_SJ": {
+  "source": "38C_The_Missed_Window_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_M": {
+  "source": "39C_The_Shape_Left_Behind_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_FE": {
+  "source": "40A_The_First_Joint_Paint (2).png",
+  "fullIllustration": true
+ },
+ "PW_CI": {
+  "source": "41B_The_Empty_Breath_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_BR": {
+  "source": "42J_The_First_Jolt_Shock_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_UC": {
+  "source": "43F_The_Second_Hide_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_C": {
+  "source": "44E_Crosslink_Revised_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_ES": {
+  "source": "45C2_The_Drawn_Seam_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_IN": {
+  "source": "46B_The_Arc_Cage_Paint.png",
+  "fullIllustration": true
+ },
+ "PW_PS": {
+  "source": "47B_The_Failing_Grip_Paint.png",
+  "fullIllustration": true
+ },
+ "RS_RF": {
+  "source": "48I_The_Safety_Catch_Paint.png",
+  "fullIllustration": true
+ },
+ "EQ_SH": {
+  "source": "49A_Paint.png",
+  "fullIllustration": true
+ },
+ "EQ_AM": {
+  "source": "50G_Paint.png",
+  "fullIllustration": true
+ },
+ "EQ_IP": {
+  "source": "51G_The_Unbroken_Note_Color.png",
   "fullIllustration": true
  }
 }
