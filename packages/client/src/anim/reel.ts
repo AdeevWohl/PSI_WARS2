@@ -145,13 +145,17 @@ export class Reel {
       const later = (e: Ev) => (e.type === 'UnitDamaged' || e.type === 'XRolled' || e.type === 'StatModified') && e.uid === u;
       const waits = ev.some((e, k) => k > i && later(e)) || (fighting.has(u) && this.ended < Infinity && !past(later));
       // A fighter that dies later in this batch, or whose battle has not ended yet, is replayed from its old strengths too.
-      const replay = waits || i < (this.leave.get(u) ?? -1) || (fighting.has(u) && this.ended < Infinity && i < this.ended);
+      // So is one still to fight, and any strength changed before the Power it belongs to resolves or the turn that lends it ends.
+      const fight = battle?.attacks.find((x) => x.units.includes(u) || x.blockers.includes(u))?.id;
+      const replay = waits || i < (this.leave.get(u) ?? -1) || (fighting.has(u) && this.ended < Infinity && i < this.ended)
+        || (!!fight && ev.some((e, k) => k > i && e.type === 'BattleResolved' && e.attackId === fight))
+        || (past(later) && (i <= this.resolves || ev.some((e, k) => k > i && e.type === 'TurnEnded')));
       if (was && replay) {
         const st = { ...was, ...(was.temp ? { temp: { ...was.temp } } : {}) };
         const lent = (ab: 'cyber', n: number) => ((st.temp ??= {})[ab] = (st.temp[ab] ?? 0) + n);
         for (let k = 0; k <= i; k++) {
           const e = ev[k]!;
-          if (e.type === 'XRolled' && e.uid === u && typeof e.value === 'number') st[e.stat as 'cyber'] = e.value + Number(was.xBonus?.[e.stat as 'cyber'] ?? 0);
+          if (e.type === 'XRolled' && e.uid === u && typeof e.value === 'number') st[e.stat as 'cyber'] = Number(e.total ?? e.value + Number(was.xBonus?.[e.stat as 'cyber'] ?? 0));
           if (e.type === 'UnitDamaged' && e.uid === u) {
             if (typeof st.physical === 'number') lent('physical' as 'cyber', Number(e.physicalAfter) - st.physical);
             st.physical = Number(e.physicalAfter);

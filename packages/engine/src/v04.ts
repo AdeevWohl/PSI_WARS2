@@ -195,7 +195,7 @@ register('abilityRoll', (ctx, t) => {
       }
       if (ans === 'set3') {
         c.xValue = 3;
-        emit(ctx, { type: 'XRolled', uid: t.uid, cardId: c.cardId, stat: e.params.stat, side: null, value: 3, set: true });
+        emit(ctx, { type: 'XRolled', uid: t.uid, cardId: c.cardId, stat: e.params.stat, side: null, value: 3, total: xTotal(s, t.uid, e.params.stat), set: true });
         return;
       }
     }
@@ -252,6 +252,9 @@ register('abilityRoll', (ctx, t) => {
   finishAbilityRoll(ctx, t.uid, t.purpose, side, !!t.locked);
 });
 
+/** The strength a rolled X gives once every bonus is counted (what the screen shows). */
+const xTotal = (s: GameState, uid: string, stat: string) => unitStrength(s, uid, stat as Ability, !!s.battle?.attacks.some((a) => a.units.includes(uid)));
+
 function finishAbilityRoll(ctx: Ctx, uid: string, purpose: string, side: number, locked: boolean): void {
   const s = ctx.s;
   const c = card(s, uid);
@@ -259,7 +262,7 @@ function finishAbilityRoll(ctx: Ctx, uid: string, purpose: string, side: number,
   if (purpose === 'x') {
     const e = defOf(s, uid).effects.find((x) => x.trigger === 'RollX')!;
     c.xValue = v;
-    emit(ctx, { type: 'XRolled', uid, cardId: c.cardId, stat: e.params.stat, side, value: v, locked });
+    emit(ctx, { type: 'XRolled', uid, cardId: c.cardId, stat: e.params.stat, side, value: v, total: xTotal(s, uid, e.params.stat), locked });
     const out = rollOutcome(s, uid, 'x', side);
     for (const ab of ABILITIES) {
       const extra = (out[ab] ?? 0) - (ab === e.params.stat ? v : 0);

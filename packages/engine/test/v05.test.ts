@@ -1,6 +1,6 @@
 // v0.5 rebalance: the reworked abilities.
 import { describe, expect, it } from 'vitest';
-import { getLegalActions } from '../src/index';
+import { getLegalActions, viewFor } from '../src/index';
 import { defsV04, drive, scenario } from './helpers';
 
 const sc5 = (o: Parameters<typeof scenario>[0]) => scenario({ ...o, defs: defsV04 });
@@ -115,5 +115,30 @@ describe('Stacks', () => {
     expect(d.ofType('StatModified').some((e) => e.uid === pi && e.amount === 2)).toBe(true);
     d.passUntil(['main', 'decide']);
     expect(d.state.cards[hb]).toMatchObject({ zone: 'lab', depleted: false });
+  });
+});
+
+describe('Temporary strengths', () => {
+  it('the view says which part of a strength will not last', () => {
+    // Vesper Ripper 0/1/2 rolls 4: +2 Physical this turn.
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_DSH'] }, { lab: ['BU_LQ'] }], dice: [4, 2, 2, 2] });
+    const vesper = sc.ids[0]!.lab[0]!;
+    const d = blocked(sc);
+    d.passUntil(['optionalRoll']);
+    expect(viewFor(d.state, 0).unitStats[vesper]!.temp).toBeUndefined();
+    d.do({ type: 'UseAbility', use: true });
+    expect(d.last('StatModified')).toMatchObject({ uid: vesper, stat: 'physical', amount: 2 });
+    d.passUntil(['main']);
+    const now = viewFor(d.state, 0).unitStats[vesper];
+    if (now && d.state.turn.active === 0) expect(now).toMatchObject({ physical: 4, temp: { physical: 2 } });
+    else expect(now?.temp).toBeUndefined();
+  });
+  it('permanent growth is not marked temporary', () => {
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_PH'] }, { lab: ['BU_JPA'] }], dice: [2, 2, 2, 2] });
+    const d = blocked(sc);
+    d.passUntil(['main']);
+    const s = viewFor(d.state, 0).unitStats[sc.ids[0]!.lab[0]!]!;
+    expect(s).toMatchObject({ psionic: 3, physical: 2 });
+    expect(s.temp).toBeUndefined();
   });
 });

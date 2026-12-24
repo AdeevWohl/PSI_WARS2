@@ -34,6 +34,7 @@ describe('battle playback', () => {
       let deaths = 0;
       let blocks = 0;
       let casts = 0;
+      let changes = 0;
       for (let g = 0; g < games; g++) play(`reel-${players}-${g}`, players, (prev, final, events) => {
         const reel = new Reel(prev, final, events);
         expect(reel.at(events.length)).toBe(final);
@@ -74,11 +75,21 @@ describe('battle playback', () => {
             for (const b of e.blocks) for (const u of b.units) expect(shown).toContain(u);
           }
           if (e.type === 'BattleResolved' && (ended < 0 || i < ended)) expect(reel.at(i).battle).not.toBeNull();
+          if (e.type === 'StatModified' && i > 0) {
+            // A changed strength shows the moment it changes, and says whether it lasts
+            const was = reel.at(i - 1).unitStats[e.uid]?.[e.stat as 'physical'];
+            const now = reel.at(i).unitStats[e.uid];
+            if (typeof was === 'number' && now && prev.unitStats[e.uid]) {
+              changes++;
+              expect(now[e.stat as 'physical']).toBe(Math.max(0, was + Number(e.amount)));
+            }
+          }
         });
       });
       expect(deaths).toBeGreaterThan(5);
       expect(blocks).toBeGreaterThan(5);
       expect(casts).toBeGreaterThan(5);
+      expect(changes).toBeGreaterThan(5);
     });
   }
 });

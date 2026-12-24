@@ -2,6 +2,29 @@
 
 Strengths are written Cyber/Psionic/Physical. Costs: G Digital Splicing, B Neurogenesis, R Bio-Acceleration, P Material Animation.
 
+## Balance before and after
+
+Computer players on normal, every starter deck against every other. Win rate per deck (50% is even):
+
+| Deck | Before (4,000 games) | After (5,000 games) |
+|---|---|---|
+| Robot Control | 36% | 50% |
+| Robot Industrial | 60% | 51% |
+| Creature Swarm | 55% | 48% |
+| Creature Evolution | 62% | 55% |
+| Mixed Integration | 37% | 46% |
+
+- Mutations went from about 1 in 10 games to about 3 in every 2 games. Lock-On went from 1 in 100 games to about 1 in 3.
+- Weak spots left: Robot Control wins only 28% against Creature Swarm, and Creature Swarm only 32% against Creature Evolution. Going first wins 57% (56% before).
+- These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
+- To measure again after a change: `npx tsx tools/sim/arena.ts --games 2000`
+
+## Starter deck changes
+
+- **Creature Swarm:** −1 Molting, −1 Parasitic Snare, +1 Warend Reaper, +1 Brood Carrier
+- **Creature Evolution:** −1 Molting, −1 Carrion Foundress, +1 Unstable Carapace, +1 Apex Aberration
+- **Robot Control:** −2 Emergency Firewall, +2 Countermeasure Array
+
 ## Evolution
 
 *Surviving a fight changes your Creatures for good. Protect the right one.*
