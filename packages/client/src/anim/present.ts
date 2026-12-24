@@ -8,7 +8,7 @@
  * depend on animation.
  */
 import type { Ability, CUType, GameEvent, Seat } from '@psi-wars/shared';
-import type { GameView } from '@psi-wars/engine';
+import type { CardDef, GameView } from '@psi-wars/engine';
 import { playSfx, sfxVolume, type Sfx } from '../audio';
 import { settings } from '../settings';
 import { createCardEl, updateOverlays } from '../render/card';
@@ -63,6 +63,18 @@ export interface BatchStart {
   hp: Map<Seat, number>;
 }
 
+/** Small everyday events: several in a row play faster. */
+const ROUTINE = new Set(['CardDrawn', 'CUEntered', 'CUDepleted', 'CUDestroyed', 'CardDiscarded', 'CardMilled', 'StatModified', 'ResourceFortified', 'CUFortified']);
+const LASTING = new Set(['mutation', 'permanent', 'reanimated']);
+/** Landing tint and light by unit type. */
+const TYPE_COLOR: Record<string, string> = { Robot: '#4fd1ff', Creature: '#ff8a4c', Cyborg: '#c77dff' };
+/** How big a unit lands, by printed total cost. */
+function sizeOf(def: CardDef | undefined): 1 | 2 | 3 {
+  const c = def?.cost;
+  const total = c ? c.G + c.B + c.R + c.P + c.W + (c.A ?? 0) + (c.choice?.length ?? 0) : 1;
+  return total <= 1 ? 1 : total <= 3 ? 2 : 3;
+}
+
 const CU_OF: Record<string, CUType> = { CU_DS: 'G', CU_NG: 'B', CU_BA: 'R', CU_MA: 'P' };
 const CU_COLOR: Record<CUType, string> = { G: '#3ddc5c', B: '#3aa0ff', R: '#ff4a4a', P: '#b867ff' };
 
@@ -81,6 +93,12 @@ export class Presenter {
   private stage: BattleStage | null = null;
   private batch: GameEvent[] = [];
   private idx = 0;
+  /** Events up to here have already been shown together with an earlier one. */
+  private grouped = -1;
+  /** Units that have had their grand entrance this game. */
+  private entered = new Set<string>();
+  /** Strengths lent for this turn only ("uid ability"), to see them go. */
+  private lent = new Set<string>();
   private fighters = new Map<string, { att: string[]; def: string[]; attSeat: Seat; defSeat: Seat }>();
 
   constructor(private env: PresentEnv) {}
@@ -141,10 +159,14 @@ export class Presenter {
       else this.tl.done(this.tl.animate(g, [{ opacity: 1 }, { opacity: 0, transform: `${b.transform} scale(0.8)` }], { duration: DUR.std, easing: EASE.inQuad, fill: 'forwards' })).then(() => g.remove());
     }
 
+    this.grouped = -1;
     for (let i = 0; i < events.length; i++) {
+      if (i <= this.grouped) continue;
       const ev = events[i]!;
       this.batch = events;
       this.idx = i;
+      // A queue of routine things hurries up; they still happen one cause after the other
+      this.tl.haste = ROUTINE.has(ev.type) && events.slice(i).filter((x) => ROUTINE.has(x.type)).length >= 3 ? 0.6 : 1;
       this.env.onEvent(i);
       this.narrate(ev);
       try {
@@ -158,6 +180,7 @@ export class Presenter {
         console.warn('animation step failed', ev?.type, err);
       }
     }
+    this.tl.haste = 1;
     this.env.onEvent(events.length);
     this.advance(events.length, null);
     if (this.reflow.length && !this.tl.instant) {
@@ -273,6 +296,9 @@ export class Presenter {
     this.diceBox = null;
     this.dice.clear();
     this.env.board.hpOverride.clear();
+    this.tl.haste = 1;
+    this.lent.clear();
+    for (const [uid, st] of Object.entries(this.view?.unitStats ?? {})) for (const [ab, n] of Object.entries(st.temp ?? {})) if (n) this.lent.add(`${uid} ${ab}`);
     // Keep the spotlight only while its battle is waiting on a decision (e.g. a re-roll).
     if (this.stage && (this.tl.instant || this.view?.battle?.current?.attackId !== this.stage.attackId)) {
       this.stage.dispose();
@@ -471,7 +497,7 @@ export class Presenter {
    * A card comes down on the table: it travels to just above its place, hangs for a moment, and drops.
    * Its full face (as held in the hand) turns into the plain in-play face on the way.
    */
-  private async land(uid: string, first: { cx: number; cy: number; w: number; transform?: string }, color: string, weight: 0 | 1 | 2): Promise<void> {
+  private async land(uid: string, first: { cx: number; cy: number; w: number; transform?: string }, color: string, weight: 0 | 1 | 2, grand = false): Promise<void> {
     const el = this.el(uid);
     if (!el || this.tl.instant) return;
     this.pins.get(uid)?.cancel();
@@ -485,8 +511,11 @@ export class Presenter {
     const w = el.offsetWidth || to.w;
     const dx = first.cx - to.cx;
     const dy = first.cy - to.cy;
-    const lift = weight === 2 ? 1.26 : 1.14;
-    const travel = Math.min(560, 260 + Math.hypot(dx, dy) * 0.34);
+    // Units come down by size: a bigger one from higher up, faster, and with more of a squash
+    const unit = weight === 2 ? this.view.defs[el.dataset.cardId ?? ''] : undefined;
+    const size = weight === 2 ? sizeOf(unit) : 1;
+    const lift = weight === 2 ? [1.18, 1.3, 1.46][size - 1]! : 1.14;
+    const travel = grand ? 300 : Math.min(560, 260 + Math.hypot(dx, dy) * 0.34);
     const drop = weight === 2 ? 130 : 170;
     const total = travel + 60 + drop;
     const a = travel / total;
@@ -518,22 +547,238 @@ export class Presenter {
     if (this.tl.instant) return;
     const r = this.centre(el);
     if (!weight) return;
-    this.sfx(weight === 2 ? 'slam' : 'play');
-    // It gives a little, the stone throws dust from under its edges, and its neighbours jump
-    this.tl.animate(el, [{ transform: `${rest} scale(1.05, 0.95)` }, { transform: `${rest} scale(0.985, 1.015)`, offset: 0.45 }, { transform: rest || 'none' }], { duration: 260, easing: EASE.outCubic });
-    this.env.power.dust({ x: r.x, y: r.y, w: r.w, h: r.h }, color, weight);
-    if (weight < 2) return;
-    this.shake(0.6);
+    this.sfx(size === 3 || grand ? 'slam' : 'play');
+    // It gives on contact, the table throws up what its kind would, and (for the big ones) the neighbours jump
+    const squash = [0.035, 0.06, 0.1][size - 1]!;
+    this.tl.animate(el, [{ transform: `${rest} scale(${1 + squash}, ${1 - squash})` }, { transform: `${rest} scale(${1 - squash / 4}, ${1 + squash / 4})`, offset: 0.5 }, { transform: rest || 'none' }], { duration: 260, easing: EASE.outCubic });
+    this.env.power.dust({ x: r.x, y: r.y, w: r.w, h: r.h }, unit?.unitType ? TYPE_COLOR[unit.unitType]! : color, size, unit?.unitType);
+    if (size < 2) return;
+    this.shake(grand ? 1.3 : size === 3 ? 0.8 : 0.25);
+    const reach = grand ? 620 : size === 3 ? 420 : 240;
     for (const [u, other] of this.env.board.elements()) {
       if (u === uid || !['lab', 'battle'].includes(other.dataset.zone ?? '')) continue;
       const o = this.centre(other);
       const gx = o.cx - r.cx;
       const gy = o.cy - r.cy;
       const d = Math.hypot(gx, gy);
-      if (d > 420 || d < 20) continue;
-      const p = (1 - d / 420) * 16;
+      if (d > reach || d < 20) continue;
+      const p = (1 - d / reach) * (size === 3 ? 18 : 8);
       this.tl.animate(other, [{ transform: 'none' }, { transform: `translate(${(gx / d) * p}px, ${(gy / d) * p - p * 0.5}px)`, offset: 0.25 }, { transform: 'none' }], { duration: 340, easing: EASE.outCubic, delay: d * 0.12 });
     }
+  }
+
+  /**
+   * A commander (or a unit that costs a Creation Unit) takes the stage: the table dims, the card sweeps to
+   * the middle at twice the size in a burst of its colour, then slams into its slot.
+   */
+  private async entrance(uid: string, cardId: string, from: { cx: number; cy: number } | null): Promise<void> {
+    const def = this.view.defs[cardId]!;
+    const W = 300;
+    const at = { cx: 960, cy: 500, w: W };
+    const color = TYPE_COLOR[def.unitType ?? ''] ?? '#ffc857';
+    const el = this.el(uid);
+    if (el) {
+      this.pins.get(uid)?.cancel();
+      this.pins.delete(uid);
+      this.pinnedAt.delete(uid);
+      el.style.opacity = '0';
+      this.hidden.add(el);
+    }
+    const dim = this.temp(h('div', { class: 'cmd-dim' }));
+    const light = this.temp(h('div', { class: 'cmd-light', style: { left: `${at.cx}px`, top: `${at.cy}px`, '--glow': color } as any }));
+    const card = createCardEl(null, def, { size: 'lg' });
+    updateOverlays(card, def);
+    card.style.setProperty('--w', `${W}px`);
+    const wrap = this.temp(h('div', { class: 'showcase', style: { left: `${at.cx}px`, top: `${at.cy}px`, '--glow': color } as any }, h('div', { class: 'sc-card' }, card)));
+    const gone = (n: HTMLElement) => {
+      n.remove();
+      this.temps.delete(n);
+    };
+    this.sfx('entrance');
+    const sx = from ? from.cx - at.cx : 0;
+    const sy = from ? from.cy - at.cy : 380;
+    this.tl.animate(dim, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, fill: 'forwards' });
+    void this.tl.done(this.tl.animate(light, [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(0.2) rotate(0deg)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.05) rotate(14deg)', offset: 0.45 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(1.35) rotate(30deg)' },
+    ], { duration: 760, delay: 180, easing: EASE.outCubic, fill: 'both' })).then(() => gone(light));
+    await this.tl.done(this.tl.animate(wrap, [
+      { transform: `translate(-50%, -50%) translate(${sx}px, ${sy}px) scale(0.3)`, opacity: 0.4 },
+      { transform: 'translate(-50%, -50%) scale(1.08)', opacity: 1, offset: 0.8 },
+      { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+    ], { duration: 330, easing: EASE.outQuint, fill: 'forwards' }));
+    await this.tl.wait(330);
+    gone(wrap);
+    void this.tl.done(this.tl.animate(dim, [{ opacity: 1 }, { opacity: 0 }], { duration: 440, easing: EASE.inQuad, fill: 'forwards' })).then(() => gone(dim));
+    await this.land(uid, at, color, 2, true);
+    const landed = this.el(uid);
+    if (!landed || this.tl.instant) return;
+    const r = this.centre(landed);
+    const ring = this.temp(h('div', { class: 'shockwave', style: { left: `${r.cx}px`, top: `${r.cy}px`, '--glow': color } as any }));
+    void this.tl.done(this.tl.animate(ring, [{ transform: 'translate(-50%, -50%) scale(0.4)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(3.6)', opacity: 0 }], { duration: 480, easing: EASE.outCubic, fill: 'forwards' })).then(() => gone(ring));
+  }
+
+  /** The changed strengths jump, and say whether they last. A light first runs over from whatever changed them. */
+  private async statsChange(events: GameEvent[]): Promise<void> {
+    const tl = this.tl;
+    const changes = events.flatMap((e) => {
+      const el = this.el(e.uid);
+      if (!el) return [];
+      const lasts = LASTING.has(String(e.kind));
+      if (!lasts) this.lent.add(`${e.uid} ${e.stat}`);
+      return [{ e, el, lasts, n: Number(e.amount), box: el.querySelector<HTMLElement>(`.lf-box[data-ab="${e.stat}"]`) }];
+    });
+    const src = events[0]!.source;
+    const from = typeof src === 'string' ? this.el(src) ?? this.ghosts.get(src) : undefined;
+    const flights = changes.filter((c) => from && c.e.uid !== src);
+    if (from && flights.length) {
+      const a = this.centre(from);
+      // Until the light arrives the box still reads as it did
+      const undo = flights.flatMap(({ box, n }) => {
+        const now = Number(box?.textContent);
+        if (!box || !Number.isFinite(now)) return [];
+        const was = { text: box.textContent, cls: box.className };
+        box.textContent = String(Math.max(0, now - n));
+        box.classList.remove('temp', 'up', 'down', 'loss');
+        return [() => {
+          box.textContent = was.text;
+          box.className = was.cls;
+        }];
+      });
+      this.aura(from, 'gold');
+      await Promise.all(flights.map(({ box, el, n, lasts }) => {
+        const b = this.centre(box ?? el);
+        return this.env.power.wisp({ x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }, lasts ? '#5affaa' : n > 0 ? '#ffc857' : '#b9a4ff', 300);
+      }));
+      for (const u of undo) u();
+      if (tl.instant) return;
+    }
+    for (const { box, el, n, lasts } of changes) {
+      const r = this.centre(box ?? el);
+      this.sfx(n > 0 ? 'charge' : 'down');
+      this.floatNumber(r.cx, r.cy - r.h, `${n > 0 ? '+' : '−'}${Math.abs(n)} ${lasts ? 'FOR GOOD' : 'THIS TURN'}`, `stat-num ${lasts ? 'lasts' : n > 0 ? 'gain' : 'loss'}`);
+      if (box) {
+        tl.animate(box, [{ transform: 'scale(1)' }, { transform: 'scale(1.55)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 520, easing: EASE.outBack });
+        this.env.fx.burst(r.cx, r.cy, { color: lasts ? '#5affaa' : n > 0 ? '#ffc857' : '#b9a4ff', count: 7, speed: 2.2, size: 2.5, life: 26 });
+      }
+    }
+    await tl.wait(changes.some((c) => c.lasts) ? 520 : 380);
+  }
+
+  /** A strength lent for the turn goes back: its dashed mark lifts off the box and puffs away. */
+  private async lapse(): Promise<void> {
+    let any = false;
+    for (const key of this.lent) {
+      const [uid, ab] = key.split(' ');
+      const box = this.el(uid)?.querySelector<HTMLElement>(`.lf-box[data-ab="${ab}"]`);
+      if (!box || this.tl.instant) continue;
+      const r = this.centre(box);
+      const mark = this.temp(h('div', { class: 'temp-puff' }));
+      Object.assign(mark.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      void this.tl.done(this.tl.animate(mark, [{ opacity: 1, transform: 'none' }, { opacity: 0.9, transform: 'scale(1.3)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-26px) scale(1.9)' }], { duration: 480, easing: EASE.outCubic, fill: 'forwards' })).then(() => {
+        mark.remove();
+        this.temps.delete(mark);
+      });
+      this.env.fx.burst(r.cx, r.cy, { color: '#ffc857', count: 8, speed: 1.6, size: 2.5, life: 30 });
+      any = true;
+    }
+    this.lent.clear();
+    if (any) await this.tl.wait(260);
+  }
+
+  /** A card takes a blow: flattened and held for an instant, then thrown back and settling. */
+  private recoil(el: HTMLElement, amount: number): void {
+    const k = Math.min(1.4, 0.6 + amount * 0.2);
+    const body = el.querySelector<HTMLElement>('.card-inner') ?? el;
+    const held = `translateY(${6 * k}px) scale(${1 + 0.07 * k}, ${1 - 0.09 * k})`;
+    this.tl.animate(body, [
+      { transform: held, filter: 'brightness(3) saturate(0.3)' },
+      { transform: held, filter: 'brightness(1.8)', offset: 0.22 },
+      { transform: `translateY(${-14 * k}px) rotate(${-3 * k}deg)`, filter: 'brightness(1)', offset: 0.45 },
+      { transform: `translateY(${4 * k}px) rotate(${1.2 * k}deg)`, offset: 0.72 },
+      { transform: 'none', filter: 'brightness(1)' },
+    ], { duration: 420, easing: 'linear' });
+  }
+
+  /** A unit's ability strikes: the unit rears back and throws it, so the hit has someone behind it. */
+  private async hurl(sourceUid: unknown, to: { cx: number; cy: number }): Promise<boolean> {
+    const el = this.el(sourceUid);
+    if (!el || this.tl.instant || this.view.defs[el.dataset.cardId ?? '']?.cardType !== 'BattleUnit') return false;
+    const r = this.centre(el);
+    const d = Math.hypot(to.cx - r.cx, to.cy - r.cy) || 1;
+    const x = (to.cx - r.cx) / d;
+    const y = (to.cy - r.cy) / d;
+    const body = el.querySelector<HTMLElement>('.card-inner') ?? el;
+    this.tl.animate(body, [{ transform: 'none' }, { transform: `translate(${-x * 14}px, ${-y * 14}px) scale(1.1)`, offset: 0.45 }, { transform: `translate(${x * 22}px, ${y * 22}px) scale(1.04)`, offset: 0.65 }, { transform: 'none' }], { duration: 400, easing: EASE.outCubic });
+    await this.tl.wait(170);
+    this.sfx('dash');
+    await this.env.power.wisp({ x: r.cx, y: r.cy }, { x: to.cx, y: to.cy }, '#ff5a4a', 180);
+    return true;
+  }
+
+  /** A unit dies the way it lived: metal breaks apart, flesh goes to spores, a Cyborg does both. */
+  private async die(shell: HTMLElement, kind: string | undefined): Promise<void> {
+    const tl = this.tl;
+    const r = this.centre(shell);
+    const base = shell.style.transform === 'none' ? '' : shell.style.transform;
+    // The killing blow is held for an instant before anything gives
+    await tl.done(tl.animate(shell, [{ filter: 'brightness(1)', transform: base || 'none' }, { filter: 'brightness(3.5) saturate(0)', transform: `${base} scale(1.07)`, offset: 0.4 }, { filter: 'brightness(2.4) saturate(0.2)', transform: `${base} scale(1.07)` }], { duration: 170, easing: EASE.outCubic, fill: 'forwards' }));
+    if (tl.instant) return;
+    this.env.power.death({ x: r.x, y: r.y, w: r.w, h: r.h }, kind);
+    if (kind === 'Creature') {
+      await tl.done(tl.animate(shell, [
+        { opacity: 1, filter: 'brightness(1.6) sepia(1) hue-rotate(40deg)', transform: `${base} scale(1.07)` },
+        { opacity: 0.7, filter: 'brightness(1.2) sepia(1) hue-rotate(50deg) blur(2px)', transform: `translateY(-8px) ${base} scale(0.98, 1.04)`, offset: 0.4 },
+        { opacity: 0, filter: 'brightness(1) sepia(1) hue-rotate(60deg) blur(9px)', transform: `translateY(-34px) ${base} scale(0.86, 1.12)` },
+      ], { duration: 520, easing: 'linear', fill: 'forwards' }));
+      return;
+    }
+    // Six jagged pieces of the card itself, thrown apart
+    const PIECES: [string, number, number, number][] = [
+      ['0 0, 58% 0, 44% 38%, 0 30%', -1, -1, -34],
+      ['58% 0, 100% 0, 100% 42%, 44% 38%', 1, -0.9, 28],
+      ['0 30%, 44% 38%, 36% 68%, 0 64%', -1.2, 0, -22],
+      ['44% 38%, 100% 42%, 100% 70%, 36% 68%', 1.2, 0.1, 18],
+      ['0 64%, 36% 68%, 52% 100%, 0 100%', -0.8, 1, 40],
+      ['36% 68%, 100% 70%, 100% 100%, 52% 100%', 0.9, 1.1, -30],
+    ];
+    const bits = PIECES.map(([clip, x, y, turn]) => {
+      const bit = this.temp(shell.cloneNode(true) as HTMLElement);
+      for (const a of bit.getAnimations()) a.cancel();
+      bit.style.clipPath = `polygon(${clip})`;
+      const far = r.w * 0.75;
+      return tl.done(tl.animate(bit, [
+        { opacity: 1, filter: 'brightness(2)', transform: base || 'none' },
+        { opacity: 1, filter: 'brightness(1)', transform: `translate(${x * far * 0.7}px, ${y * far * 0.6}px) ${base} rotate(${turn * 0.7}deg)`, offset: 0.55 },
+        { opacity: 0, filter: 'brightness(0.6)', transform: `translate(${x * far}px, ${y * far * 0.6 + 46}px) ${base} rotate(${turn}deg) scale(0.8)` },
+      ], { duration: 520, easing: EASE.outCubic, fill: 'forwards' })).then(() => {
+        bit.remove();
+        this.temps.delete(bit);
+      });
+    });
+    shell.style.visibility = 'hidden';
+    await Promise.all(bits);
+  }
+
+  /** Cannibalized: what is left of it is dragged into the unit that ate it. */
+  private async swallow(shell: HTMLElement, eater: HTMLElement): Promise<void> {
+    const tl = this.tl;
+    const from = this.centre(shell);
+    const to = this.centre(eater);
+    const base = shell.style.transform === 'none' ? '' : shell.style.transform;
+    const dx = to.cx - from.cx;
+    const dy = to.cy - from.cy;
+    await tl.done(tl.animate(shell, [
+      { opacity: 1, transform: `${base} scale(1.02, 0.88)`, filter: 'brightness(0.6)' },
+      { opacity: 1, transform: `translate(${-dx * 0.08}px, ${-dy * 0.08}px) ${base} scale(0.92, 1.04)`, filter: 'brightness(0.6)', offset: 0.25 },
+      { opacity: 0.2, transform: `translate(${dx}px, ${dy}px) ${base} scale(0.12) rotate(${dx > 0 ? 50 : -50}deg)`, filter: 'brightness(0.6) sepia(1) hue-rotate(-30deg) saturate(3)' },
+    ], { duration: 420, easing: EASE.inQuad, fill: 'forwards' }));
+    if (tl.instant) return;
+    this.sfx('squelch');
+    const body = eater.querySelector<HTMLElement>('.card-inner') ?? eater;
+    tl.animate(body, [{ transform: 'none' }, { transform: 'scale(1.2, 1.12)', filter: 'brightness(1.5) drop-shadow(0 0 14px #f2493d)', offset: 0.3 }, { transform: 'scale(0.96, 1.03)', offset: 0.65 }, { transform: 'none' }], { duration: 380, easing: EASE.outCubic });
+    this.env.fx.burst(to.cx, to.cy, { color: '#f2493d', count: 16, speed: 2.4 });
   }
 
   private powerEnv(): PowerEnv {
@@ -560,6 +805,17 @@ export class Presenter {
 
   /** Power cards that have already shown their blow landing. */
   private struck = new Set<string>();
+
+  /** A hard white flash on the spot that was hit. */
+  private flash(b: { x: number; y: number; w: number; h: number }): void {
+    if (this.tl.instant) return;
+    const el = this.temp(h('div', { class: 'hit-flash' }));
+    Object.assign(el.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+    void this.tl.done(this.tl.animate(el, [{ opacity: 1 }, { opacity: 0.9, offset: 0.35 }, { opacity: 0 }], { duration: 260, fill: 'forwards' })).then(() => {
+      el.remove();
+      this.temps.delete(el);
+    });
+  }
 
   private floatNumber(x: number, y: number, text: string, cls = 'dmg-num'): void {
     if (this.tl.instant) return;
@@ -827,6 +1083,11 @@ export class Presenter {
         const color = e.cardType === 'Equipment' ? '#b867ff' : e.cardType === 'BattleUnit' ? '#8be9ff' : '#ffc857';
         const weight = e.cardType === 'BattleUnit' ? 2 : e.cardType === 'Resource' ? 0 : 1;
         if (!el || tl.instant) return void this.release(uid);
+        const def = v.defs[String(e.cardId)];
+        if (def?.cardType === 'BattleUnit' && (def.isCommander || (sizeOf(def) === 3 && !!def.cost?.W)) && !this.entered.has(uid) && el.closest('.slot')) {
+          this.entered.add(uid);
+          return this.entrance(uid, String(e.cardId), fromHand ?? (a ? { cx: a.hand.cx, cy: a.hand.cy } : null));
+        }
         if (show) {
           const pin = this.pins.get(uid);
           if (pin) {
@@ -844,17 +1105,15 @@ export class Presenter {
         return;
       }
       case 'StatModified': {
-        // The changed strength jumps, and says whether it lasts.
-        const el = this.el(e.uid);
-        if (!el || tl.instant) return;
-        const lasts = ['mutation', 'permanent', 'reanimated'].includes(String(e.kind));
-        const n = Number(e.amount);
-        const box = el.querySelector<HTMLElement>(`.lf-box[data-ab="${e.stat}"]`);
-        const r = this.centre(box ?? el);
-        this.sfx(n > 0 ? 'charge' : 'down');
-        this.floatNumber(r.cx, r.cy - r.h, `${n > 0 ? '+' : '−'}${Math.abs(n)} ${lasts ? 'FOR GOOD' : 'THIS TURN'}`, `stat-num ${lasts ? 'lasts' : n > 0 ? 'gain' : 'loss'}`);
-        if (box) tl.animate(box, [{ transform: 'scale(1)' }, { transform: 'scale(1.45)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 520, easing: EASE.outBack });
-        await tl.wait(lasts ? 520 : 380);
+        if (tl.instant) return;
+        // One card changing several strengths is one thing: its lights leave together
+        const all = [e];
+        for (let k = this.idx + 1; e.source && this.batch[k]?.type === 'StatModified' && this.batch[k]!.source === e.source; k++) all.push(this.batch[k]!);
+        if (all.length > 1) {
+          this.grouped = this.idx + all.length - 1;
+          this.advance(this.grouped, all[all.length - 1]!);
+        }
+        await this.statsChange(all);
         return;
       }
       case 'UnitDamaged': {
@@ -865,12 +1124,18 @@ export class Presenter {
         if (this.stage && String(e.attackId) === this.stage.attackId) this.stage.damaged(e);
         if (el) {
           const r = this.centre(el);
-          // Damage from a unit's ability has no card of its own to throw it
-          if (e.cause === 'effect' && !this.struck.has(String(e.source))) this.env.power.impact({ x: r.cx, y: r.cy }, { x: 0, y: 1 }, { x: r.x, y: r.y, w: r.w, h: r.h }, Number(e.amount));
-          this.floatNumber(r.cx, r.cy, `−${e.amount}`, Number(e.amount) >= 3 ? 'dmg-num crit' : 'dmg-num');
+          const amount = Number(e.amount);
+          if (e.cause === 'effect' && !this.struck.has(String(e.source))) {
+            await this.hurl(e.source, r);
+            this.env.power.impact({ x: r.cx, y: r.cy }, { x: 0, y: 1 }, { x: r.x, y: r.y, w: r.w, h: r.h }, amount);
+          }
+          if (!tl.instant) this.recoil(el, amount);
+          // Hold on the blow, then everything that follows from it
+          await tl.wait(90);
+          this.floatNumber(r.cx, r.cy, `−${e.amount}`, amount >= 3 ? 'dmg-num crit' : 'dmg-num');
           this.aura(el, 'danger');
-          this.env.fx.burst(r.cx, r.cy, { color: '#ff4d6d', count: 12 + Number(e.amount) * 3, speed: 2.4 });
-          this.shake(0.3 + Number(e.amount) * 0.15);
+          this.env.fx.burst(r.cx, r.cy, { color: '#ff4d6d', count: 12 + amount * 3, speed: 2.4 });
+          this.shake(0.3 + amount * 0.15);
         }
         return;
       }
@@ -1234,9 +1499,12 @@ export class Presenter {
         }
         if (shell) {
           this.ghosts.delete(uid);
-          const r = this.centre(shell);
-          await tl.done(tl.animate(shell, [{ filter: 'brightness(1)' }, { filter: 'brightness(4) saturate(0)', offset: 0.35 }, { filter: 'brightness(2)', opacity: 0, transform: `${b?.transform ?? ''} scale(1.08)` }], { duration: 420, easing: EASE.outQuint, fill: 'forwards' }));
-          this.env.fx.shards({ x: r.x, y: r.y, w: r.w, h: r.h }, '#d8f4ff', a ? { x: a.discard.cx, y: a.discard.cy } : undefined);
+          const card = this.view.cards[uid];
+          const eaten = this.batch.slice(0, this.idx).find((x) => x.type === 'Cannibalized' && x.uid === uid);
+          const eaterUid = eaten && (this.view.stack.find((x) => x.uid === eaten.source)?.target ?? String(eaten.source));
+          const eater = eaterUid && eaterUid !== uid ? this.el(eaterUid) : undefined;
+          if (eater) await this.swallow(shell, eater);
+          else await this.die(shell, card && this.view.defs[card.cardId]?.unitType);
           shell.remove();
           this.temps.delete(shell);
         }
@@ -1255,7 +1523,7 @@ export class Presenter {
         const p = this.centre(plate);
         const WIND = 230;
         const DASH = 210;
-        const STOP = 70;
+        const STOP = 100;
         const BACK = 430;
         const all = WIND + DASH + STOP + BACK;
         this.sfx('dash');
@@ -1286,12 +1554,19 @@ export class Presenter {
         await tl.wait(WIND + DASH);
         if (tl.instant) return;
         this.env.power.impact(hit, dir, { x: p.x, y: p.y, w: p.w, h: p.h }, Number(e.damage ?? 1));
+        this.flash(p);
+        // Both stand still on the blow; the recoil, the shake and the lost HP come after it
         tl.animate(plate, [
           { transform: 'none' },
           { transform: `translate(${dir.x * 16}px, ${dir.y * 13}px) rotate(${dir.x * -1.6}deg)`, offset: 0.12 },
           { transform: `translate(${dir.x * -5}px, ${dir.y * -4}px) rotate(${dir.x * 0.5}deg)`, offset: 0.45 },
           { transform: 'none' },
-        ], { duration: 420, easing: EASE.outCubic });
+        ], { duration: 420, easing: EASE.outCubic, delay: STOP, fill: 'backwards' });
+        await tl.wait(STOP);
+        return;
+      }
+      case 'TurnEnded': {
+        await this.lapse();
         return;
       }
       case 'LabDamaged': {
@@ -1300,7 +1575,15 @@ export class Presenter {
         const srcCard = typeof e.source === 'string' ? v.cards[e.source] : undefined;
         const srcDef = srcCard ? v.defs[srcCard.cardId] : undefined;
         const hpA = this.env.board.anchors(seat);
-        if (srcDef && srcDef.cardType !== 'BattleUnit' && hpA && !tl.instant && !this.struck.has(String(e.source))) this.env.power.impact({ x: hpA.hp.cx, y: hpA.hp.cy }, { x: 0, y: 1 }, { x: hpA.hp.x, y: hpA.hp.y, w: hpA.hp.w, h: hpA.hp.h }, amount);
+        // An unblocked attack's id is its lead unit: that blow has just been shown
+        const prior = this.batch[this.idx - 1];
+        const byAttack = prior?.type === 'UnblockedHit' && prior.attackId === e.source;
+        if (srcDef && !byAttack && hpA && !tl.instant && !this.struck.has(String(e.source))) {
+          await this.hurl(e.source, hpA.hp);
+          this.env.power.impact({ x: hpA.hp.cx, y: hpA.hp.cy }, { x: 0, y: 1 }, { x: hpA.hp.x, y: hpA.hp.y, w: hpA.hp.w, h: hpA.hp.h }, amount);
+          this.flash(hpA.hp);
+          await tl.wait(90);
+        }
         this.env.board.setHp(seat, Number(e.hp));
         this.sfx('labHit');
         const a = this.env.board.anchors(seat);

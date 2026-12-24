@@ -10,7 +10,7 @@ export type Sfx =
   // Change Request 1, Part D
   | 'showcase' | 'slam' | 'damage' | 'spell' | 'sweep' | 'shield' | 'revive'
   // Power cards and Lab strikes
-  | 'charge' | 'zap' | 'squelch' | 'clank' | 'weld' | 'snap' | 'net' | 'psi' | 'bio' | 'noise' | 'down' | 'tear' | 'crunch' | 'dash';
+  | 'charge' | 'zap' | 'squelch' | 'clank' | 'weld' | 'snap' | 'net' | 'psi' | 'bio' | 'noise' | 'down' | 'tear' | 'crunch' | 'dash' | 'entrance';
 
 /** Real files go here, e.g. { draw: 'audio/draw.ogg' }. */
 export const AUDIO_FILES: Partial<Record<Sfx, string>> = {};
@@ -31,6 +31,7 @@ const SYNTH: Record<Sfx, { f: number; f2?: number; dur: number; type: Oscillator
   phase: { f: 520, f2: 640, dur: 0.12, type: 'sine', gain: 0.12 },
   showcase: { f: 240, f2: 720, dur: 0.22, type: 'triangle', gain: 0.18 },
   slam: { f: 110, f2: 38, dur: 0.28, type: 'square', gain: 0.4 },
+  entrance: { f: 55, f2: 165, dur: 0.6, type: 'sawtooth', gain: 0.16, noise: 0.35, nf: [300, 3000] },
   damage: { f: 200, f2: 90, dur: 0.18, type: 'sawtooth', gain: 0.25 },
   spell: { f: 380, f2: 1100, dur: 0.3, type: 'sine', gain: 0.22 },
   sweep: { f: 900, f2: 120, dur: 0.5, type: 'sawtooth', gain: 0.2 },

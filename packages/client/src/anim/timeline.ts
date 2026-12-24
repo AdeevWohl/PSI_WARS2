@@ -84,8 +84,11 @@ export class Timeline {
     });
   }
 
+  /** Below 1 while routine events are queuing up (see the presenter). */
+  haste = 1;
+
   factor(): number {
-    return this.skipping || document.hidden ? 0 : speedFactor();
+    return this.skipping || document.hidden ? 0 : speedFactor() * this.haste;
   }
 
   get instant(): boolean {

@@ -7,6 +7,7 @@ import { CU_TYPES, type CUType, type Seat } from '@psi-wars/shared';
 import type { Attack, CardDef, GameView } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { snap, toStage, type Snap } from '../anim/flip';
+import { speedFactor } from '../settings';
 import { h, whose } from '../ui/dom';
 import { createCardEl, describe, setMarkers, updateOverlays } from './card';
 import { symbolEl } from './symbols';
@@ -142,9 +143,20 @@ export class Board {
     this.hpOverride.set(seat, hp);
     const a = this.areas.get(seat);
     if (!a || !this.view) return;
+    if (hp < Number(a.hp.textContent)) this.flash(a);
     a.hp.textContent = String(Math.max(hp, 0));
     a.hpBar.style.transform = `scaleX(${Math.max(0, Math.min(1, hp / this.view.config.startingHP))})`;
     a.hpBar.classList.toggle('low', hp <= Math.ceil(this.view.config.startingHP / 4));
+  }
+
+  /** The Lab's plate flares red where it was hit. */
+  private flash(a: Area): void {
+    const ms = 620 * speedFactor();
+    const wrap = a.strip.querySelector('.hp-wrap');
+    if (!ms || !wrap) return;
+    const el = h('i', { class: 'lab-flash', 'aria-hidden': 'true' });
+    wrap.append(el);
+    el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' }).onfinish = () => el.remove();
   }
 
   render(view: GameView): void {
@@ -414,7 +426,8 @@ export class Board {
       });
       el.addEventListener('pointerenter', () => this.hooks.hover((el as any).__ctx ?? null, el));
       el.addEventListener('pointerleave', () => this.hooks.hover(null));
-      el.addEventListener('focus', () => this.hooks.hover((el as any).__ctx ?? null, el));
+      // Keyboard focus only: a mouse press also focuses, and must not reopen the zoom as the card leaves
+      el.addEventListener('focus', () => el!.matches(':focus-visible') && this.hooks.hover((el as any).__ctx ?? null, el));
       el.addEventListener('blur', () => this.hooks.hover(null));
       // Keyboard play (§7 accessibility): Enter/Space acts like a click, arrows move between cards.
       el.addEventListener('keydown', (ev) => this.cardKey(el!, ev));

@@ -305,29 +305,101 @@ export class PowerFx {
     this.g.clearRect(0, 0, 1920, 1080);
   }
 
-  /** Dust thrown from under a card that has just come down. */
-  dust(b: Box, color: string, weight: number): void {
+  /**
+   * A card has just come down: a ring, and what its kind kicks up (steel sparks off a Robot, earth from under a
+   * Creature, both for a Cyborg). Bigger cards throw more, further; not for longer.
+   */
+  dust(b: Box, color: string, size: 1 | 2 | 3, kind?: string): void {
     const r = rng((b.x * 31 + b.y) | 0);
-    const puffs = Array.from({ length: 10 + weight * 9 }, () => {
+    const c = centre(b);
+    const from = () => {
       const p = edge(b, r());
-      const c = centre(b);
       const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
-      return { p, d: { x: (p.x - c.x) / d, y: (p.y - c.y) / d }, l: 26 + r() * 46 * weight, w: 2 + r() * 5 };
-    });
-    void this.run(420, (g, t) => {
-      g.globalAlpha = 0.75 * (1 - t);
+      return { p, d: { x: (p.x - c.x) / d, y: (p.y - c.y) / d } };
+    };
+    const reach = [30, 55, 90][size - 1]!;
+    const earth = kind !== 'Robot';
+    const steel = kind === 'Robot' || kind === 'Cyborg';
+    const puffs = Array.from({ length: earth ? [9, 18, 30][size - 1]! : 6 }, () => ({ ...from(), l: reach * (0.5 + r() * 0.7), w: (3 + r() * 5) * (0.8 + size * 0.25) }));
+    const sparks = Array.from({ length: steel ? [8, 16, 30][size - 1]! : 0 }, () => ({ ...from(), l: reach * (0.9 + r()), w: 1.5 + r() * 1.8 }));
+    const soil = kind === 'Creature' ? '#b09470' : '#a9a59b';
+    void this.run(440, (g, t) => {
+      g.globalAlpha = 0.5 * (1 - t);
+      g.fillStyle = soil;
       for (const q of puffs) {
+        const d = out(t) * q.l;
+        g.beginPath();
+        g.arc(q.p.x + q.d.x * d, q.p.y + q.d.y * d * 0.7, q.w * (0.6 + t), 0, TAU);
+        g.fill();
+      }
+      g.globalAlpha = 1 - t * t;
+      for (const q of sparks) {
         const a = out(t) * q.l;
-        const s = out(Math.max(0, t - 0.16)) * q.l;
-        line(g, [{ x: q.p.x + q.d.x * s, y: q.p.y + q.d.y * s }, { x: q.p.x + q.d.x * a, y: q.p.y + q.d.y * a }], '#a9a59b', q.w * (1 - t));
+        const tail = out(Math.max(0, t - 0.14)) * q.l;
+        const fall = 40 * t * t;
+        line(g, [{ x: q.p.x + q.d.x * tail, y: q.p.y + q.d.y * tail + fall * 0.6 }, { x: q.p.x + q.d.x * a, y: q.p.y + q.d.y * a + fall }], t < 0.3 ? '#ffffff' : '#ffd98a', q.w * (1 - t));
       }
       g.globalAlpha = 0.9 * (1 - t) ** 2;
-      const o = 6 + out(t) * 22 * weight;
+      const o = 6 + out(t) * [14, 30, 52][size - 1]!;
       g.strokeStyle = color;
-      g.lineWidth = 3 * (1 - t);
+      g.lineWidth = [2.5, 4, 7][size - 1]! * (1 - t);
       g.beginPath();
       g.roundRect(b.x - o, b.y - o, b.w + o * 2, b.h + o * 2, 10 + o);
       g.stroke();
+    });
+  }
+
+  /** What flies off a unit as it dies: sparks and broken metal, drifting spores, or both. */
+  death(b: Box, kind: string | undefined): void {
+    const seed = (b.x * 17 + b.y * 5) | 0;
+    const r = rng(seed);
+    const c = centre(b);
+    const metal = kind === 'Robot' || kind === 'Cyborg';
+    const flesh = kind !== 'Robot';
+    const inside = () => ({ x: b.x + r() * b.w, y: b.y + r() * b.h });
+    const bits = metal ? chips(seed, kind === 'Robot' ? 22 : 12, inside, -Math.PI / 2, TAU, 420, 9) : [];
+    const sparks = metal ? Array.from({ length: kind === 'Robot' ? 26 : 14 }, () => ({ a: r() * TAU, l: 60 + r() * 120, w: 1.5 + r() * 2 })) : [];
+    const spores = flesh ? Array.from({ length: kind === 'Creature' ? 46 : 24 }, () => ({ p: inside(), dx: (r() - 0.5) * 80, up: 40 + r() * 100, s: 2 + r() * 6, late: r() * 0.35, ph: r() * TAU })) : [];
+    void this.run(720, (g, t, ms) => {
+      for (const q of spores) {
+        const u = part(t, q.late, 1);
+        if (u <= 0) continue;
+        const x = q.p.x + q.dx * out(u) + Math.sin(q.ph + u * 6) * 8;
+        const y = q.p.y - q.up * u;
+        g.globalAlpha = (1 - u) * Math.min(1, u * 6);
+        g.fillStyle = q.s > 5 ? '#8fce5a' : '#d8e79a';
+        g.beginPath();
+        g.arc(x, y, q.s * (1 - u * 0.5), 0, TAU);
+        g.fill();
+      }
+      g.globalAlpha = 1 - t;
+      for (const q of sparks) {
+        const a = out(Math.min(1, t * 1.8)) * q.l;
+        const tail = out(Math.max(0, t * 1.8 - 0.25)) * q.l;
+        line(g, [{ x: c.x + Math.cos(q.a) * tail, y: c.y + Math.sin(q.a) * tail }, { x: c.x + Math.cos(q.a) * a, y: c.y + Math.sin(q.a) * a }], t < 0.25 ? '#ffffff' : '#ffc857', q.w * (1 - t));
+      }
+      if (bits.length) drawChips(g, bits, ms, t, STEEL);
+    });
+  }
+
+  /** A small light travelling from the card that causes something to the one it happens to. */
+  wisp(a: Pt, b: Pt, color: string, ms: number): Promise<void> {
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const bow = Math.min(90, len * 0.22);
+    const lift = { x: (a.x + b.x) / 2 + ((b.y - a.y) / len) * bow, y: (a.y + b.y) / 2 - (Math.abs(b.x - a.x) / len) * bow - 20 };
+    const at = (u: number) => mid(mid(a, lift, u), mid(lift, b, u), u);
+    return this.run(ms, (g, t) => {
+      const head = t * t * (3 - 2 * t);
+      for (let i = 9; i >= 0; i--) {
+        const p = at(Math.max(0, head - i * 0.028));
+        g.globalAlpha = 1 - i / 11;
+        g.fillStyle = i ? color : '#ffffff';
+        g.shadowColor = color;
+        g.shadowBlur = i ? 8 : 22;
+        g.beginPath();
+        g.arc(p.x, p.y, i ? 8 - i * 0.6 : 7, 0, TAU);
+        g.fill();
+      }
     });
   }
 
@@ -433,7 +505,8 @@ export async function devour(env: PowerEnv, prey: string, eater: string | null):
     env.sfx('crunch');
     env.shake(1.2);
     const el = env.el(prey)?.querySelector('.card-inner');
-    if (el) tl.animate(el, [{ transform: 'none' }, { transform: 'scale(1.06, 0.8)', offset: 0.2 }, { transform: 'scale(1.02, 0.88)' }], { duration: 420, easing: EASE.outCubic });
+    // Bitten, it stays crushed and dark until it is dragged off (see `swallow`)
+    if (el) tl.animate(el, [{ transform: 'none', filter: 'none' }, { transform: 'scale(1.06, 0.8)', filter: 'brightness(0.6)', offset: 0.2 }, { transform: 'scale(1.02, 0.88)', filter: 'brightness(0.6)' }], { duration: 420, easing: EASE.outCubic, fill: 'forwards' });
   });
   await fx.run(760, (g, t) => {
     const open = 1 - into(part(t, 0.14, 0.46));
@@ -444,8 +517,8 @@ export async function devour(env: PowerEnv, prey: string, eater: string | null):
   const eb = env.at(eater);
   if (!eb) return;
   const to = centre(eb);
-  env.sfx('squelch');
-  await fx.run(620, (g, t, ms) => {
+  // Not waited for: the body follows its own flesh across
+  void fx.run(620, (g, t, ms) => {
     for (let k = 0; k < 7; k++) {
       const u = part(t, k * 0.05, 0.55 + k * 0.05);
       if (u > 0 && u < 1) tendril(g, mid(o, to, into(u)), mid(o, to, out(u)), 1, seed + k, ms, k % 2 ? RED : FLESH, 9, 0.12);

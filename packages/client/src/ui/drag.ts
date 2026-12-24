@@ -6,6 +6,7 @@
  * animation that plays it takes over, so it never jumps back first. Clicks keep working.
  */
 import type { Board, CardCtx } from '../render/board';
+import { speedFactor } from '../settings';
 import { flipFrom, snap, toStage, type Snap } from '../anim/flip';
 import { EASE, type Timeline } from '../anim/timeline';
 import type { AimKind } from './arrows';
@@ -37,7 +38,7 @@ export class DragManager {
   /** The cards in hand: one, or both of a Stack. */
   private carried: HTMLElement[] = [];
   /** Follow-through: where the card is, where it is going, and the grab offset that eases away. */
-  private at = { x: 0, y: 0, vx: 0, k: 1 };
+  private at = { x: 0, y: 0, vx: 0, vy: 0, k: 1 };
   private to = { x: 0, y: 0 };
   private raf = 0;
   /** Lanes already on the battlefield and where they stood when the drag began. */
@@ -158,7 +159,7 @@ export class DragManager {
     const copy = src.cloneNode(true) as HTMLElement;
     copy.classList.remove('interactive', 'selected', 'attacking-pick');
     if (src === st.el) copy.style.width = `${st.el.offsetWidth}px`;
-    proxy.append(copy);
+    proxy.append(h('div', { class: 'drag-shadow' }), h('div', { class: 'drag-tilt' }, copy));
     this.host.appendChild(proxy);
     this.proxy = proxy;
     this.carried = src === st.el ? [st.el] : [...src.querySelectorAll<HTMLElement>('.card.unit')];
@@ -168,7 +169,7 @@ export class DragManager {
       st.el.closest('.bf-col')?.classList.add('lifted');
       this.lanes = [...this.host.querySelectorAll<HTMLElement>('.bf-col.picked:not(.lifted)')].map((el) => ({ el, x: toStage(el.getBoundingClientRect()).cx }));
     }
-    this.at = { x: c.cx, y: c.cy, vx: 0, k: 1 };
+    this.at = { x: c.cx, y: c.cy, vx: 0, vy: 0, k: 1 };
     this.to = { x: c.cx, y: c.cy };
     let last = performance.now();
     const tick = (now: number) => {
@@ -185,12 +186,27 @@ export class DragManager {
     const a = this.at;
     const e = 1 - Math.exp(-dt * 26);
     const dx = (this.to.x - a.x) * e;
+    const dy = (this.to.y - a.y) * e;
     a.x += dx;
-    a.y += (this.to.y - a.y) * e;
+    a.y += dy;
     a.k += (1.08 - a.k) * e;
-    if (dt) a.vx += (dx / dt - a.vx) * Math.min(1, dt * 14);
-    const tilt = Math.max(-13, Math.min(13, a.vx * 0.008));
-    if (this.proxy) this.proxy.style.transform = `translate(${a.x}px, ${a.y}px) translate(-50%, -50%) rotate(${tilt.toFixed(2)}deg) scale(${a.k.toFixed(3)})`;
+    if (dt) {
+      // Speed, smoothed: the tilt leans into a move and settles when the hand rests
+      const s = Math.min(1, dt * 12);
+      a.vx += (dx / dt - a.vx) * s;
+      a.vy += (dy / dt - a.vy) * s;
+    }
+    const proxy = this.proxy;
+    if (!proxy) return;
+    proxy.style.transform = `translate(${a.x}px, ${a.y}px) translate(-50%, -50%) scale(${a.k.toFixed(3)})`;
+    const still = speedFactor() === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lean = (v: number, per: number, max: number) => (still ? 0 : Math.max(-max, Math.min(max, v * per))).toFixed(2);
+    const [shadow, tilt] = proxy.children as unknown as [HTMLElement, HTMLElement];
+    tilt.style.transform = `perspective(800px) rotateX(${lean(-a.vy, 0.014, 14)}deg) rotateY(${lean(a.vx, 0.014, 14)}deg) rotate(${lean(a.vx, 0.004, 6)}deg)`;
+    // The higher the card, the further off and fainter its shadow
+    const lift = Math.max(0, Math.min(1, (a.k - 1) / 0.08));
+    shadow.style.transform = `translate(${(10 + 28 * lift - Number(lean(a.vx, 0.012, 14))).toFixed(1)}px, ${(14 + 50 * lift).toFixed(1)}px) rotate(${lean(a.vx, 0.004, 6)}deg)`;
+    shadow.style.opacity = (1 - 0.3 * lift).toFixed(2);
   }
 
   private stop(): void {
@@ -239,6 +255,9 @@ export class DragManager {
       return [c.dataset.uid ?? uid, { cx: r.cx, cy: r.cy, w: el.offsetWidth * this.at.k, transform: '', faceUp: true }];
     }));
     const from = all.get(uid) ?? [...all.values()][0]!;
+    // Waiting where it was let go, it lies flat again
+    proxy.classList.add('held');
+    (proxy.children[1] as HTMLElement).style.transform = 'none';
     this.held = { uid, proxy, from };
     this.board.dropped = { uid, from, all };
   }

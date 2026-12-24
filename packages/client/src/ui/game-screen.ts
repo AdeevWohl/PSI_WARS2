@@ -58,6 +58,8 @@ export class GameScreen {
   private namer: Namer;
   private viewer: Seat | null;
   private curtainFor: Seat | null = null;
+  /** The main button's wording as last drawn (a new one slides in). */
+  private mainLabel = '';
   private turnBox = h('div', { class: 'turn-box' });
   private promptBox = h('div', { class: 'prompt-box', 'aria-live': 'polite' });
   /** What to do now: the only panel always on screen. */
@@ -196,13 +198,15 @@ export class GameScreen {
         e.preventDefault();
       }
     }, true);
-    // Hand cards tilt toward the pointer with a moving shine.
+    // The card under the pointer, and its zoomed copy, lean toward it with a moving shine.
     this.el.addEventListener('pointermove', (e) => {
-      const card = (e.target as Element).closest('.hand.fan .card') as HTMLElement | null;
+      const card = (e.target as Element).closest('.card') as HTMLElement | null;
       if (!card || this.drag.active) return;
       const r = card.getBoundingClientRect();
-      const fx = (e.clientX - r.left) / r.width;
-      const fy = (e.clientY - r.top) / r.height;
+      const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const fy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      this.preview.tilt({ x: fx, y: fy });
+      if (!card.closest('.hand.fan')) return;
       card.style.setProperty('--ry', `${((fx - 0.5) * 18).toFixed(1)}deg`);
       card.style.setProperty('--rx', `${((0.5 - fy) * 14).toFixed(1)}deg`);
       card.style.setProperty('--mx', `${(fx * 100).toFixed(0)}%`);
@@ -328,6 +332,7 @@ export class GameScreen {
     this.preview.enabled = s.zoomOnHover;
     this.el.classList.toggle('zoom', s.zoomOnHover);
     this.preview.size = s.zoomSize;
+    this.el.classList.toggle('still', speedFactor() === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (!this.playing) this.render();
   }
 
@@ -351,6 +356,13 @@ export class GameScreen {
   private async pump(): Promise<void> {
     if (this.playing) return;
     this.playing = true;
+    // The table holds still while something is being played out
+    this.el.classList.add('busy');
+    // A card being played takes its zoom with it
+    if (this.preview.el.classList.contains('from-hand')) {
+      clearTimeout(this.hoverTimer);
+      this.preview.hide();
+    }
     try {
       while (this.queue.length) {
         const { events, view } = this.queue.shift()!;
@@ -362,6 +374,7 @@ export class GameScreen {
       this.reel = null;
       this.now = null;
       this.tl.settle();
+      this.el.classList.remove('busy');
     }
     this.refresh();
     if (this.drag.holding) this.drag.flyBack();
@@ -837,16 +850,21 @@ export class GameScreen {
       const hint = this.controller.note() ? '' : this.controller.hint();
       if (title) kids.push(h('div', { class: 'prompt-label' }, title));
       if (hint) kids.push(h('div', { class: 'prompt-hint' }, hint));
-      const btns = this.controller.buttons().map((b) =>
-        h('button', {
-          class: `btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}${b.color ? ' target-chip small' : ''}${b.active ? ' active' : ''}${b.tone ? ` tone-${b.tone}` : ''}`,
-          style: b.color ? ({ '--seat-color': b.color } as any) : undefined,
+      const acts = (legal as { activations?: { uid: string; ability: string; label: string }[] }).activations ?? [];
+      // Nothing on the table or in hand left to do: the button asks for itself
+      const idle = !acts.length && !this.board.root.querySelector('.card.selectable, .card.target');
+      const btns = this.controller.buttons().map((b) => {
+        const fresh = b.primary && b.label !== this.mainLabel;
+        if (b.primary) this.mainLabel = b.label;
+        return h('button', {
+          class: `btn${b.primary ? ' primary' : ''}${b.primary && idle ? ' urge' : ''}${b.danger ? ' danger' : ''}${b.color ? ' target-chip small' : ''}${b.active ? ' active' : ''}${b.tone ? ` tone-${b.tone}` : ''}`,
+          // The glow keeps its place in its breath when the button is redrawn
+          style: b.color ? ({ '--seat-color': b.color } as any) : ({ '--phase': `-${Math.round(performance.now() % 2800)}ms` } as any),
           'aria-pressed': b.color ? String(!!b.active) : undefined,
           disabled: b.disabled, onclick: b.onClick,
-        }, b.label, b.key ? h('kbd', null, b.key) : null),
-      );
+        }, h('span', { class: fresh ? 'btn-label swap' : 'btn-label' }, b.label), b.key ? h('kbd', null, b.key) : null);
+      });
       if (btns.length) kids.push(h('div', { class: 'prompt-actions' }, ...btns));
-      const acts = (legal as { activations?: { uid: string; ability: string; label: string }[] }).activations ?? [];
       if (acts.length) {
         kids.push(h('div', { class: 'prompt-actions abilities', 'aria-label': 'Activated abilities' },
           ...acts.map((a) => h('button', { class: 'btn small', title: a.label, onclick: () => this.controller.activate(a.uid, a.ability) }, `${view.defs[view.cards[a.uid]?.cardId ?? '']?.name ?? 'Ability'}: ${a.label}`))));

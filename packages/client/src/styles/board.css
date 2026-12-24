@@ -117,13 +117,26 @@
 .cu-empty { font-size: calc(13px * var(--font-scale)); }
 
 /* Hands */
-.hand.fan .hand-slot { position: absolute; bottom: 0; translate: -50% 0; transform-origin: 50% 160%; rotate: var(--rot); transform: translateY(var(--lift)); transition: left var(--dur-std) var(--ease-out-cubic), rotate var(--dur-std) var(--ease-out-cubic); }
+/* The fan. The slot never moves on hover (so the edge under the pointer cannot flicker): the card inside lifts
+   clear of the screen edge and stands straight, and the other slots step aside. */
+.hand.fan .hand-slot { position: absolute; bottom: 0; translate: -50% 0; transform-origin: 50% 160%; rotate: var(--rot); transform: translateY(var(--lift)); transition: left var(--dur-std) var(--ease-out-cubic), rotate var(--dur-std) var(--ease-out-cubic), translate calc(140ms * var(--speed)) var(--ease-out-cubic); }
+.hand.fan .hand-slot:has(~ .hand-slot:hover) { translate: calc(-50% - 34px) 0; }
+.hand.fan .hand-slot:has(~ .hand-slot + .hand-slot:hover) { translate: calc(-50% - 20px) 0; }
+.hand.fan .hand-slot:hover ~ .hand-slot { translate: calc(-50% + 20px) 0; }
+.hand.fan .hand-slot:hover + .hand-slot { translate: calc(-50% + 34px) 0; }
 .hand.fan .card { --w: var(--card-w-hand); width: var(--card-w-hand); }
 .hand.fan .hand-slot:hover { z-index: 100 !important; }
-.hand.fan .card { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms, box-shadow 200ms; }
-.game-screen.zoom .hand.fan .card:hover { transform: translateY(-34px) scale(1.05); }
-.game-screen:not(.zoom) .hand.fan .card:hover { transform: translateY(-120px) scale(1.5); box-shadow: 0 24px 50px rgba(0, 0, 0, 0.7), 0 0 26px rgba(139, 233, 255, 0.35); }
+.hand.fan .card { transition: transform calc(140ms * var(--speed)) cubic-bezier(0.22, 1, 0.36, 1), filter 200ms, box-shadow 200ms; }
+/* Cards you cannot pay for sit a little lower and quieter */
+.hand.fan .card.dimmed { transform: translateY(10px); }
+.game-screen.zoom .hand.fan .hand-slot:hover > .card { transform: translateY(calc(-66px - var(--lift))) rotate(calc(-1 * var(--rot))) scale(1.06); }
+.game-screen:not(.zoom) .hand.fan .hand-slot:hover > .card { transform: translateY(calc(-112px - var(--lift))) rotate(calc(-1 * var(--rot))) scale(1.5); box-shadow: 0 24px 50px rgba(0, 0, 0, 0.7), 0 0 26px rgba(139, 233, 255, 0.35); }
 .hand.fan .card.selected { transform: translateY(-60px) scale(1.14); }
+/* Playable: a halo that breathes slowly behind the card */
+.hand.fan .card.selectable:not(:hover)::after { content: ''; display: block; z-index: -1; background: none; box-shadow: 0 0 0 2px rgba(130, 226, 255, 0.95), 0 0 18px 5px rgba(70, 190, 255, 0.6); opacity: 0.9; animation: breathe 3s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.45; } }
+:root[data-glow='off'] .hand.fan .card.selectable::after, .game-screen.still .hand.fan .card.selectable::after { animation: none; }
+
 .hand .hand-back { --w: var(--hw, 30px); width: var(--hw, 30px); margin-left: calc(min(var(--hw, 30px) * var(--fan, 0.52), (var(--room, 200px) - var(--hw, 30px)) / (var(--n, 2) - 1)) - var(--hw, 30px)); }
 .area.opp .hand .hand-back { box-shadow: -3px 3px 8px rgba(0, 0, 0, 0.6); }
 .area.opp .hand .hand-back.revealed { box-shadow: 0 0 0 2px #ffd36a, -3px 3px 8px rgba(0, 0, 0, 0.6); }
@@ -341,7 +354,7 @@
 /* Keyboard focus on cards: a clear ring, and hand cards lift as on hover. */
 .card:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; z-index: 60; }
 .hand.fan .hand-slot:focus-within { z-index: 100 !important; }
-.hand.fan .card:focus-visible { transform: translateY(-34px) scale(1.05); }
+.hand.fan .card:focus-visible { transform: translateY(-66px) scale(1.05); }
 .game-screen:not(.zoom) .hand.fan .card:focus-visible { transform: translateY(-120px) scale(1.5); }
 
 /* A unit dashing at a Lab passes over everything on the table */
@@ -355,3 +368,39 @@
 .modal.discard-viewer { width: 1640px; max-width: 1640px; max-height: 1000px; }
 .discard-viewer .choice-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
 .discard-viewer .choice-grid .card { --w: 236px; width: 236px; }
+
+/* ===== The table under the hand ===== */
+/* A card in the hand grows where it is: the large copy rises from the fan and stands on the near edge */
+.preview.near.from-hand { align-items: flex-end; transform-origin: 165px 100%; }
+.preview.near.from-hand.flip { flex-direction: row-reverse; }
+.game-screen.dragging .preview { display: none; }
+/* The zoomed card leans toward the pointer: a sheen travels over it and the painting shifts inside its frame */
+.preview .card { transform: perspective(900px) rotateX(calc(var(--py, 0) * -9deg)) rotateY(calc(var(--px, 0) * 11deg)); transition: transform 90ms linear; }
+.preview .lf-img { translate: calc(var(--px, 0) * -9px) calc(var(--py, 0) * -7px); scale: 1.05; transition: translate 90ms linear; }
+.pv-sheen { position: absolute; inset: 0; z-index: 4; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.pv-sheen::before { content: ''; position: absolute; inset: -50%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.2), transparent); translate: calc(var(--px, 0) * 60%) calc(var(--py, 0) * 60%); opacity: var(--lit, 0); transition: translate 90ms linear, opacity 160ms; }
+
+/* A carried card: it tilts with the hand (drag.ts), and its shadow falls further the higher it is lifted */
+.game-screen .drag-proxy > * { box-shadow: none; filter: none; }
+.drag-tilt { position: relative; transform-style: flat; }
+.game-screen .drag-proxy > .drag-shadow { position: absolute; inset: 6%; border-radius: 12px; background: rgba(0, 0, 0, 0.6); box-shadow: 0 0 26px 18px rgba(0, 0, 0, 0.6); }
+.drag-proxy.held > * { transition: transform calc(220ms * var(--speed)) var(--ease-out-cubic); }
+
+/* The button that moves the game on: it presses in, glows while the move is yours, and calls when it is all that is left */
+.dock .btn.primary { position: relative; transition: transform 90ms var(--ease-out-cubic); }
+.dock .btn.primary:active:not(:disabled) { transform: translateY(2px) scale(0.97); box-shadow: inset 0 3px 8px rgba(60, 35, 0, 0.55); }
+.dock .btn.primary:not(:disabled)::after { content: ''; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 14px 2px rgba(255, 205, 110, 0.5); animation: breathe 2.8s var(--phase, 0s) ease-in-out infinite; }
+.dock .btn.primary.urge:not(:disabled)::after { box-shadow: 0 0 0 2px #ffe3a3, 0 0 24px 7px rgba(255, 200, 90, 0.8); animation-duration: 1.4s; }
+.btn-label.swap { display: inline-block; animation: label-in calc(160ms * var(--speed)) var(--ease-out-cubic); }
+@keyframes label-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* Ready units stir a little on your turn, each at its own moment; still while anything is happening */
+.game-screen:not(.busy, .still, .dragging) .area.mine.active-turn .units-row > :not(.depleted) { animation: idle-bob 4.8s ease-in-out infinite; }
+.units-row > :nth-child(3n + 2) { animation-delay: -1.7s !important; }
+.units-row > :nth-child(3n) { animation-delay: -3.3s !important; }
+@keyframes idle-bob { 50% { translate: 0 -3px; } }
+
+/* The Lab: its plate flares when hit, and the edge of the table turns red when yours is nearly gone */
+.lab-flash { position: absolute; inset: -8px -10px; border-radius: 6px; pointer-events: none; opacity: 0; background: rgba(255, 50, 40, 0.3); box-shadow: inset 0 0 18px 3px #ff4232, 0 0 22px 4px rgba(255, 60, 40, 0.6); }
+.game-screen:has(.area.mine .hp-fill.low)::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; box-shadow: inset 0 0 110px 16px rgba(215, 25, 30, 0.5); animation: breathe 3.2s ease-in-out infinite; }
+.game-screen.still::after, .game-screen.still .dock .btn.primary::after { animation: none !important; }

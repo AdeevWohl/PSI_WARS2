@@ -2,6 +2,7 @@
 import type { CardDef, UnitStats } from '@psi-wars/engine';
 import { createCardEl, describe, updateOverlays } from '../render/card';
 import { textMode } from '../render/card';
+import { speedFactor } from '../settings';
 import { h } from './dom';
 import { KEYWORD_HELP, keywordsFor } from '../render/keywords';
 
@@ -20,6 +21,8 @@ export class Preview {
     card.style.setProperty('--w', `${this.size}px`);
     card.style.width = `${this.size}px`;
     updateOverlays(card, def, { stats: opts.stats });
+    card.append(h('div', { class: 'pv-sheen' }));
+    this.tilt(null);
     // Only what the card itself can't show: text too long for its panel, Protocols, keyword meanings
     const long = def.text && textMode(def.text) === 'l';
     const extra = [
@@ -30,6 +33,8 @@ export class Preview {
     this.el.replaceChildren(card, ...(extra.length ? [h('div', { class: 'pv-text panel' }, ...extra)] : []));
     this.el.classList.toggle('right', opts.side === 'right');
     this.el.classList.toggle('near', !!opts.near);
+    this.el.classList.toggle('from-hand', !!opts.above);
+    this.el.classList.remove('flip');
     this.el.classList.add('show');
     this.el.style.left = this.el.style.top = '';
     if (opts.near) {
@@ -37,12 +42,28 @@ export class Preview {
       const w = this.el.offsetWidth;
       const ht = this.el.offsetHeight;
       const right = n.x + n.w + 18;
-      const x = opts.above ? n.cx - this.size / 2 : right + w <= 1904 ? right : n.x - 18 - w;
-      const y = opts.above ? n.y - 44 - ht : n.cy - ht / 2;
+      // From the hand the card itself grows: centred on its place, its text on whichever side has room
+      const flip = !!opts.above && n.cx - this.size / 2 + w > 1904;
+      this.el.classList.toggle('flip', flip);
+      const x = opts.above ? (flip ? n.cx + this.size / 2 - w : n.cx - this.size / 2) : right + w <= 1904 ? right : n.x - 18 - w;
+      const y = opts.above ? 1080 - ht : n.cy - ht / 2;
       this.el.style.left = `${Math.max(16, Math.min(1904 - w, x))}px`;
-      this.el.style.top = `${Math.max(16, Math.min(1064 - ht, y))}px`;
+      this.el.style.top = `${Math.max(16, Math.min((opts.above ? 1080 : 1064) - ht, y))}px`;
     }
     this.el.setAttribute('aria-label', describe(def));
+    const ms = 140 * speedFactor();
+    if (opts.above && ms && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      card.style.transformOrigin = '50% 100%';
+      card.animate([{ transform: 'translateY(30px) scale(0.62)', opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    }
+  }
+
+  /** Lean the zoomed card toward the pointer: where it is over the hovered card, 0..1 each way (null: flat). */
+  tilt(at: { x: number; y: number } | null): void {
+    const on = at && speedFactor() > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.el.style.setProperty('--px', on ? (at.x - 0.5).toFixed(3) : '0');
+    this.el.style.setProperty('--py', on ? (at.y - 0.5).toFixed(3) : '0');
+    this.el.style.setProperty('--lit', on ? '1' : '0');
   }
 
   hide(): void {
