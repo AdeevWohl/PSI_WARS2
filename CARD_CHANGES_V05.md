@@ -4,26 +4,56 @@ Strengths are written Cyber/Psionic/Physical. Costs: G Digital Splicing, B Neuro
 
 ## Balance before and after
 
-Computer players on normal, every starter deck against every other. Win rate per deck (50% is even):
+Goal: no starter deck beats another more than 60/40. Real counters should come from decks built for it, not from the base archetypes.
 
-| Deck | Before (4,000 games) | After (5,000 games) |
+Win rate of the first deck, computer players on normal (about 700 games per pairing, so give or take 2 points):
+
+| Pairing | After round 1 | After round 2 |
 |---|---|---|
-| Robot Control | 36% | 50% |
-| Robot Industrial | 60% | 51% |
-| Creature Swarm | 55% | 48% |
-| Creature Evolution | 62% | 55% |
-| Mixed Integration | 37% | 46% |
+| Control against Industrial | 67% | 54% |
+| Control against Swarm | 27% | 45% |
+| Control against Evolution | 45% | 59% |
+| Control against Mixed | 62% | 57% |
+| Industrial against Swarm | 47% | 54% |
+| Industrial against Evolution | 57% | 50% |
+| Industrial against Mixed | 50% | 54% |
+| Swarm against Evolution | 31% | 47% |
+| Swarm against Mixed | 39% | 48% |
+| Evolution against Mixed | 53% | 47% |
 
-- Mutations went from about 1 in 10 games to about 3 in every 2 games. Lock-On went from 1 in 100 games to about 1 in 3.
-- Weak spots left: Robot Control wins only 28% against Creature Swarm, and Creature Swarm only 32% against Creature Evolution. Going first wins 57% (56% before).
+- Going first wins about 58%.
 - These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
-- To measure again after a change: `npx tsx tools/sim/arena.ts --games 2000`
+- To measure again: `npx tsx tools/sim/arena.ts --games 700`. To measure skill against deck choice: `npx tsx tools/sim/skill.ts --levels search:normal --games 40`
 
-## Starter deck changes
+## Round 2: strengths moved so that every pairing is close
+
+Cyber only matters against Robots and Cyborgs, and Psionic only against Creatures and Cyborgs. Moving a point between them changes some pairings and leaves the others alone. No card text changed in this round, and the strengths here replace the ones further down.
+
+| Card | Was | Now | Why |
+|---|---|---|---|
+| Vector Sentinel | 2/0/2 | 1/0/3 | A real wall. The main fix for Robot Control against Creatures. |
+| Therabot Seeker | 2/0/2 | 1/0/2 | Robot Control was too strong against other machines. |
+| Grid Marshal | 3/0/2 | 2/0/2 | Same |
+| Countermeasure Array | 3/0/2 | 2/0/2 | Same |
+| Nomis Analyzer | 3/0/1 | 2/0/1 | Same |
+| Xardy Piercer | 1/0/3 | 2/0/3 | Industrial can stand up to other Robots. |
+| Scrap Harvester | 1/0/2 | 2/0/2 | Same |
+| Fabricator Drone | 1/0/1 | 2/0/1 | Same |
+| Carrion Sprinter | 0/0/3 | 0/1/3 | Swarm is no longer Disoriented for free by psychic Creatures. |
+| Brood Carrier | 0/0/1 | 0/1/1 | Same |
+| Chitin Weaver | 0/2/2 | 0/1/2 | Starts smaller, and has to earn its growth. |
+| Marrow Parasite | 0/2/2 | 0/1/2 | Same |
+| Alloy Symbiont | 1/2/2 | 1/1/3 | Mixed holds up better against Robots. |
+
+Decks: Creature Swarm swaps 2 Physical Augmentation for 2 Adaptive Membrane, which return to hand when their bearer dies. Creature Evolution swaps the other way.
+
+## Starter deck changes in round 1
 
 - **Creature Swarm:** −1 Molting, −1 Parasitic Snare, +1 Warend Reaper, +1 Brood Carrier
 - **Creature Evolution:** −1 Molting, −1 Carrion Foundress, +1 Unstable Carapace, +1 Apex Aberration
 - **Robot Control:** −2 Emergency Firewall, +2 Countermeasure Array
+
+# Round 1, card by card
 
 ## Evolution
 

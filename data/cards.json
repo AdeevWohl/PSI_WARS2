@@ -165,7 +165,7 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 2,
+    "psionic": 1,
     "physical": 2
    },
    "effects": [
@@ -982,7 +982,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 3,
+    "cyber": 2,
     "psionic": 0,
     "physical": 1
    },
@@ -1111,7 +1111,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 2,
+    "cyber": 1,
     "psionic": 0,
     "physical": 2
    },
@@ -2604,7 +2604,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 1,
+    "cyber": 2,
     "psionic": 0,
     "physical": 3
    },
@@ -2944,7 +2944,7 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 0,
+    "psionic": 1,
     "physical": 1
    },
    "effects": [
@@ -3036,7 +3036,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 1,
+    "cyber": 2,
     "psionic": 0,
     "physical": 1
    },
@@ -3071,7 +3071,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 1,
+    "cyber": 2,
     "psionic": 0,
     "physical": 2
    },
@@ -3106,9 +3106,9 @@
     "W": 0
    },
    "stats": {
-    "cyber": 2,
+    "cyber": 1,
     "psionic": 0,
-    "physical": 2
+    "physical": 3
    },
    "effects": [
     {
@@ -3128,7 +3128,7 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Reliable defender, weaker ceiling.",
+   "designNote": "A wall that watches one lane. Slow to think, hard to move.",
    "art": "cards/BU_VS",
    "artSource": "painting: 26B_Vector_Sentinel_The_Glancing_Blast_Paint.png"
   },
@@ -3147,7 +3147,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 3,
+    "cyber": 2,
     "psionic": 0,
     "physical": 2
    },
@@ -3278,7 +3278,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 3,
+    "cyber": 2,
     "psionic": 0,
     "physical": 2
    },
@@ -3372,7 +3372,7 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 0,
+    "psionic": 1,
     "physical": 3
    },
    "effects": [
@@ -3452,7 +3452,7 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 2,
+    "psionic": 1,
     "physical": 2
    },
    "effects": [
@@ -3645,8 +3645,8 @@
    },
    "stats": {
     "cyber": 1,
-    "psionic": 2,
-    "physical": 2
+    "psionic": 1,
+    "physical": 3
    },
    "effects": [
     {
