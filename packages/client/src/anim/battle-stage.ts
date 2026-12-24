@@ -6,7 +6,7 @@
  */
 import type { Ability, GameEvent, Seat } from '@psi-wars/shared';
 import type { CardDef, GameView } from '@psi-wars/engine';
-import { createCardEl, updateOverlays } from '../render/card';
+import { createCardEl, tempText, updateOverlays } from '../render/card';
 import { DIE_COLOR } from '../render/dice';
 import { SEAT_COLORS } from '../render/board';
 import { h, whose } from '../ui/dom';
@@ -28,9 +28,11 @@ export class BattleStage {
   private cols: Record<'att' | 'def', { col: HTMLElement; tag: HTMLElement }>;
   private result = h('div', { class: 'bs-result' });
   private closed = false;
+  private units: Record<'att' | 'def', string[]>;
 
   constructor(host: HTMLElement, private tl: Timeline, private view: GameView, attackId: string, att: SideInfo, def: SideInfo, private names: (seat: unknown) => string, private gear: (uid: string) => CardDef | undefined = () => undefined) {
     this.attackId = attackId;
+    this.units = { att: att.units, def: def.units };
     const column = (side: 'att' | 'def', info: SideInfo) => {
       const tag = h('div', { class: 'bs-tag' });
       const cards = h('div', { class: `bs-cards n${Math.min(info.units.length, 2)}` }, ...info.units.map((u) => this.cardFor(u)));
@@ -197,14 +199,14 @@ export class BattleStage {
         const pd = strD + pbD + xD;
         eqA = `${strA} + ${pbA}${xA ? ` + ${xA}` : ''} = `;
         eqD = `${strD} + ${pbD}${xD ? ` + ${xD}` : ''} = `;
-        r.att.replaceChildren(h('span', { class: 'bs-sum' }, eqA), h('b', null, String(pa)));
-        r.def.replaceChildren(h('span', { class: 'bs-sum' }, eqD), h('b', null, String(pd)));
+        r.att.replaceChildren(this.sum('att', ab, strA, eqA), h('b', null, String(pa)));
+        r.def.replaceChildren(this.sum('def', ab, strD, eqD), h('b', null, String(pd)));
         r.note.textContent = 'Before any re-roll — a re-roll icon lets that side roll its Physical die again';
         r.note.classList.add('show');
         continue;
       }
-      r.att.replaceChildren(h('span', { class: 'bs-sum' }, eqA), h('b', null, ta === null ? '?' : String(ta)));
-      r.def.replaceChildren(h('span', { class: 'bs-sum' }, eqD), h('b', null, td === null ? '?' : String(td)));
+      r.att.replaceChildren(this.sum('att', ab, resolved?.att?.[ab]?.strength ?? strA, eqA), h('b', null, ta === null ? '?' : String(ta)));
+      r.def.replaceChildren(this.sum('def', ab, resolved?.def?.[ab]?.strength ?? strD, eqD), h('b', null, td === null ? '?' : String(td)));
       if (!this.tl.instant) await this.tl.done(this.tl.animate(r.line(), [{ transform: 'scale(1.06)', filter: 'brightness(1.6)' }, { transform: 'none', filter: 'none' }], { duration: 420, easing: EASE.outCubic }));
       if (ta === null || td === null) continue; // Physical waits for re-roll decisions
       if (ab === 'physical') this.physicalShown = true;
@@ -232,6 +234,13 @@ export class BattleStage {
   private eq(p: { strength: number; total: number; side5?: number }): string {
     const bonus = p.total - p.strength - (p.side5 ?? 0);
     return `${p.strength} ${bonus >= 0 ? '+' : '−'} ${Math.abs(bonus)}${p.side5 ? ` + ${p.side5}` : ''} = `;
+  }
+
+  /** "4 + 3 = " with the strength marked when part of it is only temporary. */
+  private sum(side: 'att' | 'def', ab: Ability, strength: number, eq: string): HTMLElement {
+    const temp = this.units[side].reduce((n, u) => n + (this.view.unitStats[u]?.temp?.[ab] ?? 0), 0);
+    if (!temp) return h('span', { class: 'bs-sum' }, eq);
+    return h('span', { class: 'bs-sum' }, h('span', { class: `bs-temp${temp < 0 ? ' loss' : ''}`, 'data-temp': tempText(strength, temp) }, String(strength)), eq.slice(String(strength).length));
   }
 
   private flashWinner(ab: Ability, w: 'att' | 'def'): void {

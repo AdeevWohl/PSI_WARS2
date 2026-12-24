@@ -1,5 +1,6 @@
 import { ABILITIES, PROTOCOL_VERSION, type GameEvent, type Seat } from '@psi-wars/shared';
-import { baseValue, isX, unitStrength } from './stats';
+import { baseValue, isX, unitStrength, equipmentBonus } from './stats';
+import { staticBonus } from './mods';
 import type { BattleState, CardDef, CardInstance, GameConfig, GameResult, GameState, PromptKind, StackItem, TurnEffect } from './types';
 
 export type CardInstanceView = Omit<CardInstance, never>;
@@ -63,6 +64,8 @@ export interface UnitStats {
   attacking: boolean;
   /** Bonuses already waiting on an unrolled X (Equipment, auras, modifiers): shown as "X+1". */
   xBonus?: Partial<Record<'cyber' | 'psionic' | 'physical', number>>;
+  /** The part of each strength that will not last: rolls, boosts, damage, Stack bonuses. */
+  temp?: Partial<Record<'cyber' | 'psionic' | 'physical', number>>;
 }
 
 export function unitStatsFor(s: GameState): Record<string, UnitStats> {
@@ -77,7 +80,14 @@ export function unitStatsFor(s: GameState): Record<string, UnitStats> {
           st[ab] = 'X';
           const bonus = unitStrength(s, uid, ab, att); // the unrolled X counts as 0 here, so this is the bonus
           if (bonus) (st.xBonus ??= {})[ab] = bonus;
-        } else st[ab] = unitStrength(s, uid, ab, att);
+        } else {
+          const now = unitStrength(s, uid, ab, att);
+          const c = s.cards[uid]!;
+          const own = c.stackPartner ? 0 : staticBonus(s, uid, ab); // "while Stacked" bonuses end with the Stack
+          const lasting = Math.max(0, (baseValue(s, uid, ab) ?? 0) + equipmentBonus(s, uid, ab) + (c.permMods?.[ab] ?? 0) + own);
+          st[ab] = now;
+          if (now !== lasting) (st.temp ??= {})[ab] = now - lasting;
+        }
       }
       out[uid] = st;
     }

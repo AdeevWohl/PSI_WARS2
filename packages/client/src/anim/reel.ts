@@ -144,12 +144,26 @@ export class Reel {
       const was = prev.unitStats[u];
       const later = (e: Ev) => (e.type === 'UnitDamaged' || e.type === 'XRolled' || e.type === 'StatModified') && e.uid === u;
       const waits = ev.some((e, k) => k > i && later(e)) || (fighting.has(u) && this.ended < Infinity && !past(later));
-      if (was && waits) {
-        const st = { ...was };
+      // A fighter that dies later in this batch, or whose battle has not ended yet, is replayed from its old strengths too.
+      const replay = waits || i < (this.leave.get(u) ?? -1) || (fighting.has(u) && this.ended < Infinity && i < this.ended);
+      if (was && replay) {
+        const st = { ...was, ...(was.temp ? { temp: { ...was.temp } } : {}) };
+        const lent = (ab: 'cyber', n: number) => ((st.temp ??= {})[ab] = (st.temp[ab] ?? 0) + n);
         for (let k = 0; k <= i; k++) {
           const e = ev[k]!;
           if (e.type === 'XRolled' && e.uid === u && typeof e.value === 'number') st[e.stat as 'cyber'] = e.value + Number(was.xBonus?.[e.stat as 'cyber'] ?? 0);
-          if (e.type === 'UnitDamaged' && e.uid === u) st.physical = Number(e.physicalAfter);
+          if (e.type === 'UnitDamaged' && e.uid === u) {
+            if (typeof st.physical === 'number') lent('physical' as 'cyber', Number(e.physicalAfter) - st.physical);
+            st.physical = Number(e.physicalAfter);
+          }
+          if (e.type === 'StatModified' && e.uid === u) {
+            const ab = e.stat as 'cyber';
+            const v = st[ab];
+            if (typeof v !== 'number') continue;
+            const n = Math.max(0, v + Number(e.amount));
+            if (!['mutation', 'permanent', 'reanimated'].includes(String(e.kind))) lent(ab, n - v);
+            st[ab] = n;
+          }
         }
         unitStats[u] = st;
       }

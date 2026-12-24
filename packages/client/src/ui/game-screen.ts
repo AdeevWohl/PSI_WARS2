@@ -94,13 +94,17 @@ export class GameScreen {
   /** The batch being played: the table shows only what has happened so far. */
   private reel: Reel | null = null;
   private shown = -1;
+  /** Strengths as the table shows them at the event now playing. */
+  private statsNow: GameView['unitStats'] | null = null;
 
   /** Bring the table up to event `i` (true if anything on it may have changed). */
   private stageTo(i: number, test = false): boolean {
     if (!this.reel?.cut(this.shown, i)) return false;
     if (test) return true;
     this.shown = i;
-    this.drawTable(this.reel.at(i));
+    const now = this.reel.at(i);
+    this.statsNow = now.unitStats;
+    this.drawTable(now);
     return true;
   }
 
@@ -159,6 +163,7 @@ export class GameScreen {
       layer: this.layer,
       shakeEl: this.el,
       names: (s) => this.nameOf(s),
+      stats: () => this.statsNow,
       onEvent: (i) => this.revealUpTo(i),
       stage: (i) => this.stageTo(i),
       onBattle: (ev) => this.showBattle(ev),
@@ -393,6 +398,7 @@ export class GameScreen {
     this.battleShown = this.lastBattle;
     const final = this.viewNow(viewer);
     if (prevView && prevView.viewer === final.viewer && !this.tl.instant && visible.length) {
+      this.statsNow = prevView.unitStats;
       this.reel = new Reel(prevView, final, visible);
       // The first event is already happening; a death is shown before the card goes
       this.shown = visible[0]!.type === 'UnitDestroyed' ? -1 : 0;
@@ -401,6 +407,7 @@ export class GameScreen {
     const played = this.presenter.play(visible, start, this.lastView!, viewer);
     if (this.drag.holding && this.board.elementFor(this.drag.holding)?.dataset.zone !== 'hand') this.drag.release();
     await played;
+    this.statsNow = null;
     this.reel = null;
     this.logCap = null;
     this.logCapBase = null;

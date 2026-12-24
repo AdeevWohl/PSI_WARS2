@@ -2,10 +2,10 @@
 import type { CardDef } from '@psi-wars/engine';
 
 export const KEYWORD_HELP: Record<string, string> = {
-  'Lock-On': 'Before an enemy unit in the same blocked battle makes an ability roll, pay the Lock-On cost to choose the raw die face instead. Once per Lock-On unit per battle; never affects normal combat dice.',
+  'Lock-On': 'Before the dice in a blocked battle, pay the Lock-On cost: the enemy’s Physical die is fixed on face 1 (+1, no icons, no re-roll). Or use it when that enemy makes an ability roll, to choose the face. Once per Lock-On unit per battle.',
   Calibrate: 'Before rolling, replace that combat die with a fixed +2 (no icons). It can still be destroyed by an enemy Obliterate.',
   Protocol: 'A Robot operating mode. Chosen when the unit is created and again in each of your Creation phases; the active mode is public.',
-  Mutation: 'A permanent change a Creature gains only by surviving the combat stress printed on the card. Lasts while the unit stays in play.',
+  Mutation: 'A permanent strength gain from surviving fights or from a card that forces it. Lasts while the unit stays in play.',
   Cannibalize: 'Destroy another Creature or Cyborg you control as a cost. It goes to the discard pile with its Equipment.',
   Reanimated: 'Returned from the discard pile: +2 permanent Physical and −2 permanent Psionic (minimum 0). Not a Mutation.',
   Relocate: 'Move this Equipment to another legal unit in your Creation phase, paying its Relocate cost (or free).',

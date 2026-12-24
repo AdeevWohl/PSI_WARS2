@@ -299,6 +299,9 @@ export function describe(def: CardDef): string {
 const statText = (v: StatValue | number) => String(v);
 
 /** Refresh a face-up card's live strengths (boxes turn green/red when changed). */
+/** "2 +2": the strength that lasts, then the temporary change. */
+export const tempText = (now: number, temp: number) => `${now - temp} ${temp > 0 ? '+' : '−'}${Math.abs(temp)}`;
+
 export function updateOverlays(el: HTMLElement, def: CardDef, opts: CardRenderOpts = {}): void {
   if (def.stats) {
     const printedStats = def.printed?.stats ?? def.stats;
@@ -308,7 +311,9 @@ export function updateOverlays(el: HTMLElement, def: CardDef, opts: CardRenderOp
       const current: StatValue | number = opts.stats ? opts.stats[a] : printed;
       const xb = current === 'X' ? opts.stats?.xBonus?.[a] ?? 0 : 0;
       let tone = '';
-      if (typeof current === 'number' && typeof printed === 'number') tone = current > printed ? 'up' : current < printed ? 'down' : '';
+      const temp = typeof current === 'number' ? opts.stats?.temp?.[a] ?? 0 : 0;
+      if (temp) tone = temp > 0 ? 'gain' : 'loss';
+      else if (typeof current === 'number' && typeof printed === 'number') tone = current > printed ? 'up' : current < printed ? 'down' : '';
       else if (typeof current === 'number' && printed === 'X') tone = 'x';
       else if (xb) tone = xb > 0 ? 'up' : 'down';
       const text = xb ? `X${xb > 0 ? '+' : ''}${xb}` : statText(current);
@@ -316,7 +321,12 @@ export function updateOverlays(el: HTMLElement, def: CardDef, opts: CardRenderOp
       box.classList.toggle('up', tone === 'up');
       box.classList.toggle('down', tone === 'down');
       box.classList.toggle('x', tone === 'x');
-      box.title = `${ABILITY_NAME[a]} ${text}${text !== String(printed) ? ` (printed ${printed}; original art ${printedStats[a]})` : ''}`;
+      // Only for now: the lasting strength and the borrowed part are spelled out above the box.
+      box.classList.toggle('temp', !!temp);
+      box.classList.toggle('loss', tone === 'loss');
+      if (temp) box.dataset.temp = `${temp > 0 ? '+' : '−'}${Math.abs(temp)}`;
+      else delete box.dataset.temp;
+      box.title = temp ? `${ABILITY_NAME[a]} ${text} for now: ${Number(current) - temp} is its own strength, ${temp > 0 ? '+' : '−'}${Math.abs(temp)} is temporary` : `${ABILITY_NAME[a]} ${text}${text !== String(printed) ? ` (printed ${printed}; original art ${printedStats[a]})` : ''}`;
     }
   }
   queueFit();

@@ -153,7 +153,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'StatModified':
       return { text: `${n.name(e.uid as string)}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} ${e.stat}${e.kind === 'mutation' ? ' (Mutation, permanent)' : e.kind === 'reanimated' ? ' (Reanimated, permanent)' : e.kind === 'permanent' ? ' (permanent)' : e.kind === 'stack' ? ' (until the Stack separates)' : ' (this turn)'} — ${e.label}.` };
     case 'LockOn':
-      return { text: `${n.name(e.uid as string)} uses Lock-On: ${n.name(e.target as string)}'s ability roll is set to face ${e.side}.` };
+      return { text: `${n.name(e.uid as string)} uses Lock-On: ${n.name(e.target as string)}'s ${e.die === 'physical' ? 'Physical die is fixed on face 1 (+1)' : `ability roll is set to face ${e.side}`}.` };
     case 'Calibrated':
       return { text: `${n.name(e.uid as string)}: ${e.side === 'att' ? 'attacker' : 'defender'} Calibrates the ${e.die} die (fixed +2).` };
     case 'ProtocolSet':

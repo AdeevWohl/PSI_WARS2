@@ -35,6 +35,8 @@ export interface PresentEnv {
   layer: HTMLElement;
   shakeEl: HTMLElement;
   names: (seat: unknown) => string;
+  /** Strengths on the table at the event now playing (null: use the view's). */
+  stats: () => GameView['unitStats'] | null;
   onEvent: (index: number) => void;
   /** Redraw the table as it stands after event `index`; false (and nothing done) if it looks the same. `test` only asks. */
   stage: (index: number, test?: boolean) => boolean;
@@ -299,7 +301,7 @@ export class Presenter {
     const f = this.sidesOf(attackId);
     if (!f) return null;
     const host = this.env.layer.parentElement ?? this.env.layer;
-    this.stage = new BattleStage(host, this.tl, this.view, attackId, { units: f.att, seat: f.attSeat }, { units: f.def, seat: f.defSeat }, this.env.names, (u) => this.env.board.gear(u));
+    this.stage = new BattleStage(host, this.tl, { ...this.view, unitStats: { ...this.view.unitStats, ...this.env.stats() } }, attackId, { units: f.att, seat: f.attSeat }, { units: f.def, seat: f.defSeat }, this.env.names, (u) => this.env.board.gear(u));
     this.stage.setUnits(f.att, f.def);
     return this.stage;
   }
@@ -328,10 +330,10 @@ export class Presenter {
       const c = v.cards[uid];
       const def = c && v.defs[c.cardId];
       if (!def || def.cardType !== 'BattleUnit') return [];
-      const now = v.unitStats[uid];
+      const now = this.env.stats()?.[uid] ?? v.unitStats[uid];
       // A lone fighter's exact strengths come with the result (a destroyed unit has none left on the board).
       const st = (ab: Ability) => side?.[ab]?.strength ?? now?.[ab] ?? null;
-      return [{ uid, def, gear: this.env.board.gear(uid), stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical') } }];
+      return [{ uid, def, gear: this.env.board.gear(uid), stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical'), temp: now?.temp } }];
     };
     const side = (units: string[], r?: Record<string, any>) => units.flatMap((u) => unit(u, units.length === 1 ? r : undefined));
     const att = side(f.att, res?.att);
@@ -351,7 +353,7 @@ export class Presenter {
     const units = ((e.units as string[]) ?? []).flatMap((uid): ArenaUnit[] => {
       const c = v.cards[uid];
       const def = c && v.defs[c.cardId];
-      return def?.cardType === 'BattleUnit' ? [{ uid, def, gear: this.env.board.gear(uid), stats: v.unitStats[uid] }] : [];
+      return def?.cardType === 'BattleUnit' ? [{ uid, def, gear: this.env.board.gear(uid), stats: this.env.stats()?.[uid] ?? v.unitStats[uid] }] : [];
     });
     if (!arena || !hit || !amount || !units.length || to > 0) return false;
     const who = v.players.find((p) => p.seat === seat)!;
@@ -839,6 +841,20 @@ export class Presenter {
         }
         if (fromHand) return this.land(uid, fromHand, color, weight);
         await tl.done(this.release(uid, a ? { cx: a.hand.cx, cy: a.hand.cy, w: 80 } : undefined, { flipFace: !mine, land: true, duration: DUR.travel + 80 }));
+        return;
+      }
+      case 'StatModified': {
+        // The changed strength jumps, and says whether it lasts.
+        const el = this.el(e.uid);
+        if (!el || tl.instant) return;
+        const lasts = ['mutation', 'permanent', 'reanimated'].includes(String(e.kind));
+        const n = Number(e.amount);
+        const box = el.querySelector<HTMLElement>(`.lf-box[data-ab="${e.stat}"]`);
+        const r = this.centre(box ?? el);
+        this.sfx(n > 0 ? 'charge' : 'down');
+        this.floatNumber(r.cx, r.cy - r.h, `${n > 0 ? '+' : '−'}${Math.abs(n)} ${lasts ? 'FOR GOOD' : 'THIS TURN'}`, `stat-num ${lasts ? 'lasts' : n > 0 ? 'gain' : 'loss'}`);
+        if (box) tl.animate(box, [{ transform: 'scale(1)' }, { transform: 'scale(1.45)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 520, easing: EASE.outBack });
+        await tl.wait(lasts ? 520 : 380);
         return;
       }
       case 'UnitDamaged': {

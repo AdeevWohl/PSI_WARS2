@@ -159,6 +159,16 @@
 .lf-box.up { box-shadow: inset 0 0 0 1cqw #3ee08f, 0 0 2.5cqw #3ee08f; }
 .lf-box.down { box-shadow: inset 0 0 0 1cqw #ff4d6d, 0 0 2.5cqw #ff4d6d; }
 .lf-box.x { box-shadow: inset 0 0 0 1cqw #b9a6ff; }
+/* Temporary strength (rolls, boosts, damage): dashed frame, and a dark tab in the box saying how much of it is borrowed */
+.lf-box { position: relative; }
+.lf-box.temp { --tone: #ffc857; padding-right: 9cqw; box-shadow: 0 0 3cqw color-mix(in srgb, var(--tone) 70%, transparent); outline: 1.1cqw dashed var(--tone); outline-offset: -0.8cqw; }
+.lf-box.temp.loss { --tone: #ff9db0; }
+.lf-box.temp::after { content: attr(data-temp) "\A now"; white-space: pre; position: absolute; right: 1.4cqw; top: 1.4cqw; bottom: 1.4cqw; display: grid; place-content: center; padding: 0 1.4cqw; border-radius: 1.4cqw;
+  background: #171003; color: var(--tone); font: 800 3.6cqw / 1.05 var(--font-display); text-align: center; text-shadow: none; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box.temp { padding-right: 13cqw; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box.temp::after { font-size: 6.2cqw; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-stats:not(.n2) .lf-box.temp { padding-right: 11cqw; font-size: 13cqw; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-stats:not(.n2) .lf-box.temp::after { font-size: 4.4cqw; padding: 0 0.8cqw; }
 .lf-move { display: flex; align-items: center; gap: 1.5cqw; font: 700 4.2cqw var(--font-display); color: #c9d4e6; }
 .lf-free { color: #8fe3b0; }
 .lf-type { position: absolute; left: 2cqw; right: 2cqw; bottom: var(--b-type); height: 6.5cqw; display: grid; place-items: center; padding: 0 2cqw;

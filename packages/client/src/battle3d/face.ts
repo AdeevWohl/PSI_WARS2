@@ -23,7 +23,7 @@ export interface Face {
 const ABILITY: Record<string, string> = { cyber: 'Cyber', psionic: 'Psionic', physical: 'Physical' };
 
 /** Strengths to print instead of the card's own (already resolved X, bonuses, damage). */
-export type LiveStats = Partial<Record<Ability, number | string | null>>;
+export type LiveStats = Partial<Record<Ability, number | string | null>> & { temp?: Partial<Record<Ability, number>> };
 
 function canvas(px: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -134,7 +134,25 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
     const up = Number(now) - Number(base);
     g.fillStyle = up > 0 ? '#c9ffd2' : up < 0 ? '#ffc9b0' : '#fff';
     g.font = '800 9px Orbitron';
-    g.fillText(String(now), x + bw / 2, sy + 6.9, bw - 4);
+    // A strength that will not last: dashed amber frame and a tab saying how much of it is borrowed
+    const temp = typeof now === 'number' ? (live as { temp?: Partial<Record<string, number>> }).temp?.[ab] ?? 0 : 0;
+    g.fillText(String(now), x + bw * (temp ? 0.32 : 0.5), sy + 6.9, bw - 4);
+    if (!temp) return;
+    const tone = temp > 0 ? '#ffc857' : '#ff8fa3';
+    g.strokeStyle = tone;
+    g.lineWidth = 1.2;
+    g.setLineDash([2.4, 1.6]);
+    round(g, x, sy, bw, 12.5, 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#171003';
+    round(g, x + bw * 0.58, sy + 1.4, bw * 0.36, 9.7, 1.4);
+    g.fill();
+    g.fillStyle = tone;
+    g.font = '800 4.4px Orbitron';
+    g.fillText(`${temp > 0 ? '+' : '−'}${Math.abs(temp)}`, x + bw * 0.76, sy + 4.4, bw * 0.32);
+    g.font = '800 3px Orbitron';
+    g.fillText('now', x + bw * 0.76, sy + 8.6, bw * 0.32);
   });
   // Type line
   g.fillStyle = tint;

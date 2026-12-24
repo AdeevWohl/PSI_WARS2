@@ -235,3 +235,10 @@
 .mini-roll-text { display: inline-block; font-size: 1.15em; color: #ffd36a; text-shadow: 0 0 10px rgba(255, 200, 87, 0.7); }
 /* A rolled X: "X" while its die rolls, then the value (gold) for the rest of the turn. */
 .chip.x-set, .chip.x { border-color: #ffd36a; box-shadow: 0 0 10px rgba(255, 211, 106, 0.6), 0 2px 6px rgba(0, 0, 0, 0.6); }
+/* Temporary strength in the dice view's sums, and the rising "+2 THIS TURN" */
+.bs-temp { --tone: #ffc857; position: relative; color: var(--tone); border-bottom: 3px dashed var(--tone); }
+.bs-temp.loss { --tone: #ff8fa3; }
+.bs-temp::after { content: attr(data-temp); position: absolute; left: 50%; bottom: 104%; transform: translateX(-50%); font-size: 0.55em; padding: 2px 7px; border-radius: 6px; background: #171003; border: 1px solid var(--tone); }
+.stat-num { font: 800 26px var(--font-display) !important; color: #ffc857 !important; text-shadow: 0 2px 8px #000, 0 0 14px rgba(255, 200, 87, 0.6) !important; white-space: nowrap; }
+.stat-num.loss { color: #ff8fa3 !important; }
+.stat-num.lasts { color: #6dffb0 !important; text-shadow: 0 2px 8px #000, 0 0 14px rgba(90, 255, 170, 0.7) !important; }
