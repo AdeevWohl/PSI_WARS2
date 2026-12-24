@@ -568,7 +568,7 @@ export class Board {
     // Power / Trap cards on the stack, shown in the middle of the field
     const stack = v.stack.map((it) => {
       const el = this.cardEl(it.uid, 'stackItem', it.controller, seen);
-      return h('div', { class: 'stack-item' }, el, it.target ? h('span', { class: 'stack-target' }, `→ ${v.defs[v.cards[it.target]?.cardId ?? '']?.name ?? 'target'}`) : null);
+      return h('div', { class: 'stack-item' }, el, it.target ? h('span', { class: 'stack-target' }, `→ ${it.target.startsWith('lab:') ? (Number(it.target.slice(4)) === v.viewer ? 'Your Lab' : `${v.players.find((p) => `lab:${p.seat}` === it.target)?.name}'s Lab`) : v.defs[v.cards[it.target]?.cardId ?? '']?.name ?? 'target'}`) : null);
     });
     put(this.cols, cols);
     const parts: Node[] = [cols.length ? this.cols : this.emptyNote()];

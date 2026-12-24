@@ -466,6 +466,14 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
     return box ? [{ uid: t, box, p: centre(box) }] : [];
   });
   const first = hits[0];
+  /** The free place beside the caster's units, where a unit that comes back will stand. */
+  const nextPlace = (): Box => {
+    const back = new Set(c.ahead.filter((e) => e.type === 'UnitRevived').map((e) => String(e.uid)));
+    const row = (env.view.players.find((p) => p.seat === c.seat)?.lab ?? []).filter((u) => !back.has(u) && env.el(u)?.dataset.zone === 'lab').flatMap((u) => env.at(u) ?? []);
+    if (!row.length) return around(centre(home?.units ?? card), 150);
+    const last = row.reduce((m, b) => (b.x > m.x ? b : m));
+    return { ...last, x: last.x + last.w * 1.12 };
+  };
 
   // ----- how struck cards move -----
   const anim = (uid: string, frames: Keyframe[], ms: number, easing: string = EASE.outCubic) => {
@@ -827,7 +835,7 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
     case 'PW_CR': {
       // Creature Regenerate: a red helix climbs out of the grave and knits a body-shaped place for it.
       const a = centre(home?.discard ?? card);
-      const dest = around(centre(home?.units ?? card), 150);
+      const dest = nextPlace();
       const b = centre(dest);
       env.sfx('bio');
       await run(1150, (g, t, ms) => {
@@ -863,7 +871,7 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
     case 'PW_RR': {
       // Robo Refurb: traces run from the scrap to a frame on the bench, and a weld goes once around it.
       const a = centre(home?.discard ?? card);
-      const dest = around(centre(home?.units ?? card), 150);
+      const dest = nextPlace();
       env.sfx('clank');
       const runs = [0.02, 0.3, 0.52, 0.78].map((u, i) => trace(a, edge(dest, u), seed + i));
       setTimeout(() => env.sfx('weld'), tl.dur(480));

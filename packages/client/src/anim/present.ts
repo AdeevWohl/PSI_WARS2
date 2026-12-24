@@ -49,6 +49,8 @@ export interface PresentEnv {
 
 /** Events after which the rest of the board re-lays out (cards left or joined a row). */
 const LAYOUT = new Set(['UnitDestroyed', 'StackResolved', 'UnitTrapped', 'UnitFreed', 'UnitRevived', 'CardReturnedToHand', 'BattleEnded']);
+/** Of those, the ones that bring a card in: its neighbours make room while it is on its way, not after it has landed on them. */
+const ARRIVES = new Set(['UnitRevived', 'UnitFreed', 'CardReturnedToHand']);
 
 /** Events that get their own readable beat (a hold afterwards) and a caption. */
 const BEATS = new Set(['CardPlayed', 'AttackersDeclared', 'BlockersAssigned', 'BattleResolved', 'UnitDestroyed', 'UnitDamaged', 'LabDamaged', 'UnitTrapped', 'EscapeAttempt', 'CardsRevealed', 'CardDiscarded', 'UnitRevived', 'Obliterated', 'Disoriented', 'SweepDamage', 'StackResolving', 'EquipmentAttached', 'EquipmentMoved', 'UnitsDisabled', 'PlayerEliminated']);
@@ -146,6 +148,7 @@ export class Presenter {
       try {
         // A death is seen first, then the card goes; everything else takes its new place as it happens
         if (i > 0 && ev.type !== 'UnitDestroyed') this.advance(i, ev);
+        if (ARRIVES.has(ev.type)) this.releaseReflow(this.reflowScope(ev));
         await this.step(ev);
         if (LAYOUT.has(ev.type)) this.releaseReflow(this.reflowScope(ev));
         if (BEATS.has(ev.type) && !this.tl.instant && !this.seenIn3d(ev)) await this.tl.wait(HOLD[settings().holdTime] ?? HOLD.normal);

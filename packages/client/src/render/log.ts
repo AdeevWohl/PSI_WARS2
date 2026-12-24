@@ -34,6 +34,7 @@ export interface LogLine {
 
 export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer, viewer: Seat | null, verbosity: Verbosity): LogLine | null {
   const who = (s: unknown) => (s === viewer ? 'You' : names(s));
+  const lab = (s: unknown) => (s === viewer ? 'your Lab' : `${names(s)}'s Lab`);
   const full = verbosity === 'full';
   const brief = verbosity === 'brief';
   switch (e.type) {
@@ -56,7 +57,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'CUEntered':
       return brief ? null : { text: `${n.cardName(e.cardId)} entered ${e.seat === viewer ? 'your' : names(e.seat) + "'s"} Lab${e.via === 'oracle' ? ' (Creation Oracle)' : ''}.` };
     case 'CardPlayed':
-      return { text: `${who(e.seat)} played ${n.cardName(e.cardId)}${e.target ? ` on ${n.name(e.target)}` : ''}.`, kind: 'big' };
+      return { text: `${who(e.seat)} played ${n.cardName(e.cardId)}${e.target ? ` on ${String(e.target).startsWith('lab:') ? lab(Number(String(e.target).slice(4))) : n.name(e.target)}` : ''}.`, kind: 'big' };
     case 'CUDestroyed':
       return brief ? null : { text: `${who(e.seat)} destroyed ${(e.uids as string[]).length} Creation Unit(s) to pay.` };
     case 'EquipmentMoved':
