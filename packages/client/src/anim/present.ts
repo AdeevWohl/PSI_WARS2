@@ -333,7 +333,7 @@ export class Presenter {
       const now = this.env.stats()?.[uid] ?? v.unitStats[uid];
       // A lone fighter's exact strengths come with the result (a destroyed unit has none left on the board).
       const st = (ab: Ability) => side?.[ab]?.strength ?? now?.[ab] ?? null;
-      return [{ uid, def, gear: this.env.board.gear(uid), stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical'), temp: now?.temp } }];
+      return [{ uid, def, gear: this.env.board.gear(uid), stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical'), temp: now?.temp, damage: now?.damage } }];
     };
     const side = (units: string[], r?: Record<string, any>) => units.flatMap((u) => unit(u, units.length === 1 ? r : undefined));
     const att = side(f.att, res?.att);

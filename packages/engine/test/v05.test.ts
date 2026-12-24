@@ -133,6 +133,24 @@ describe('Temporary strengths', () => {
     if (now && d.state.turn.active === 0) expect(now).toMatchObject({ physical: 4, temp: { physical: 2 } });
     else expect(now?.temp).toBeUndefined();
   });
+  it('damage is told apart from a temporary change, and heals at end of turn', () => {
+    // A destroyed Rupture Brute deals 1 damage to the unit that fought it.
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_BB'] }, { lab: ['BU_VC'] }], dice: [1, 4] });
+    const foe = sc.ids[1]!.lab[0]!;
+    const d = blocked(sc);
+    d.passUntil(['main']);
+    const hits = d.ofType('UnitDamaged').filter((e) => e.uid === foe).reduce((n, e) => n + Number(e.amount), 0);
+    expect(hits).toBeGreaterThan(0);
+    expect(viewFor(d.state, 0).unitStats[foe]!.damage).toBeUndefined();
+  });
+  it('a boosted and damaged unit shows both', () => {
+    // Tricapia Guardian 3/0/4, +2 this turn, 1 damage: 5 now.
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_TG'] }, { lab: [] }], dice: [] });
+    const c = sc.state.cards[sc.ids[0]!.lab[0]!]!;
+    c.tempMods.physical = 1;
+    c.damage = 1;
+    expect(viewFor(sc.state, 1).unitStats[c.uid]).toMatchObject({ physical: 5, damage: 1, temp: { physical: 2 } });
+  });
   it('permanent growth is not marked temporary', () => {
     const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_PH'] }, { lab: ['BU_JPA'] }], dice: [2, 2, 2, 2] });
     const d = blocked(sc);

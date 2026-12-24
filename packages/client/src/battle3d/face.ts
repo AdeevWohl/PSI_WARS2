@@ -23,7 +23,7 @@ export interface Face {
 const ABILITY: Record<string, string> = { cyber: 'Cyber', psionic: 'Psionic', physical: 'Physical' };
 
 /** Strengths to print instead of the card's own (already resolved X, bonuses, damage). */
-export type LiveStats = Partial<Record<Ability, number | string | null>> & { temp?: Partial<Record<Ability, number>> };
+export type LiveStats = Partial<Record<Ability, number | string | null>> & { temp?: Partial<Record<Ability, number>>; damage?: number };
 
 function canvas(px: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -32,6 +32,26 @@ function canvas(px: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const g = c.getContext('2d')!;
   g.scale(px, px);
   return [c, g];
+}
+
+/** The red burst that says how much damage a unit has taken. */
+function hitMark(g: CanvasRenderingContext2D, x: number, y: number, n: number): void {
+  g.save();
+  g.beginPath();
+  for (let i = 0; i < 20; i++) {
+    const r = i % 2 ? 4.4 : 6;
+    g.lineTo(x + Math.cos((i / 20) * Math.PI * 2) * r * 1.15, y + Math.sin((i / 20) * Math.PI * 2) * r);
+  }
+  g.closePath();
+  g.fillStyle = '#e0102f';
+  g.fill();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 0.6;
+  g.stroke();
+  g.fillStyle = '#fff';
+  g.font = '900 6px Orbitron';
+  g.fillText(`−${n}`, x, y + 0.3, 8.4);
+  g.restore();
 }
 
 export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px = 10.24): Face {
@@ -131,14 +151,26 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
     }
     const base = def.stats![ab];
     const now = live[ab] ?? base;
-    const up = Number(now) - Number(base);
-    g.fillStyle = up > 0 ? '#c9ffd2' : up < 0 ? '#ffc9b0' : '#fff';
+    const hurt = ab === 'physical' && typeof now === 'number' ? live.damage ?? 0 : 0;
+    const up = Number(now) + hurt - Number(base);
+    if (hurt) {
+      // Damage: the box empties like a health bar
+      const left = bw * (Number(now) / (Number(now) + hurt));
+      g.save();
+      round(g, x, sy, bw, 12.5, 2);
+      g.clip();
+      g.fillStyle = 'rgba(18,2,5,.86)';
+      g.fillRect(x + left, sy, bw - left, 12.5);
+      g.restore();
+    }
+    g.fillStyle = up > 0 ? '#c9ffd2' : up < 0 ? '#ddd3ff' : '#fff';
     g.font = '800 9px Orbitron';
     // A strength that will not last: dashed amber frame and a tab saying how much of it is borrowed
     const temp = typeof now === 'number' ? (live as { temp?: Partial<Record<string, number>> }).temp?.[ab] ?? 0 : 0;
     g.fillText(String(now), x + bw * (temp ? 0.32 : 0.5), sy + 6.9, bw - 4);
+    if (hurt) hitMark(g, x + bw - 1.5, sy - 0.5, hurt);
     if (!temp) return;
-    const tone = temp > 0 ? '#ffc857' : '#ff8fa3';
+    const tone = temp > 0 ? '#ffc857' : '#cbbcff';
     g.strokeStyle = tone;
     g.lineWidth = 1.2;
     g.setLineDash([2.4, 1.6]);

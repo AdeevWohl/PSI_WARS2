@@ -64,8 +64,10 @@ export interface UnitStats {
   attacking: boolean;
   /** Bonuses already waiting on an unrolled X (Equipment, auras, modifiers): shown as "X+1". */
   xBonus?: Partial<Record<'cyber' | 'psionic' | 'physical', number>>;
-  /** The part of each strength that will not last: rolls, boosts, damage, Stack bonuses. */
+  /** The part of each strength that will not last: rolls, boosts, Stack bonuses. */
   temp?: Partial<Record<'cyber' | 'psionic' | 'physical', number>>;
+  /** Damage taken this turn, already taken off `physical` and not counted in `temp`. */
+  damage?: number;
 }
 
 export function unitStatsFor(s: GameState): Record<string, UnitStats> {
@@ -86,7 +88,9 @@ export function unitStatsFor(s: GameState): Record<string, UnitStats> {
           const own = c.stackPartner ? 0 : staticBonus(s, uid, ab); // "while Stacked" bonuses end with the Stack
           const lasting = Math.max(0, (baseValue(s, uid, ab) ?? 0) + equipmentBonus(s, uid, ab) + (c.permMods?.[ab] ?? 0) + own);
           st[ab] = now;
-          if (now !== lasting) (st.temp ??= {})[ab] = now - lasting;
+          const hurt = ab === 'physical' ? c.damage ?? 0 : 0;
+          if (hurt) st.damage = hurt;
+          if (now + hurt !== lasting) (st.temp ??= {})[ab] = now + hurt - lasting;
         }
       }
       out[uid] = st;

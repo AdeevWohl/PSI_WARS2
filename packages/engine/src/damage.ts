@@ -33,6 +33,7 @@ export function damageUnit(ctx: Ctx, uid: string, amount: number, source: string
     return true;
   }
   card(s, uid).tempMods.physical -= amount;
+  card(s, uid).damage = (card(s, uid).damage ?? 0) + amount;
   emit(ctx, { type: 'UnitDamaged', uid, cardId: c.cardId, seat: c.owner, amount, physicalBefore: physical, physicalAfter: unitStrength(s, uid, 'physical', false), source, cause, lethal: false, attackId: attackId ?? null });
   return false;
 }

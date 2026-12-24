@@ -141,6 +141,8 @@ export interface CardInstance {
   stackPartner: string | null;
   xValue: number | null;
   tempMods: StatMods;
+  /** How much of tempMods.physical is damage taken this turn (shown apart from other changes; no rule reads it). */
+  damage?: number;
   /** Lasting changes while in play (e.g. a revived unit: +1 Physical, −1 Psionic). Cleared when it leaves play. */
   permMods?: StatMods;
   disoriented: boolean;

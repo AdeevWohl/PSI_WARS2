@@ -157,7 +157,7 @@ export class Reel {
           const e = ev[k]!;
           if (e.type === 'XRolled' && e.uid === u && typeof e.value === 'number') st[e.stat as 'cyber'] = Number(e.total ?? e.value + Number(was.xBonus?.[e.stat as 'cyber'] ?? 0));
           if (e.type === 'UnitDamaged' && e.uid === u) {
-            if (typeof st.physical === 'number') lent('physical' as 'cyber', Number(e.physicalAfter) - st.physical);
+            if (typeof st.physical === 'number') st.damage = (st.damage ?? 0) + Math.max(0, st.physical - Number(e.physicalAfter));
             st.physical = Number(e.physicalAfter);
           }
           if (e.type === 'StatModified' && e.uid === u) {

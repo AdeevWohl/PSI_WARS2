@@ -177,6 +177,7 @@ register('endTurn', (ctx) => {
   s.turnEffects = [];
   for (const c of Object.values(s.cards)) {
     c.tempMods = { cyber: 0, psionic: 0, physical: 0 };
+    delete c.damage;
     clearTempLog(c);
     if (c.restrictions) {
       c.restrictions = c.restrictions.filter((r) => r.until !== 'endOfTurn');

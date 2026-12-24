@@ -493,6 +493,7 @@ register('fight', (ctx, t) => {
                 const take = Math.min(left, before);
                 if (!take) continue;
                 card(s, u).tempMods.physical -= take;
+                card(s, u).damage = (card(s, u).damage ?? 0) + take;
                 left -= take;
                 emit(ctx, { type: 'UnitDamaged', uid: u, cardId: card(s, u).cardId, seat: card(s, u).owner, amount: take, physicalBefore: before, physicalAfter: fighterStrength(s, [u], 'physical', false), source: loserUnits[0] ?? null, cause: 'combat', lethal: false, attackId: atk.id });
               }

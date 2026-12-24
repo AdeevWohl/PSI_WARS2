@@ -6,7 +6,7 @@
  */
 import type { Ability, GameEvent, Seat } from '@psi-wars/shared';
 import type { CardDef, GameView } from '@psi-wars/engine';
-import { createCardEl, tempText, updateOverlays } from '../render/card';
+import { createCardEl, updateOverlays } from '../render/card';
 import { DIE_COLOR } from '../render/dice';
 import { SEAT_COLORS } from '../render/board';
 import { h, whose } from '../ui/dom';
@@ -239,8 +239,11 @@ export class BattleStage {
   /** "4 + 3 = " with the strength marked when part of it is only temporary. */
   private sum(side: 'att' | 'def', ab: Ability, strength: number, eq: string): HTMLElement {
     const temp = this.units[side].reduce((n, u) => n + (this.view.unitStats[u]?.temp?.[ab] ?? 0), 0);
-    if (!temp) return h('span', { class: 'bs-sum' }, eq);
-    return h('span', { class: 'bs-sum' }, h('span', { class: `bs-temp${temp < 0 ? ' loss' : ''}`, 'data-temp': tempText(strength, temp) }, String(strength)), eq.slice(String(strength).length));
+    const hurt = ab === 'physical' ? this.units[side].reduce((n, u) => n + (this.view.unitStats[u]?.damage ?? 0), 0) : 0;
+    if (!temp && !hurt) return h('span', { class: 'bs-sum' }, eq);
+    const whole = strength + hurt;
+    const note = `${whole - temp}${temp ? ` ${temp > 0 ? '+' : '−'}${Math.abs(temp)}` : ''}${hurt ? ` −${hurt} hit` : ''}`;
+    return h('span', { class: 'bs-sum' }, h('span', { class: `bs-temp${hurt ? ' hurt' : temp < 0 ? ' loss' : ''}`, 'data-temp': note }, String(strength)), eq.slice(String(strength).length));
   }
 
   private flashWinner(ab: Ability, w: 'att' | 'def'): void {

@@ -218,8 +218,10 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 ### Mutation
 *Creature signature.* A Mutation is a permanent strength gain, printed on the card that causes it: usually for surviving a blocked battle, sometimes forced by a Power (Forced Evolution). It lasts while the unit stays in play. Several cards care how many of your Creatures have mutated (Apex Aberration).
 
-### Temporary strength
-A strength changed only for now (an ability roll, a boost, damage, a Stack bonus) is shown in a dashed amber frame with the borrowed part beside it, for example 4 with "+2 now". When the frame goes, the unit is back to its own strength. Lost strength is shown the same way in pink. Permanent changes have no dashed frame.
+### Reading a unit's strength
+- **Damage** is the only thing shown in red: the Physical box empties like a health bar and a red burst shows how much was taken, for example "−2". It heals at the end of the turn.
+- **Temporary change** (an ability roll, a boost, a Stack bonus): a dashed frame with the borrowed part beside the number, for example "+2 now". Amber for more, violet for less.
+- **Lasting change** (a Mutation, Equipment): a solid frame with a small arrow. Green for more, violet for less.
 
 ### Cannibalize
 *Creature signature.* Destroy another Creature or Cyborg under your control as the cost of the printed ability or Power. It goes to discard with Equipment. Follow the card’s stated payoff; Cannibalize itself does not automatically grant stats.
