@@ -40,9 +40,9 @@ const myPrompt = (c: TutorialCtx, kind: string) => c.view.prompt?.seat === c.me 
 
 const STEPS: Step[] = [
   { id: 'welcome', title: 'Welcome, Warlord', text: 'This guided game teaches one full turn of every phase. You play the Creature Commander deck against an Easy computer. Click Next to continue, or Skip tutorial at any time.' },
-  { id: 'mine', title: 'Your Lab', target: '.area.mine', text: 'Your side of the board: your Battle Units, your Creation Units (the "mana" that pays for cards), and your hand of Battle cards at the bottom. Your Lab HP is next to your name — keep it above zero.' },
+  { id: 'mine', title: 'Your Lab', target: '.area.mine', text: 'Your side of the board: your Battle Units, your Creation Units (the "mana" that pays for cards), and your hand of Battle cards at the bottom. Your Lab HP is under your name — keep it above zero.' },
   { id: 'opp', title: 'Your opponent', target: '.area:not(.mine)', text: 'Their Lab: units, Creation Units, HP and how many cards they hold. You never see their hand.' },
-  { id: 'panel', title: 'The side panel', target: '.side', text: 'The turn tracker shows the five phases — Replenish, Draw, Create, Battle, Cleanup — and whose turn it is. Below it are the current decision and its buttons, the last battle’s dice maths, and the battle log.' },
+  { id: 'panel', title: 'The side panel', target: '.side', text: 'The turn tracker shows the five phases — Replenish, Draw, Create, Battle, Cleanup — and whose turn it is. Below it are the last battle’s dice maths and the battle log. At the bottom is the decision you have to make now, with its buttons.' },
   { id: 'cus', title: 'Draw phase and Creation Units', target: '.area.mine .cu-group', when: (c) => myPrompt(c, 'main'), skip: (c) => c.view.turn.number > 1, text: 'Each turn you draw one Resource card and one Battle card (the first player skips the Battle draw on turn 1). Creation Units go straight into your Lab — these are yours. A card’s cost lights (top left of the card) say how many of each colour to deplete; the white light is how many to destroy. Most units need two or three.' },
   {
     id: 'turn1', title: 'Creation phase', target: '.prompt-actions .btn.primary',
@@ -92,7 +92,7 @@ const STEPS: Step[] = [
     when: (c) => myPrompt(c, 'declareAttackers'),
     skip: (c) => c.view.turn.number > 9,
     until: (c) => evBy(c, 'AttackersDeclared', (e) => e.seat === c.me && (e.attacks as unknown[]).length > 0) || c.view.turn.active !== c.me,
-    text: 'Click your unit to send it into battle, then click Attack (or Space). Attacking does not deplete it, so it can still block on your opponent’s turn. Only ready units can attack or block.',
+    text: 'Click your unit (or drag it up) to send it into battle: the place facing it shows the damage it does if nobody blocks. Then click Attack (or Space). Attacking does not deplete it, so it can still block on your opponent’s turn. Only ready units can attack or block.',
   },
   {
     id: 'battle', title: 'How battles work', target: '.breakdown',
@@ -132,7 +132,7 @@ const BLOCK: Step = {
   id: 'block', title: 'Battle step 2: blocking', target: '.battlefield', interrupt: true,
   when: (c) => myPrompt(c, 'declareBlockers'),
   until: (c) => !myPrompt(c, 'declareBlockers'),
-  text: 'You are being attacked! Click one of your units, then the attacker it should block (one defender per attacker) — or confirm No blocks and take the damage. Depleted units can block.',
+  text: 'You are being attacked! Drag one of your units to the attacker it should block, or click the unit and then the attacker (one defender per attacker). The percentages are your chance to destroy it and the chance yours is destroyed. Or click Take the hit. Depleted units can block.',
 };
 
 const DECIDE_KINDS = ['optionalRoll', 'reroll', 'disable', 'battleOrder'];

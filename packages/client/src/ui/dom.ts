@@ -45,6 +45,9 @@ export function svg(markup: string): SVGElement {
   return t.content.firstElementChild as SVGElement;
 }
 
+/** "Your" / "Computer's", for players named "You". */
+export const whose = (name: string): string => (name === 'You' ? 'Your' : `${name}’s`);
+
 export function toast(message: string, kind: 'info' | 'warn' | 'error' = 'info', ms = 3200): void {
   const host = document.getElementById('toasts');
   if (!host) return;

@@ -7,6 +7,8 @@ import type { CardDef } from '@psi-wars/engine';
 import { artAspect, artUrl } from '../assets';
 import { cropFor } from '../render/crops';
 import { CARD_H, drawFace, type Face, type LiveStats } from './face';
+import { drawLab, type LabLook } from './lab';
+import { LAB } from './lab-def';
 
 export const RATIO = CARD_H / 100;
 export const THICK = 0.035;
@@ -195,8 +197,21 @@ export class Card3D {
     return new Card3D(def, drawFace(def, artAspect(def.art), live, sharp ? 10.24 : 6), art, depth);
   }
 
+  /** A player's Lab: a wide hatch that behaves like a card. */
+  static lab(look: LabLook): Card3D {
+    const { face, art, depth } = drawLab(look);
+    const c = new Card3D(LAB, face, fromCanvas(art, true), fromCanvas(depth, false));
+    c.group.scale.set(1.75, 1, 2.6);
+    (c.u.uCoreColor!.value as THREE.Color).set(look.color).multiplyScalar(0.3); // a lamp dying behind the plates, not a glow
+    c.owned = true;
+    return c;
+  }
+  /** The painting was made for this card alone. */
+  private owned = false;
+
   /** Where the subject's body is, for cracks to spread from. */
   get heart(): Pt {
+    if (this.def === LAB) return [0, 0];
     if (this.def.id === 'BU_SH') return this.artPoint(0.505, 0.36); // the caged seed core
     const crop = cropFor(this.def.art);
     return this.artPoint(crop.bottom === 1 ? 0.5 : 0.58, crop.fy);
@@ -205,7 +220,7 @@ export class Card3D {
   /** Free what belongs to this card alone (paintings are shared). */
   dispose(): void {
     this.group.removeFromParent();
-    for (const k of ['uFrame', 'uSurface', 'uCrack']) (this.u[k]!.value as THREE.Texture).dispose();
+    for (const k of ['uFrame', 'uSurface', 'uCrack', ...(this.owned ? ['uArt', 'uDepth'] : [])]) (this.u[k]!.value as THREE.Texture).dispose();
     this.front.dispose();
     this.side.dispose();
   }

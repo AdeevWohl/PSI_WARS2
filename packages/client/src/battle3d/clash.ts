@@ -143,6 +143,8 @@ export interface ClashOpts {
   /** -1: the attacker is the near row (your attack). +1: it comes at you from the far row. */
   dir?: 1 | -1;
   totals?: { att: number | null; def: number | null };
+  /** The defender is a Lab, going from one HP to another. */
+  lab?: { from: number; to: number; amount: number };
   seed?: number;
   shake?: number;
   /** Debris multiplier, 0-1. */
@@ -197,7 +199,7 @@ export class Clash {
   private beadHome = new THREE.Vector3();
   private tilt = new Map<THREE.Object3D, THREE.Vector2>();
   private fired = new Set<string>();
-  private labels: { el: HTMLElement; on: () => THREE.Object3D; from: number; to: number; real?: boolean }[] = [];
+  private labels: { el: HTMLElement; on: () => THREE.Object3D; from: number; to: number; real?: boolean; dx: number }[] = [];
   private dir: 1 | -1;
   private shake: number;
   private amount: number;
@@ -235,21 +237,28 @@ export class Clash {
       });
     }
     this.bead = [...cast.defenders, ...cast.attackers].find((f) => f.dies && f.card.def.id === 'BU_SH') ?? null;
-    const label = (cls: string, text: string, on: () => THREE.Object3D, from: number, to: number, real?: boolean) => {
+    const label = (cls: string, text: string, on: () => THREE.Object3D, from: number, to: number, real?: boolean, dx = 0) => {
       const el = document.createElement('div');
       el.className = `clash-num ${cls}`;
       el.textContent = text;
       stage.host.append(el);
-      this.labels.push({ el, on, from, to, real });
+      this.labels.push({ el, on, from, to, real, dx });
     };
     if (opts.totals?.att != null && opts.totals.def != null) {
       label('', String(opts.totals.att), () => this.att.group, 0.62, HIT - 0.1);
       label('', String(opts.totals.def), () => this.def.group, 0.76, HIT);
     }
-    for (const f of [...cast.attackers, ...cast.defenders]) if (f.hurt && !f.dies) label('hurt', `−${f.hurt}`, () => f.card.group, HIT + 0.12, HIT + 1.35, true);
+    this.lab = !!opts.lab;
+    if (opts.lab) {
+      const hatch = () => this.def.group;
+      label('', String(opts.lab.from), hatch, 0.4, HIT - 0.02);
+      if (opts.lab.to > 0) label('', String(opts.lab.to), hatch, HIT + 0.1, 99);
+      label('hurt', `−${opts.lab.amount}`, hatch, HIT + 0.05, HIT + 1.5, true, 1.55);
+    } else for (const f of [...cast.attackers, ...cast.defenders]) if (f.hurt && !f.dies) label('hurt', `−${f.hurt}`, () => f.card.group, HIT + 0.12, HIT + 1.35, true);
     this.reset();
   }
   private seed: number;
+  private lab = false;
 
   private side(units: Fighter[], z: number): Side {
     const group = new THREE.Group();
@@ -408,7 +417,7 @@ export class Clash {
   private flat = new THREE.Quaternion();
   private stepPieces(h: number): void {
     if (!this.fired.has('snap')) return;
-    const room = this.cast.attackers.length + this.cast.defenders.length > 2 ? 2.1 : 1.62;
+    const room = this.lab ? 4.6 : this.cast.attackers.length + this.cast.defenders.length > 2 ? 2.1 : 1.62;
     for (const p of this.pieces) {
       const m = p.mesh;
       p.v.y -= 15 * h;
@@ -652,6 +661,7 @@ export class Clash {
       const gone = span(t, l.to, l.to + (l.real ? 0.3 : 0.12));
       V.set(0, 0, 0.05).applyMatrix4(l.on().matrixWorld);
       V.y += 0.5;
+      V.x += l.dx;
       V.project(this.stage.camera);
       l.el.style.opacity = String(t < l.from ? 0 : 1 - gone);
       l.el.style.transform = `translate(-50%,-50%) translate(${((V.x + 1) / 2) * this.stage.host.clientWidth}px,${((1 - V.y) / 2) * this.stage.host.clientHeight}px) scale(${k * (1 + gone * 0.7)})`;

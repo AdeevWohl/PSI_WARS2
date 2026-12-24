@@ -6,18 +6,21 @@ import '../styles/clash.css';
 import type { CardDef } from '@psi-wars/engine';
 import { baseCards } from '../data';
 import { Card3D, kindOf, trimTextures } from './card3d';
+import type { LabLook } from './lab';
 import { Clash, Effects, type Fighter } from './clash';
 import type { LiveStats } from './face';
 import { Sound } from './sound';
 import { Stage } from './stage';
 
-export interface ArenaUnit { uid: string; def: CardDef; stats?: LiveStats }
+export interface ArenaUnit { uid: string; def: CardDef; stats?: LiveStats; lab?: LabLook }
 export interface ArenaBattle { att: ArenaUnit[]; def: ArenaUnit[]; friends: ArenaUnit[]; foes: ArenaUnit[] }
 export interface ArenaResult {
   dead: Set<string>;
   hurt: Map<string, number>;
   totals: { att: number | null; def: number | null };
   dir: 1 | -1;
+  /** A strike on a Lab: its HP before and after. */
+  lab?: { from: number; to: number; amount: number };
   seed: number;
 }
 export interface ArenaOpts {
@@ -99,7 +102,7 @@ export class Arena {
       const cards = new Map<string, Card3D>();
       for (const [list, sharp] of [[battle.att, true], [battle.def, true], [battle.friends, false], [battle.foes, false]] as const)
         for (const u of list) {
-          cards.set(u.uid, await Card3D.create(u.def, u.stats, sharp));
+          cards.set(u.uid, u.lab ? Card3D.lab(u.lab) : await Card3D.create(u.def, u.stats, sharp));
           await rest();
         }
       return { battle, cards };
@@ -134,7 +137,7 @@ export class Arena {
     try {
       this.stage.resize();
       clash = this.clash = new Clash(this.stage, this.fx, { attackers: battle.att.map(fighter), defenders: battle.def.map(fighter), friends: battle.friends.map((u) => cards.get(u.uid)!), foes: battle.foes.map((u) => cards.get(u.uid)!) },
-        { dir: res.dir, totals: res.totals, seed: res.seed, shake: o.shake, amount: o.amount });
+        { dir: res.dir, totals: res.totals, lab: res.lab, seed: res.seed, shake: o.shake, amount: o.amount });
       clash.seek(START); // first drawing, still invisible: uploads everything
       const units = [...battle.att, ...battle.def];
       const kind = (u: ArenaUnit) => kindOf(u.def);

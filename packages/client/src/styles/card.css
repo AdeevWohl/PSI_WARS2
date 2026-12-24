@@ -122,7 +122,9 @@
 .lf { --tp: 18cqw; --sh: 14cqw; --b-text: 3cqw; --b-type: calc(var(--b-text) + var(--tp) + 1cqw); --b-stats: calc(var(--b-type) + 6.5cqw);
   --b-name: calc(var(--b-stats) + var(--sh) + 0.6cqw); --b-art: calc(var(--b-name) + 8.5cqw + 0.8cqw); --art-h: calc(138.07cqw - 2cqw - var(--b-art));
   position: absolute; inset: 0; container-type: size; border-radius: inherit; overflow: hidden; color: #eef3fc; font-family: var(--font-ui);
-  background: linear-gradient(180deg, #0d1626, #070c16); box-shadow: inset 0 0 0 0.9cqw var(--tint), inset 0 0 0 1.6cqw rgba(0, 0, 0, 0.55); }
+  background: linear-gradient(180deg, #15171c, #0a0b0e); }
+/* Alloy rim with a thin inlay in the unit type's colour (the same frame the 3D battles use) */
+.lf::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; box-shadow: inset 0 0 0 1.3cqw #7d838d, inset 0 1.6cqw 0.4cqw -0.3cqw #c4c9d1, inset 0 -1.8cqw 0.4cqw -0.3cqw #3b3f46, inset 0 0 0 1.8cqw #0b0c0e, inset 0 0 0 2.4cqw color-mix(in srgb, var(--tint) 85%, #000); }
 .lf.txt-none { --tp: 0cqw; --b-type: var(--b-text); }
 .lf-art { position: absolute; left: 2cqw; right: 2cqw; top: 2cqw; height: var(--art-h); overflow: hidden; border-radius: 3cqw 3cqw 1cqw 1cqw; background: #070d19; }
 /* Crop: image width = z × window; the focus point fy sits mid-window, clamped so the image always covers it. */

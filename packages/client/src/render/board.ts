@@ -7,7 +7,7 @@ import { CU_TYPES, type CUType, type Seat } from '@psi-wars/shared';
 import type { Attack, CardDef, GameView } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { snap, toStage, type Snap } from '../anim/flip';
-import { h } from '../ui/dom';
+import { h, whose } from '../ui/dom';
 import { createCardEl, describe, setMarkers, updateOverlays } from './card';
 
 export type Zone = 'hand' | 'lab' | 'trapped' | 'battle' | 'equip' | 'discard' | 'stackItem';
@@ -27,6 +27,16 @@ export interface BoardHooks {
   openDiscard(seat: Seat): void;
   /** Client-side tentative blocks during declaration: attackId -> blocker uid. */
   tentativeBlocks(): Map<string, string>;
+  /** Client-side tentative attacks during declaration: unit uid -> the player it goes for. */
+  tentativeAttacks(): Map<string, Seat>;
+  /** The empty place opposite an attacker was clicked (`uid` = the attacker). */
+  socket(uid: string): void;
+  /** Can the viewer put a blocker in the empty places right now? */
+  blocking(): boolean;
+  /** How a battle is likely to go, drawn between its two sides. */
+  forecast(attackers: string[], blockers: string[]): Node | null;
+  /** What to say in the middle of an empty battlefield. */
+  note(): { title: string; text: string } | null;
   alwaysChips(): boolean;
 }
 
@@ -246,6 +256,7 @@ export class Board {
       atk.units.forEach((u) => inBattle.add(u));
       atk.blockers.forEach((u) => inBattle.add(u));
     }
+    for (const [u] of this.hooks.tentativeAttacks()) for (const x of this.withPartner(u)) inBattle.add(x);
     for (const [, b] of this.hooks.tentativeBlocks()) {
       const partner = v.cards[b]?.stackPartner;
       inBattle.add(b);
@@ -260,6 +271,11 @@ export class Board {
       group.forEach((x) => done.add(x));
       unitKids.push(this.group(group, a.seat, 'lab', seen));
     }
+    // Many units: smaller cards rather than a cramped row
+    const count = done.size;
+    const width = this.root.dataset.opponents === '1' ? (mine ? 1420 : 960) : 0;
+    if (width) a.units.style.setProperty('--card-w-unit', `${Math.min(134, Math.floor(width / Math.max(1, count)) - 16)}px`);
+    else a.units.style.removeProperty('--card-w-unit');
     a.units.replaceChildren(...unitKids);
     a.units.classList.toggle('empty', unitKids.length === 0);
 
@@ -273,7 +289,7 @@ export class Board {
         const el = this.cardEl(u, 'hand', a.seat, seen);
         const s = h('div', { class: 'hand-slot' }, el);
         const t = n <= 1 ? 0 : i / (n - 1) - 0.5;
-        const spread = Math.min(1060, 120 * n);
+        const spread = Math.min(880, 124 * n);
         s.style.left = `calc(50% + ${(t * spread).toFixed(1)}px)`;
         s.style.setProperty('--rot', `${(t * Math.min(18, n * 2.4)).toFixed(2)}deg`);
         s.style.setProperty('--lift', `${(Math.abs(t) * Math.abs(t) * 46).toFixed(1)}px`);
@@ -456,37 +472,61 @@ export class Board {
 
   // ---------- battlefield ----------
 
+  /** Physical strength that lands if nobody blocks. */
+  private power(units: string[]): string {
+    let n = 0;
+    let x = false;
+    for (const u of units) {
+      const p = this.view.unitStats[u]?.physical;
+      if (p === 'X') x = true;
+      else n += Number(p ?? 0);
+    }
+    return x ? (n ? `X+${n}` : 'X') : String(Math.max(0, n));
+  }
+
   private renderBattlefield(bottom: Seat, seen: Set<string>): void {
     const v = this.view;
     const cols: Node[] = [];
     const tentative = this.hooks.tentativeBlocks();
-    for (const atk of this.liveAttacks()) {
+    const picked = [...this.hooks.tentativeAttacks()].map(([u, target]) => ({ id: '', units: this.withPartner(u), blockers: [] as string[], seat: v.cards[u]!.owner, target, status: 'picked' as string }));
+    const lanes = [...this.liveAttacks().map((a) => ({ id: a.id, units: a.units, blockers: a.blockers, seat: a.seat, target: a.target, status: a.status as string })), ...picked];
+    const cards = lanes.reduce((n, l) => n + Math.max(1, l.units.length * 0.7, l.blockers.length * 0.7), 0);
+    // Fighters step forward larger than they stand in the Lab, as far as the lanes (and hanging Equipment) allow
+    const has = (side: (l: (typeof lanes)[number]) => string[]) => (lanes.some((l) => side(l).some((u) => v.cards[u]?.equipment)) ? 0.3 : 0);
+    const tall = (462 - 50) / (2 * 1.3807 + has((l) => l.units) + has((l) => l.blockers));
+    this.battlefield.style.setProperty('--card-w-unit', `${Math.floor(Math.min(148, tall, 1420 / Math.max(1, cards) - 34))}px`);
+    for (const atk of lanes) {
       const attackerIsBottom = atk.seat === bottom;
       const defenderSeat = atk.target;
-      const attEl = this.group(atk.units.filter((u) => v.cards[u]?.zone === 'lab'), atk.seat, 'battle', seen, atk.id);
+      const alive = (list: string[]) => list.filter((u) => v.cards[u]?.zone === 'lab');
+      const units = alive(atk.units);
+      const attEl = this.group(units, atk.seat, 'battle', seen, atk.id || undefined);
+      const blockers = alive(atk.blockers.length ? atk.blockers : tentative.has(atk.id) ? this.withPartner(tentative.get(atk.id)!) : []);
       let defEl: HTMLElement;
-      const blockers = atk.blockers.length ? atk.blockers : tentative.has(atk.id) ? this.withPartner(tentative.get(atk.id)!) : [];
-      if (blockers.length && blockers.some((u) => v.cards[u]?.zone === 'lab')) {
-        defEl = this.group(blockers.filter((u) => v.cards[u]?.zone === 'lab'), defenderSeat, 'battle', seen, atk.id);
+      if (blockers.length) {
+        defEl = this.group(blockers, defenderSeat, 'battle', seen, atk.id);
         if (!atk.blockers.length) defEl.classList.add('tentative');
-      } else {
-        defEl = h(
-          'div',
-          { class: 'unblocked', style: { '--seat-color': SEAT_COLORS[defenderSeat] } as any },
-          h('span', { class: 'arrow', 'aria-hidden': 'true' }, attackerIsBottom ? '▲' : '▼'),
-          h('span', null, atk.status === 'resolved' ? 'resolved' : `Unblocked → ${v.players[defenderSeat]!.name}'s Lab`),
-        );
+      } else if (atk.status === 'resolved') defEl = h('div', { class: 'socket done' });
+      else {
+        const lab = `${defenderSeat === v.viewer ? 'your' : whose(v.players[defenderSeat]!.name)} Lab`;
+        const open = defenderSeat === v.viewer && this.hooks.blocking();
+        const choose = atk.status === 'picked' && v.players.filter((p) => !p.eliminated).length > 2;
+        const dmg = this.power(units);
+        defEl = h('div', {
+          class: `socket${open ? ' open' : ''}${choose ? ' choose' : ''}`, dataset: { uid: atk.units[0]! }, style: { '--seat-color': SEAT_COLORS[defenderSeat] } as any,
+          ...(open || choose ? { role: 'button', tabindex: '0', onclick: () => this.hooks.socket(atk.units[0]!) } : {}),
+          'aria-label': `${dmg} damage to ${lab} if unblocked`,
+        } as any, open ? h('span', { class: 'sk-do' }, 'Block here') : h('span', { class: 'sk-do' }, choose ? 'Click to change' : 'Open'), h('b', { class: 'sk-dmg' }, dmg), h('span', { class: 'sk-to' }, `to ${lab}`));
       }
       const topEl = attackerIsBottom ? defEl : attEl;
       const botEl = attackerIsBottom ? attEl : defEl;
-      const multi = v.players.filter((p) => !p.eliminated).length > 2 || v.players.length > 2;
+      const fc = blockers.length && units.length && atk.status === 'pending' ? this.hooks.forecast(units, blockers) : null;
       cols.push(
         h(
           'div',
-          { class: `bf-col${atk.status === 'resolved' ? ' resolved' : ''}`, dataset: { attack: atk.id }, style: { '--seat-color': SEAT_COLORS[defenderSeat] } as any },
-          multi ? h('div', { class: 'bf-label' }, `${v.players[atk.seat]!.name} → ${v.players[defenderSeat]!.name}`) : null,
+          { class: `bf-col ${atk.status}${blockers.length ? ' met' : ''} ${attackerIsBottom ? 'up' : 'down'}`, dataset: { attack: atk.id }, style: { '--seat-color': SEAT_COLORS[atk.seat], ...(atk.status === 'picked' && v.players.length > 2 ? { '--to-color': SEAT_COLORS[atk.target] } : {}) } as any },
           h('div', { class: 'bf-cell top' }, topEl),
-          h('div', { class: 'bf-tether', 'aria-hidden': 'true' }),
+          h('div', { class: 'bf-tether', 'aria-hidden': 'true' }, fc ?? h('i')),
           h('div', { class: 'bf-cell bottom' }, botEl),
         ),
       );
@@ -496,9 +536,14 @@ export class Board {
       const el = this.cardEl(it.uid, 'stackItem', it.controller, seen);
       return h('div', { class: 'stack-item' }, el, it.target ? h('span', { class: 'stack-target' }, `→ ${v.defs[v.cards[it.target]?.cardId ?? '']?.name ?? 'target'}`) : null);
     });
-    const parts: Node[] = [cols.length ? h('div', { class: 'bf-cols' }, ...cols) : h('div', { class: 'bf-empty faint' }, v.phase === 'battle' ? 'No battles' : '')];
+    const parts: Node[] = [cols.length ? h('div', { class: 'bf-cols' }, ...cols) : this.emptyNote()];
     if (stack.length) parts.push(h('div', { class: 'stack-zone', 'aria-label': 'Cards waiting to resolve' }, h('div', { class: 'stack-title' }, 'Resolving'), ...stack));
     this.battlefield.replaceChildren(...parts);
+  }
+
+  private emptyNote(): HTMLElement {
+    const n = this.hooks.note();
+    return h('div', { class: 'bf-empty' }, n ? [h('b', null, n.title), h('span', null, n.text)] : null);
   }
 
   private withPartner(uid: string): string[] {

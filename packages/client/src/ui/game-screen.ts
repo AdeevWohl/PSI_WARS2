@@ -1,10 +1,10 @@
 import type { Command, GameEvent, Seat } from '@psi-wars/shared';
-import { battleOdds, chooseCommand, seedRng, type GameView, type LegalView, type RngState, type UnitStats } from '@psi-wars/engine';
+import { battleOdds, chooseCommand, seedRng, type GameView, type LegalView, type RngState } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { Fx } from '../anim/fx';
 import { Presenter, type BatchStart } from '../anim/present';
 import { EASE, Timeline } from '../anim/timeline';
-import { toStage } from '../anim/flip';
+import { flipFrom, toStage } from '../anim/flip';
 import { rules } from '../data';
 import { Board, SEAT_COLORS, type CardCtx } from '../render/board';
 import { renderBreakdown } from '../render/breakdown';
@@ -15,7 +15,8 @@ import type { Arena } from '../battle3d/arena';
 import type { GameSource } from '../game/source';
 import { Controller } from './controller';
 import { DragManager } from './drag';
-import { h, toast } from './dom';
+import { Aim, type AimKind } from './arrows';
+import { h, toast, whose } from './dom';
 import { openModal } from './modals';
 import { Preview } from './preview';
 import { rulesReference } from './rules';
@@ -62,6 +63,7 @@ export class GameScreen {
   private logEl = h('div', { class: 'log panel', role: 'log', 'aria-label': 'Battle log' });
   private layer = h('div', { class: 'anim-layer', 'aria-hidden': 'true' });
   private tethers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  private aim = new Aim();
   private events: GameEvent[] = [];
   private lastBattle: GameEvent | null = null;
   private battleShown: GameEvent | null = null;
@@ -103,16 +105,24 @@ export class GameScreen {
       hover: (ctx, el) => this.hover(ctx, el),
       openDiscard: (seat) => this.openDiscard(seat),
       tentativeBlocks: () => this.controller.tentativeBlocks(),
+      tentativeAttacks: () => this.controller.tentativeAttacks(),
+      socket: (uid) => !this.drag.consumeClick() && this.controller.socket(uid),
+      blocking: () => this.controller.blocking(),
+      forecast: (a, b) => this.forecastBar(a, b),
+      note: () => this.controller.note(),
       alwaysChips: () => settings().alwaysChips,
     });
     this.tethers.classList.add('tether-layer');
     const menuBtn = h('button', { class: 'btn small ghost game-menu-btn', 'aria-label': 'Game menu', onclick: () => this.openMenu() }, '☰ Menu');
-    const side = h('aside', { class: 'side' }, h('div', { class: 'side-top' }, menuBtn), this.turnBox, this.promptBox, this.breakdownHost, this.logEl);
-    this.el = h('div', { class: 'game-screen' }, this.board.root, side, this.tethers, this.fx.canvas, this.layer, this.preview.el);
+    const side = h('aside', { class: 'side' }, h('div', { class: 'side-top' }, menuBtn), this.turnBox, this.breakdownHost, this.logEl, this.promptBox);
+    this.el = h('div', { class: 'game-screen' }, this.board.root, side, this.tethers, this.fx.canvas, this.layer, this.aim.el, this.preview.el);
     const bg = artUrl('ui/menu-bg', '1920');
     if (bg) this.el.style.setProperty('--menu-bg', `url(${bg})`);
-    this.controller = new Controller(this.el, (cmd) => this.send(cmd), () => this.refresh(), (s) => this.nameOf(s));
-    this.drag = new DragManager(this.el, this.board, this.controller, this.tl);
+    this.controller = new Controller(this.el, (cmd) => this.send(cmd), () => this.refreshMoving(), (s) => this.nameOf(s));
+    this.drag = new DragManager(this.el, this.board, this.controller, this.tl, {
+      aim: (from, x, y, target, kind) => this.drawAim(from, x, y, target, kind),
+      done: () => this.aim.hide(),
+    });
     this.presenter = new Presenter({
       board: this.board,
       tl: this.tl,
@@ -162,6 +172,18 @@ export class GameScreen {
       card.style.setProperty('--mx', `${(fx * 100).toFixed(0)}%`);
       card.style.setProperty('--my', `${(fy * 100).toFixed(0)}%`);
     });
+    // Click-to-block: the picked unit's arrow follows the pointer to the attacker it will meet.
+    this.el.addEventListener('pointermove', (e) => {
+      if (this.drag.active) return;
+      const uid = this.controller.aiming;
+      const from = uid ? this.board.elements().get(uid) : undefined;
+      if (!from || e.pointerType === 'touch') {
+        if (this.aim.on) this.aim.hide();
+        return;
+      }
+      const over = (e.target as Element).closest('.card.target, .socket.open') as HTMLElement | null;
+      this.drawAim(from, e.clientX, e.clientY, over, 'block');
+    });
     // A staged spell can target a Lab: click anywhere on that player's area (not on a card).
     this.el.addEventListener('click', (e) => {
       const st = this.controller.staged();
@@ -210,7 +232,7 @@ export class GameScreen {
     const card = createCardEl(null, def, { size: 'lg' });
     updateOverlays(card, def);
     card.style.setProperty('--w', '250px');
-    const tName = st.chosen ? (st.chosen.startsWith('lab:') ? `${this.nameOf(Number(st.chosen.slice(4)))}'s Lab` : view.defs[view.cards[st.chosen]!.cardId]?.name ?? 'that unit') : null;
+    const tName = st.chosen ? (st.chosen.startsWith('lab:') ? `${whose(this.nameOf(Number(st.chosen.slice(4))))} Lab` : view.defs[view.cards[st.chosen]!.cardId]?.name ?? 'that unit') : null;
     const actions = st.chosen
       ? [h('button', { class: 'btn primary', onclick: () => this.controller.confirmSpell() }, '⚡ Confirm'), h('button', { class: 'btn', onclick: () => this.controller.unchoose() }, 'Cancel')]
       : [h('button', { class: 'btn', onclick: () => this.controller.cancel() }, 'Cancel — back to hand')];
@@ -355,6 +377,19 @@ export class GameScreen {
   }
 
   // ---------- perspective / curtain ----------
+
+  /** After a choice of yours (not an engine event): cards glide to where they now stand. */
+  private refreshMoving(): void {
+    if (this.playing || this.tl.instant) return this.refresh();
+    const before = this.board.snapshot();
+    this.refresh();
+    if (this.playing) return;
+    for (const [uid, el] of this.board.elements()) {
+      const b = before.get(uid);
+      if (b && ['lab', 'battle', 'equip'].includes(el.dataset.zone ?? '') && ['lab', 'battle', 'equip'].includes(b.zone ?? '')) flipFrom(this.tl, el, b, { duration: 300, easing: EASE.outQuint });
+    }
+    if (!this.controller.aiming) this.aim.hide();
+  }
 
   /** Decide perspective / curtain, then render. Deferred while a batch is playing. */
   private refresh(): void {
@@ -533,6 +568,98 @@ export class GameScreen {
     tick();
   }
 
+  // ---------- battle planning: arrows, forecasts, incoming damage ----------
+
+  private drawAim(from: HTMLElement, x: number, y: number, target: HTMLElement | null, kind: AimKind): void {
+    const a = toStage(from.getBoundingClientRect());
+    let to = toStage(new DOMRect(x, y, 0, 0));
+    let tip: Node | string | null = null;
+    if (target?.matches('.card, .socket')) {
+      const uid = target.dataset.uid!;
+      const lane = target.closest('.bf-col');
+      const card = kind === 'block' ? (lane?.querySelector('.bf-cell .card.unit') as HTMLElement | null) ?? target : target;
+      to = toStage(card.getBoundingClientRect());
+      const me = from.dataset.uid!;
+      if (kind === 'block' && this.lastView) {
+        const atk = this.lastView.battle?.attacks.find((k) => k.units.includes(uid));
+        const pair = (u: string) => { const p = this.lastView!.cards[u]?.stackPartner; return p ? [u, p] : [u]; };
+        if (atk) tip = this.forecastBar(atk.units, pair(me));
+      } else if (kind === 'stack') tip = h('span', { class: 'fc-note' }, 'Fight as one');
+    } else if (target?.classList.contains('area') && kind === 'attack') {
+      const seat = Number(target.dataset.seat);
+      if (seat !== this.viewer) {
+        tip = h('span', { class: 'fc-note' }, `Attack ${whose(this.nameOf(seat))} Lab`);
+      }
+    }
+    this.aim.show({ x: a.cx, y: a.cy }, { x: to.cx, y: to.cy }, target ? kind : 'free', !!target, tip);
+  }
+
+  private oddsMemo = new Map<string, { attDestroyed: number; defDestroyed: number }>();
+  private laneOdds(att: string[], def: string[]): { attDestroyed: number; defDestroyed: number } | null {
+    const view = this.lastView;
+    if (!view) return null;
+    const side = (uids: string[]) => {
+      const one = (k: 'cyber' | 'psionic' | 'physical'): number | 'X' => {
+        const all = uids.map((u) => view.unitStats[u]?.[k] ?? 0);
+        if (all.length === 1) return all[0]!;
+        return all.reduce<number>((n, s) => n + (s === 'X' ? 3 : (s as number)), 0);
+      };
+      return { cyber: one('cyber'), psionic: one('psionic'), physical: one('physical') };
+    };
+    const a = side(att);
+    const d = side(def);
+    const key = JSON.stringify([a, d, view.config.diceVariant]);
+    let o = this.oddsMemo.get(key);
+    if (!o) this.oddsMemo.set(key, (o = battleOdds(rules, view.config.diceVariant, a, d)));
+    return o;
+  }
+
+  /** "62% destroys it / 21% is destroyed" from the viewer's side, as a small meter between the two units. */
+  private forecastBar(att: string[], def: string[]): Node | null {
+    const o = this.laneOdds(att, def);
+    const view = this.lastView;
+    if (!o || !view) return null;
+    const mineAttacks = view.cards[att[0]!]?.owner === view.viewer;
+    const good = Math.round((mineAttacks ? o.defDestroyed : o.attDestroyed) * 100);
+    const bad = Math.round((mineAttacks ? o.attDestroyed : o.defDestroyed) * 100);
+    return h('div', { class: 'forecast', title: `Chance your unit destroys the other: about ${good}%. Chance yours is destroyed: about ${bad}%. Cards and abilities can change this.` },
+      h('span', { class: 'fc-good' }, `${good}%`),
+      h('span', { class: 'fc-bar', 'aria-hidden': 'true' }, h('i', { class: 'g', style: { width: `${good}%` } }), h('i', { class: 'b', style: { width: `${bad}%` } })),
+      h('span', { class: 'fc-bad' }, `${bad}%`));
+  }
+
+  /** On each Lab: how much is on its way if nothing else is blocked. */
+  private showIncoming(view: GameView): void {
+    const sum = new Map<Seat, { n: number; x: boolean }>();
+    const add = (seat: Seat, uids: string[]) => {
+      const s = sum.get(seat) ?? { n: 0, x: false };
+      for (const u of uids) {
+        const p = view.unitStats[u]?.physical;
+        if (p === 'X') s.x = true;
+        else s.n += Math.max(0, Number(p ?? 0));
+      }
+      sum.set(seat, s);
+    };
+    const blocks = this.controller.tentativeBlocks();
+    for (const a of view.battle?.attacks ?? []) if (a.status === 'pending' && !a.blockers.length && !blocks.has(a.id)) add(a.target, a.units.filter((u) => view.cards[u]?.zone === 'lab'));
+    for (const [u, seat] of this.controller.tentativeAttacks()) {
+      const p = view.cards[u]?.stackPartner;
+      add(seat, p ? [u, p] : [u]);
+    }
+    for (const p of view.players) {
+      const area = this.board.areaFor(p.seat);
+      if (!area) continue;
+      const wrap = area.root.querySelector('.hp-wrap')!;
+      wrap.querySelector('.hp-in')?.remove();
+      const s = sum.get(p.seat);
+      const left = s ? Math.max(0, p.labHP - s.n) : p.labHP;
+      area.hpBar.parentElement!.style.setProperty('--after', String(left / view.config.startingHP));
+      area.root.classList.toggle('threat', !!s && (s.n > 0 || s.x));
+      area.root.classList.toggle('lethal', !!s && s.n >= p.labHP);
+      if (s && (s.n || s.x)) wrap.append(h('span', { class: 'hp-in', title: 'Damage on its way if nobody blocks' }, `−${s.x ? (s.n ? `${s.n}+X` : 'X') : s.n}`));
+    }
+  }
+
   /** Commander halos + tethers to the units receiving the bonus; danger rim on likely losers. */
   private decorateExtras(view: GameView): void {
     // "Waiting for …" on the area of whoever must decide (not you), so a pause is never a mystery.
@@ -576,18 +703,11 @@ export class GameScreen {
     this.tethers.setAttribute('viewBox', '0 0 1920 1080');
     this.tethers.innerHTML = tethers.join('');
 
+    this.showIncoming(view);
+
     // Danger rim: a side likely (>= 55%) to be destroyed in its battle as currently assigned.
     for (const el of els.values()) el.classList.remove('danger');
     const tentative = this.controller.tentativeBlocks();
-    const sum = (uids: string[]): { cyber: number; psionic: number; physical: number } => {
-      const out = { cyber: 0, psionic: 0, physical: 0 };
-      for (const u of uids) {
-        const st: UnitStats | undefined = view.unitStats[u];
-        if (!st) continue;
-        for (const k of ['cyber', 'psionic', 'physical'] as const) out[k] += st[k] === 'X' ? 3 : (st[k] as number);
-      }
-      return out;
-    };
     for (const atk of view.battle?.attacks ?? []) {
       if (atk.status !== 'pending') continue;
       let blockers = atk.blockers;
@@ -597,7 +717,8 @@ export class GameScreen {
         blockers = partner ? [b, partner] : [b];
       }
       if (!blockers.length) continue;
-      const odds = battleOdds(rules, view.config.diceVariant, sum(atk.units), sum(blockers));
+      const odds = this.laneOdds(atk.units, blockers);
+      if (!odds) continue;
       if (odds.attDestroyed >= 0.55) for (const u of atk.units) els.get(u)?.classList.add('danger');
       if (odds.defDestroyed >= 0.55) for (const u of blockers) els.get(u)?.classList.add('danger');
     }
@@ -627,7 +748,7 @@ export class GameScreen {
     const pi = PHASES.indexOf(view.phase as any);
     const si = STEPS.indexOf(view.step as any);
     this.turnBox.replaceChildren(
-      h('div', { class: 'turn-line' }, h('span', { class: 'who', style: { color: SEAT_COLORS[act] } }, `${this.nameOf(act)}'s turn`), h('span', { class: 'dim' }, `Turn ${view.turn.number}`)),
+      h('div', { class: 'turn-line' }, h('span', { class: 'who', style: { color: SEAT_COLORS[act] } }, act === view.viewer ? 'Your turn' : `${whose(this.nameOf(act))} turn`), h('span', { class: 'dim' }, `Turn ${view.turn.number}`)),
       h('div', { class: 'phases', role: 'list', 'aria-label': 'Phases' }, ...PHASES.map((ph, i) => h('div', { class: `phase${i === pi ? ' now' : i < pi ? ' done' : ''}`, role: 'listitem', 'aria-current': i === pi ? 'step' : undefined }, PHASE_LABEL[ph]))),
       h('div', { class: 'steps', 'aria-hidden': 'true', style: { visibility: view.phase === 'battle' ? 'visible' : 'hidden' } }, ...STEPS.map((_, i) => h('span', { class: i === si ? 'now' : i < si ? 'done' : '' }))),
       h('div', { class: 'step-name' }, view.phase === 'battle' && view.step ? STEP_LABEL[view.step] : ''),
@@ -637,10 +758,11 @@ export class GameScreen {
     const kids: Node[] = [];
     if (legal) {
       kids.push(h('div', { class: 'prompt-label' }, legal.prompt.label));
-      kids.push(h('div', { class: 'prompt-hint' }, this.controller.hint()));
+      const hint = this.controller.hint();
+      kids.push(h('div', { class: 'prompt-hint' }, hint === legal.prompt.label ? 'Choose in the window on the board.' : hint));
       const btns = this.controller.buttons().map((b) =>
         h('button', {
-          class: `btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}${b.color ? ' target-chip small' : ''}${b.active ? ' active' : ''}`,
+          class: `btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}${b.color ? ' target-chip small' : ''}${b.active ? ' active' : ''}${b.tone ? ` tone-${b.tone}` : ''}`,
           style: b.color ? ({ '--seat-color': b.color } as any) : undefined,
           'aria-pressed': b.color ? String(!!b.active) : undefined,
           disabled: b.disabled, onclick: b.onClick,
@@ -654,7 +776,7 @@ export class GameScreen {
       }
     } else if (view.prompt) {
       const s = view.prompt.seat;
-      kids.push(h('div', { class: 'waiting', style: { '--seat-color': SEAT_COLORS[s] } as any }, h('span', { class: 'dot' }), `Waiting for ${this.nameOf(s)}…`));
+      kids.push(h('div', { class: 'waiting', style: { '--seat-color': SEAT_COLORS[s] } as any }, h('span', { class: 'dot' }), s === view.viewer ? 'Your decision is next' : `Waiting for ${this.nameOf(s)}…`));
       kids.push(h('div', { class: 'prompt-hint' }, view.prompt.label));
     } else if (view.result) {
       kids.push(h('div', { class: 'prompt-label' }, 'Game over'));

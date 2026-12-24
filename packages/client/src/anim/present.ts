@@ -14,11 +14,12 @@ import { settings } from '../settings';
 import { createCardEl, updateOverlays } from '../render/card';
 import { BattleStage } from './battle-stage';
 import type { Arena, ArenaUnit } from '../battle3d/arena';
+import { LAB } from '../battle3d/lab-def';
 import { castSpell, type SpellEnv } from './spell-fx';
 import { rules } from '../data';
-import type { Board } from '../render/board';
+import { SEAT_COLORS, type Board } from '../render/board';
 import { DIE_COLOR } from '../render/dice';
-import { h } from '../ui/dom';
+import { h, whose } from '../ui/dom';
 import { Die3D } from './dice3d';
 import { flipFace, flipFrom, snap, toStage, type Snap } from './flip';
 import type { Fx } from './fx';
@@ -308,6 +309,54 @@ export class Presenter {
     const att = side(f.att, res?.att);
     const def = side(f.def, res?.def);
     if (att.length && def.length) arena.prepare(attackId, { att, def, friends: beside(f.attSeat), foes: beside(f.defSeat) });
+  }
+
+  /** The turn whose first Lab strike has had its close-up. */
+  private struck = -1;
+
+  /** A Lab is hit: the first strike each turn, heavy ones and the last one are shown on the 3D battlefield. */
+  private async playStrike(e: GameEvent): Promise<boolean> {
+    const arena = this.arena();
+    const v = this.view;
+    const id = String(e.attackId);
+    const hit = this.batch.slice(this.idx + 1).find((x) => x.type === 'LabDamaged' && x.source === id && x.seat === e.target);
+    const seat = e.target as Seat;
+    const amount = Number(hit?.amount ?? 0);
+    const to = Math.max(0, Number(hit?.hp ?? 0));
+    const units = ((e.units as string[]) ?? []).flatMap((uid): ArenaUnit[] => {
+      const c = v.cards[uid];
+      const def = c && v.defs[c.cardId];
+      return def?.cardType === 'BattleUnit' ? [{ uid, def, stats: v.unitStats[uid] }] : [];
+    });
+    const turn = v.turn.number;
+    if (!arena || !hit || !amount || !units.length || (this.struck === turn && amount < 4 && to > 0)) return false;
+    this.struck = turn;
+    const who = v.players.find((p) => p.seat === seat)!;
+    const key = `lab:${id}`;
+    const near = (v.players.find((p) => p.seat === e.seat)?.lab ?? []).filter((u) => !units.some((x) => x.uid === u)).slice(0, 2).flatMap((uid): ArenaUnit[] => {
+      const def = v.defs[v.cards[uid]!.cardId];
+      return def?.cardType === 'BattleUnit' ? [{ uid, def, stats: v.unitStats[uid] }] : [];
+    });
+    arena.prepare(key, { att: units, def: [{ uid: 'lab', def: LAB, lab: { color: SEAT_COLORS[seat]!, name: `${whose(who.name)} Lab`.toUpperCase() } }], friends: near, foes: [] });
+    const host = this.temp(h('div', { class: 'battle-stage', 'aria-hidden': 'true' }));
+    const s = settings();
+    try {
+      const shown = await arena.play(key, host, null, {
+        dead: new Set(to <= 0 ? ['lab'] : []), hurt: new Map([['lab', amount]]), totals: { att: null, def: null }, lab: { from: Number(hit.hp) + amount, to, amount },
+        dir: seat === this.viewer ? 1 : -1, seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 77 + turn),
+      }, {
+        speed: 1.12 / this.tl.factor(), shake: { off: 0, subtle: 0.6, full: 1 }[s.shake], amount: { off: 0, reduced: 0.45, full: 1 }[s.particles], volume: sfxVolume(),
+        onOutcome: () => {},
+        until: (p, ms) => this.tl.until(p, ms),
+      });
+      if (!shown) return false;
+      if (!this.tl.instant) await this.tl.done(this.tl.animate(host, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.std, easing: EASE.inQuad, fill: 'forwards' }));
+      arena.hide();
+      return true;
+    } finally {
+      host.remove();
+      this.temps.delete(host);
+    }
   }
 
   /** Play a resolved battle on the 3D battlefield. False = not shown; carry on with the flat version. */
@@ -1145,6 +1194,7 @@ export class Presenter {
       case 'UnblockedHit': {
         const a = anchorsOf(e.target);
         if (!a || tl.instant) return;
+        if (await this.playStrike(e)) return;
         const anims = ((e.units as string[]) ?? []).map((u) => {
           const el = this.el(u);
           if (!el) return null;

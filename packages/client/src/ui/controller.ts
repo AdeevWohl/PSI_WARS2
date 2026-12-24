@@ -21,6 +21,8 @@ type Mode =
 export interface DragSpec {
   targets?: string[];
   zone?: 'board' | 'battlefield';
+  /** Already sent forward: dropping it on your own side calls it back. */
+  recall?: boolean;
 }
 
 export interface ActionButton {
@@ -33,6 +35,8 @@ export interface ActionButton {
   /** Seat colour for opponent-target chips. */
   color?: string;
   active?: boolean;
+  /** What the big button does, for its colour. */
+  tone?: 'attack' | 'block' | 'quiet';
 }
 
 const SEAT_COLORS = ['#4fd1ff', '#ff8a4c', '#c77dff', '#5ee6a8'];
@@ -71,12 +75,35 @@ export class Controller {
     const key = legal ? `${view.commandCount}:${legal.prompt.kind}:${legal.seat}` : `none:${view.commandCount}`;
     if (key !== this.promptKey) {
       this.promptKey = key;
+      // Stacking or moving Equipment mid-declaration must not lose the choices already made.
+      const step = legal && (legal.prompt.kind === 'declareAttackers' || legal.prompt.kind === 'declareBlockers') ? `${legal.prompt.kind}:${view.turn.number}:${legal.seat}` : null;
+      const same = !!this.declaring && !this.declared && (step ? step === this.declaring : view.step === this.declaring.split(':')[0]);
+      const keep = same ? { a: [...this.attackSel], b: [...this.blockSel], t: this.attackTarget, d: this.declaring } : null;
       this.reset();
+      this.declaring = step ?? keep?.d ?? null;
+      if (keep) {
+        this.attackTarget = keep.t;
+        const live = (u: string) => view.cards[u]?.zone === 'lab';
+        for (const [u, seat] of keep.a) {
+          const rep = legal?.attack ? legal.attack.eligible.find((e) => this.sameFighter(e, u)) : live(u) ? u : undefined;
+          if (rep) this.attackSel.set(rep, seat);
+        }
+        for (const [atk, u] of keep.b) {
+          const rep = legal?.block ? legal.block.blockers.find((e) => this.sameFighter(e, u)) : live(u) ? u : undefined;
+          if (rep && ![...this.blockSel.values()].includes(rep)) this.blockSel.set(atk, rep);
+        }
+      }
       if (legal) this.modal = promptModal(this.host, view, legal, (choice) => this.answerModal(choice), this.names);
     }
   }
 
+  /** The declaration being made ("declareAttackers:turn:seat"), and whether it has been sent. */
+  private declaring: string | null = null;
+  private declared = false;
+
   private reset(): void {
+    this.declaring = null;
+    this.declared = false;
     this.mode = { k: 'none' };
     this.attackSel.clear();
     this.blockSel.clear();
@@ -105,7 +132,50 @@ export class Controller {
   }
 
   tentativeBlocks(): Map<string, string> {
-    return this.legal?.prompt.kind === 'declareBlockers' ? this.blockSel : new Map();
+    return this.declaring?.startsWith('declareBlockers') ? this.blockSel : new Map();
+  }
+
+  tentativeAttacks(): Map<string, Seat> {
+    return this.declaring?.startsWith('declareAttackers') ? this.attackSel : new Map();
+  }
+
+  /** The unit waiting for an attacker to be chosen (its arrow follows the pointer). */
+  get aiming(): string | null {
+    return this.pendingBlocker;
+  }
+
+  blocking(): boolean {
+    return this.legal?.prompt.kind === 'declareBlockers' && this.mode.k === 'none';
+  }
+
+  /** The empty place facing an attacker: block there, or (3-4 players) send that attacker at someone else. */
+  socket(uid: string): void {
+    const la = this.legal;
+    if (!la || this.mode.k !== 'none') return;
+    if (la.prompt.kind === 'declareAttackers') {
+      const u = [...this.attackSel.keys()].find((x) => this.sameFighter(x, uid));
+      const ts = la.attack!.targets;
+      if (u && ts.length > 1) this.attackSel.set(u, ts[(ts.indexOf(this.attackSel.get(u)!) + 1) % ts.length]!);
+      return this.rerender();
+    }
+    if (la.prompt.kind !== 'declareBlockers') return;
+    const atk = this.view?.battle?.attacks.find((a) => a.units.includes(uid) && la.block!.attackers.includes(a.id));
+    if (!atk) return;
+    const free = la.block!.blockers.filter((b) => ![...this.blockSel.values()].includes(b));
+    const b = this.pendingBlocker ?? (free.length === 1 ? free[0]! : null);
+    if (!b) return void toast(free.length ? 'Pick the unit that blocks first (or drag it here)' : 'No unit left to block with', 'warn');
+    this.blockSel.set(atk.id, b);
+    this.pendingBlocker = null;
+    this.rerender();
+  }
+
+  /** Words for the empty battlefield. */
+  note(): { title: string; text: string } | null {
+    const la = this.legal;
+    if (la?.prompt.kind !== 'declareAttackers' || this.mode.k !== 'none') return null;
+    return la.attack!.eligible.length
+      ? { title: 'Choose your attackers', text: 'Click a unit, or drag it up here. Attacking doesn’t deplete it, so it can still block next turn.' }
+      : { title: 'Nobody can attack', text: 'None of your units is ready.' };
   }
 
   private send(cmd: Command): Promise<void> {
@@ -114,10 +184,12 @@ export class Controller {
       if (this.answeredKey === this.promptKey) return this.queue;
       this.answeredKey = this.promptKey;
     }
+    if (cmd.type === 'DeclareAttackers' || cmd.type === 'AssignBlockers') this.declared = true;
     this.queue = this.queue.then(async () => {
       try {
         const ok = await this.sendCmd(cmd);
         if (!ok) {
+          this.declared = false;
           this.answeredKey = '';
           this.rerender();
         }
@@ -204,7 +276,7 @@ export class Controller {
       return;
     }
 
-    if (k === 'declareAttackers' && mine && ctx.zone === 'lab') {
+    if (k === 'declareAttackers' && mine && (ctx.zone === 'lab' || ctx.zone === 'battle')) {
       const rep = la.attack!.eligible.find((e) => this.sameFighter(e, ctx.uid));
       if (rep) {
         el.classList.add('interactive', 'selectable');
@@ -212,10 +284,6 @@ export class Controller {
         if (picked) {
           el.classList.add('selected', 'attacking-pick');
           el.style.setProperty('--target-color', SEAT_COLORS[picked[1]] ?? '#ff4a4a');
-          if (la.attack!.targets.length > 1) {
-            const tag = h('span', { class: 'target-tag' }, `→ ${this.names(picked[1])}`);
-            el.querySelector('.overlays')?.appendChild(tag);
-          }
         } else el.style.removeProperty('--target-color');
       }
       return;
@@ -225,7 +293,7 @@ export class Controller {
         const rep = la.block!.blockers.find((e) => this.sameFighter(e, ctx.uid));
         if (rep) {
           el.classList.add('interactive', 'selectable');
-          if (this.pendingBlocker && this.sameFighter(this.pendingBlocker, ctx.uid)) el.classList.add('selected');
+          if (this.pendingBlocker && this.sameFighter(this.pendingBlocker, ctx.uid)) el.classList.add('selected', 'aiming');
         }
       } else if (!mine && ctx.zone === 'battle' && ctx.attackId && la.block!.attackers.includes(ctx.attackId) && v.battle?.attacks.find((a) => a.id === ctx.attackId)?.units.includes(ctx.uid)) {
         el.classList.add('interactive');
@@ -453,18 +521,24 @@ export class Controller {
     }
     if (ctx.zone !== 'lab' && ctx.zone !== 'battle') return null;
     const partners = la.stacks.filter((p) => p.a === ctx.uid || p.b === ctx.uid).map((p) => (p.a === ctx.uid ? p.b : p.a));
-    if (k === 'declareAttackers' && ctx.zone === 'lab') {
+    if (k === 'declareAttackers') {
       const eligible = la.attack!.eligible.some((e) => this.sameFighter(e, ctx.uid));
       if (!eligible && !partners.length) return null;
-      return { targets: partners, zone: eligible ? 'battlefield' : undefined };
+      return { targets: partners, zone: eligible ? 'battlefield' : undefined, recall: [...this.attackSel.keys()].some((u) => this.sameFighter(u, ctx.uid)) };
     }
     if (k === 'declareBlockers') {
       const eligible = la.block!.blockers.some((e) => this.sameFighter(e, ctx.uid));
       const attackers = eligible ? (this.view?.battle?.attacks ?? []).filter((a) => la.block!.attackers.includes(a.id)).flatMap((a) => a.units) : [];
       if (!attackers.length && !partners.length) return null;
-      return { targets: [...attackers, ...partners] };
+      return { targets: [...attackers, ...partners], recall: [...this.blockSel.values()].some((u) => this.sameFighter(u, ctx.uid)) };
     }
     return null;
+  }
+
+  /** What an arrow from this unit would do at `uid`. */
+  aimKind(ctx: CardCtx, uid: string | null): 'attack' | 'block' | 'stack' {
+    if (uid && this.legal?.stacks.some((p) => (p.a === ctx.uid && p.b === uid) || (p.b === ctx.uid && p.a === uid))) return 'stack';
+    return this.legal?.prompt.kind === 'declareBlockers' ? 'block' : 'attack';
   }
 
   async drop(ctx: CardCtx, targetUid: string | null, targetSeat?: Seat): Promise<void> {
@@ -481,6 +555,11 @@ export class Controller {
     if (ctx.zone === 'equip' && targetUid) return this.send({ type: 'MoveEquipment', equip: ctx.uid, to: targetUid });
     const pair = targetUid ? la.stacks.find((p) => (p.a === ctx.uid && p.b === targetUid) || (p.b === ctx.uid && p.a === targetUid)) : undefined;
     if (pair) return this.send({ type: 'Stack', a: pair.a, b: pair.b });
+    if (!targetUid && targetSeat === la.seat) {
+      for (const u of [...this.attackSel.keys()]) if (this.sameFighter(u, ctx.uid)) this.attackSel.delete(u);
+      for (const [a, b] of [...this.blockSel]) if (this.sameFighter(b, ctx.uid)) this.blockSel.delete(a);
+      return this.rerender();
+    }
     if (k === 'declareAttackers' && !targetUid) {
       const rep = la.attack!.eligible.find((e) => this.sameFighter(e, ctx.uid));
       const target = targetSeat !== undefined && la.attack!.targets.includes(targetSeat) ? targetSeat : this.currentTarget();
@@ -523,10 +602,10 @@ export class Controller {
         return la.plays.length ? 'Play cards from your hand, manage Equipment, then go to Battle.' : 'Nothing affordable to play. Go to Battle when ready.';
       case 'declareAttackers':
         return la.attack!.targets.length > 1
-          ? 'Pick an opponent, then click units to send them at that opponent (or drag a unit onto an opponent). Click a picked unit again to re-target or un-pick it.'
-          : 'Click ready units to attack. A stack attacks as one.';
+          ? 'Drag a unit onto an opponent, or pick an opponent and click units. Click the place above an attacker to change who it goes for.'
+          : 'Click units to send them forward; click again to call them back. A stack attacks as one.';
       case 'declareBlockers':
-        return la.block!.attackers.length > 1 ? 'Click one of your units, then the attacker it blocks. One defender per attacker.' : 'Click a unit to block the attacker, or confirm no blocks.';
+        return la.block!.attackers.length > 1 ? 'Drag a unit to the attacker it should block, or click the unit and then the attacker. One defender per attacker.' : 'Click a unit to block with it, or let the attack through.';
       case 'priority': {
         const stack = (info.stack ?? []) as { cardId: string; controller: number; target: string | null }[];
         const top = stack[stack.length - 1];
@@ -555,7 +634,7 @@ export class Controller {
       for (const t of m.play.targets) {
         if (t.startsWith('lab:')) {
           const seat = Number(t.slice(4));
-          out.push({ label: `→ ${this.names(seat)}'s Lab`, color: SEAT_COLORS[seat], active: m.chosen === t, onClick: () => void (m.staged ? this.chooseTarget(t) : this.play(m.play, t)) });
+          out.push({ label: `→ ${this.names(seat)}’s Lab`.replace('You’s', 'Your'), color: SEAT_COLORS[seat], active: m.chosen === t, onClick: () => void (m.staged ? this.chooseTarget(t) : this.play(m.play, t)) });
         } else if (v.cards[t]?.zone === 'cus') {
           const id = v.cards[t]!.cardId;
           if (seenCU.has(id)) continue;
@@ -575,17 +654,20 @@ export class Controller {
         }
         if (la.stacks.length || la.unstacks.length) out.push({ label: m.k === 'stack' ? 'Done stacking' : 'Stack units', onClick: () => { this.mode = m.k === 'stack' ? { k: 'none' } : { k: 'stack', first: null }; this.rerender(); } });
         const n = this.attackSel.size;
-        if (m.k === 'none') out.push({ label: n ? `Attack with ${n}` : 'No attack', primary: true, key: 'Space', onClick: () => void this.send({ type: 'DeclareAttackers', attacks: [...this.attackSel].map(([uid, target]) => ({ uid, target })) }) });
+        const all = la.attack!.eligible;
+        if (m.k === 'none' && all.length > 1 && n < all.length) out.push({ label: 'Send everyone', onClick: () => { const t = this.currentTarget(); for (const u of all) if (![...this.attackSel.keys()].some((x) => this.sameFighter(x, u))) this.attackSel.set(u, t); this.rerender(); } });
+        if (m.k === 'none' && n > 0) out.push({ label: 'Clear', onClick: () => { this.attackSel.clear(); this.rerender(); } });
+        if (m.k === 'none') out.push({ label: n ? `Attack with ${n}` : 'Skip attack', primary: true, tone: n ? 'attack' : 'quiet', key: 'Space', onClick: () => void this.send({ type: 'DeclareAttackers', attacks: [...this.attackSel].map(([uid, target]) => ({ uid, target })) }) });
         break;
       }
       case 'declareBlockers': {
         if (la.stacks.length || la.unstacks.length) out.push({ label: m.k === 'stack' ? 'Done stacking' : 'Stack units', onClick: () => { this.mode = m.k === 'stack' ? { k: 'none' } : { k: 'stack', first: null }; this.rerender(); } });
         const n = this.blockSel.size;
-        if (m.k === 'none') out.push({ label: n ? `Confirm ${n} block${n > 1 ? 's' : ''}` : 'No blocks', primary: true, key: 'Space', onClick: () => void this.send({ type: 'AssignBlockers', blocks: [...this.blockSel].map(([attacker, blocker]) => ({ attacker, blocker })) }) });
+        if (m.k === 'none') out.push({ label: n ? `Confirm ${n} block${n > 1 ? 's' : ''}` : 'Take the hit', primary: true, tone: n ? 'block' : 'quiet', key: 'Space', onClick: () => void this.send({ type: 'AssignBlockers', blocks: [...this.blockSel].map(([attacker, blocker]) => ({ attacker, blocker })) }) });
         break;
       }
       case 'priority':
-        if (m.k === 'none') out.push({ label: 'Pass', primary: true, key: 'Space', onClick: () => void this.send({ type: 'Pass' }) });
+        if (m.k === 'none') out.push({ label: 'Pass', primary: true, tone: 'quiet', key: 'Space', onClick: () => void this.send({ type: 'Pass' }) });
         break;
       default:
         if (!this.modal && this.view) out.push({ label: 'Decide…', primary: true, onClick: () => { this.modal = promptModal(this.host, this.view!, la, (c) => this.answerModal(c), this.names); } });
