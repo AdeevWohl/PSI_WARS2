@@ -76,8 +76,9 @@
 .board-main[data-opponents='1'] .area.opp .discard-pile { position: absolute; left: 284px; top: 88px; width: 52px; }
 .board-main[data-opponents='1'] .area.opp .discard-pile .card { --w: 52px; width: 52px; }
 .board-main[data-opponents='1'] .area.opp .pile { width: 40px; }
-.board-main[data-opponents='1'] .area.opp .hand { top: 62px; right: 18px; height: 76px; }
-.board-main[data-opponents='1'] .area.opp .hand .hand-back { --w: 52px; width: 52px; }
+/* The opponent's hand is held up where it can be counted; cards you have seen stay face up and stand clear of the rest */
+.area.opp .hand { --hw: 88px; --room: 300px; }
+.board-main[data-opponents='1'] .area.opp .hand { top: 60px; right: 22px; height: 122px; }
 
 .field { grid-area: field; display: flex; align-items: center; justify-content: center; gap: 26px; min-height: 0; }
 .units-row { display: flex; gap: 16px; align-items: center; justify-content: center; flex-wrap: nowrap; min-height: 120px; }
@@ -102,17 +103,12 @@
 /* Creation Units */
 .cu-row { grid-area: cus; display: flex; gap: 12px; align-items: center; justify-content: center; }
 /* Creation Units: a coin of the element, how many are ready, how many there are */
-.cu-group { position: relative; display: flex; align-items: center; gap: 0; height: 46px; padding: 0 13px 0 4px; border-radius: 23px; background: var(--plate); box-shadow: var(--plate-edge), inset 0 0 0 1.5px color-mix(in srgb, var(--cu) 65%, transparent); }
+.cu-group { position: relative; display: flex; align-items: center; gap: 0; height: 46px; padding: 0 13px 0 8px; border-radius: 23px; background: var(--plate); box-shadow: var(--plate-edge), inset 0 0 0 1.5px color-mix(in srgb, var(--cu) 65%, transparent); }
 .cu-G { --cu: var(--cu-G); } .cu-B { --cu: var(--cu-B); } .cu-R { --cu: var(--cu-R); } .cu-P { --cu: var(--cu-P); }
-.cu-art { width: 36px; height: 36px; margin-right: 8px; border-radius: 50%; object-fit: cover; object-position: 50% 30%; border: 1px solid var(--cu); }
 .cu-count { font: 800 calc(25px * var(--font-scale)) var(--font-display); color: color-mix(in srgb, var(--cu) 65%, #fff); }
 .cu-ready { font: 600 calc(16px * var(--font-scale)) var(--font-ui); color: #a9adb6; padding: 5px 0 0 2px; }
-.cu-shape { display: none; }
-:root[data-cb='on'] .cu-shape { display: block; position: absolute; left: 26px; top: 2px; width: 12px; height: 12px; background: var(--cu); border: 1px solid #000; }
-:root[data-cb='on'] .cu-G .cu-shape { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-:root[data-cb='on'] .cu-B .cu-shape { border-radius: 50%; }
-:root[data-cb='on'] .cu-R .cu-shape { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.area.opp .cu-group { height: 36px; } .area.opp .cu-art { width: 26px; height: 26px; } .area.opp .cu-count { font-size: calc(19px * var(--font-scale)); } .area.opp .cu-ready { font-size: calc(14px * var(--font-scale)); }
+.cu-group .cu-sym { font-size: 34px; margin-right: 9px; }
+.area.opp .cu-group { height: 38px; } .area.opp .cu-sym { font-size: 27px; margin-right: 7px; } .area.opp .cu-count { font-size: calc(19px * var(--font-scale)); } .area.opp .cu-ready { font-size: calc(14px * var(--font-scale)); }
 .cu-empty { font-size: calc(13px * var(--font-scale)); }
 
 /* Hands */
@@ -123,12 +119,24 @@
 .game-screen.zoom .hand.fan .card:hover { transform: translateY(-34px) scale(1.05); }
 .game-screen:not(.zoom) .hand.fan .card:hover { transform: translateY(-120px) scale(1.5); box-shadow: 0 24px 50px rgba(0, 0, 0, 0.7), 0 0 26px rgba(139, 233, 255, 0.35); }
 .hand.fan .card.selected { transform: translateY(-60px) scale(1.14); }
-.hand .hand-back { --w: 30px; width: 30px; margin-left: -18px; }
+.hand .hand-back { --w: var(--hw, 30px); width: var(--hw, 30px); margin-left: calc(min(var(--hw, 30px) * var(--fan, 0.52), (var(--room, 200px) - var(--hw, 30px)) / (var(--n, 2) - 1)) - var(--hw, 30px)); }
+.area.opp .hand .hand-back { box-shadow: -3px 3px 8px rgba(0, 0, 0, 0.6); }
+.area.opp .hand .hand-back.revealed { box-shadow: 0 0 0 2px #ffd36a, -3px 3px 8px rgba(0, 0, 0, 0.6); }
+.area.opp .hand .hand-back.revealed + .hand-back { margin-left: calc(var(--hw) * -0.16); }
+.area.opp .hand .hand-back.revealed:hover { z-index: 5; transform: translateY(6px) scale(1.1); }
+.area.opp .hand .count { right: -12px; bottom: -14px; min-width: 40px; height: 38px; border-radius: 6px; font: 800 calc(25px * var(--font-scale))/38px var(--font-display); z-index: 6; }
 .hand .hand-back:first-child { margin-left: 0; }
 
 /* Battlefield: lanes. Each attacker faces the unit that blocks it, or an empty place cut into the stone. */
 .battlefield { position: relative; display: flex; align-items: center; justify-content: center; gap: 24px; min-height: 0; border-radius: 14px; transition: box-shadow var(--dur-std); }
 .bf-cols { display: flex; gap: 26px; align-items: stretch; }
+/* Lanes part where a carried attacker would join them, and close up behind one that is picked up again */
+.game-screen.dragging .bf-col { transition: margin 170ms var(--ease-out-cubic); }
+.bf-col.gap-l { margin-left: calc(var(--card-w-unit) + 20px); } .bf-col.gap-r { margin-right: calc(var(--card-w-unit) + 20px); }
+.bf-col.lifted { opacity: 0; width: 0; margin: 0 -13px; }
+/* Battles are fought left to right */
+.bf-order { display: none; position: absolute; left: 50%; translate: -50% 0; width: 36px; height: 36px; border-radius: 50%; place-items: center; background: #101216; box-shadow: 0 0 0 2px var(--seat-color), 0 4px 10px #000; font: 800 21px/36px var(--font-display); text-align: center; z-index: 4; }
+.bf-col.ordered .bf-order { display: block; } .bf-col.up .bf-order { bottom: -18px; } .bf-col.down .bf-order { top: -18px; }
 .bf-col { position: relative; display: grid; grid-template-rows: 1fr 42px 1fr; justify-items: center; }
 .bf-cell { display: grid; min-height: calc(var(--card-w-unit) * 1.3807); }
 .bf-cell.top { align-items: end; } .bf-cell.bottom { align-items: start; }
@@ -180,8 +188,11 @@
 .card.aiming { transform: translateY(-10px) scale(1.05); }
 .card.aiming::after { opacity: 1; }
 
-.stack-zone { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: rgba(10, 16, 30, 0.85); border: 1px solid var(--gold); --card-w-unit: 140px; }
-.stack-zone .card { --w: 140px; width: 140px; }
+/* Powers being played stand on the table itself: in the middle, or beside the lanes when there is a battle. The lanes never move for them. */
+.stack-zone { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 26px; padding: 10px 14px; --card-w-unit: 176px; z-index: 6; }
+.battlefield.lined .stack-zone { left: 300px; translate: 0 -50%; --card-w-unit: 150px; }
+.battlefield.casting .bf-empty { visibility: hidden; }
+.stack-zone .card { --w: var(--card-w-unit); width: var(--card-w-unit); }
 .stack-title { writing-mode: vertical-rl; rotate: 180deg; font: 700 calc(11px * var(--font-scale)) var(--font-display); letter-spacing: 0.2em; color: var(--gold); }
 .stack-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .stack-target { font-size: calc(15px * var(--font-scale)); color: var(--gold); max-width: 150px; text-align: center; }
@@ -264,9 +275,8 @@
 .curtain h1 { font: 800 calc(54px * var(--font-scale)) var(--font-display); letter-spacing: 0.08em; margin: 28px 0 8px; }
 .curtain p { color: var(--text-dim); font-size: calc(18px * var(--font-scale)); margin: 0 0 28px; }
 @keyframes curtain-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-.discard-viewer .choice-grid .card { --w: 120px; width: 120px; }
 
-/* 3–4 players: opponents share the top row in compact areas that expand on hover/focus */
+/* 3–4 players: opponents share the top row in compact areas */
 .board-main[data-opponents='2'] .opp-row, .board-main[data-opponents='3'] .opp-row { gap: 10px; padding-right: calc(190px * var(--font-scale)); }
 .board-main[data-opponents='2'] .area.opp, .board-main[data-opponents='3'] .area.opp {
   flex: 1 1 0; min-width: 0; background: rgba(8, 9, 12, 0.35); border: 1px solid; grid-template-rows: 44px 30px 1fr; grid-template-areas: 'strip' 'cus' 'field';
@@ -274,10 +284,9 @@
 }
 .board-main[data-opponents='2'] .area.opp { --card-w-opp: 96px; }
 .board-main[data-opponents='3'] .area.opp { --card-w-opp: 86px; }
-.board-main[data-opponents='2'] .area.opp:is(:hover, :focus-within), .board-main[data-opponents='3'] .area.opp:is(:hover, :focus-within) { flex-grow: 1.7; border-color: var(--seat-color); z-index: 3; }
+.board-main[data-opponents='2'] .area.opp:is(:hover, :focus-within), .board-main[data-opponents='3'] .area.opp:is(:hover, :focus-within) { border-color: var(--seat-color); z-index: 3; }
 .board-main[data-opponents='2'] .area.opp .cu-row, .board-main[data-opponents='3'] .area.opp .cu-row { position: static; flex-direction: row; justify-content: flex-start; padding-left: 12px; gap: 6px; }
 .board-main[data-opponents='2'] .area.opp .cu-group, .board-main[data-opponents='3'] .area.opp .cu-group { height: 24px; padding: 0 8px 0 2px; gap: 4px; }
-.board-main[data-opponents='2'] .area.opp .cu-art, .board-main[data-opponents='3'] .area.opp .cu-art { width: 20px; height: 20px; }
 .board-main[data-opponents='2'] .area.opp .cu-ready, .board-main[data-opponents='3'] .area.opp .cu-ready { font-size: calc(12px * var(--font-scale)); padding-top: 3px; }
 .board-main:not([data-opponents='1']) .area.opp .p-id { min-width: 0; flex-direction: row; align-items: center; gap: 10px; }
 .board-main:not([data-opponents='1']) .area.opp .hp-wrap { gap: 8px; }
@@ -290,12 +299,15 @@
 .board-main[data-opponents='2'] .area.opp .p-hp { font-size: calc(30px * var(--font-scale)); min-width: 40px; }
 .board-main[data-opponents='3'] .area.opp .p-hp { font-size: calc(26px * var(--font-scale)); min-width: 34px; }
 .board-main[data-opponents='3'] .area.opp .decks, .board-main[data-opponents='3'] .area.opp .discard-pile { transform: scale(0.8); margin: 0 -6px; }
-.board-main[data-opponents='2'] .area.opp .hand, .board-main[data-opponents='3'] .area.opp .hand { top: 4px; right: 8px; height: 36px; }
-.board-main[data-opponents='3'] .area.opp .hand .hand-back { --w: 22px; width: 22px; margin-left: -16px; }
-/* Many units in a narrow area overlap like a fanned row, and open up when the area expands. */
-.board-main[data-opponents='3'] .area.opp .units-row { gap: 4px; }
-.board-main[data-opponents='3'] .area.opp:not(:hover):not(:focus-within) .units-row > * + * { margin-left: calc(var(--card-w-opp) * -0.38); }
-.board-main[data-opponents='2'] .area.opp:not(:hover):not(:focus-within) .units-row > * + * { margin-left: calc(var(--card-w-opp) * -0.2); }
+.board-main[data-opponents='2'] .area.opp .hand, .board-main[data-opponents='3'] .area.opp .hand { --hw: 56px; --room: 280px; --fan: 0.72; top: 4px; right: 14px; height: 78px; }
+.board-main[data-opponents='3'] .area.opp .hand { --hw: 52px; --room: 186px; height: 73px; }
+.board-main:not([data-opponents='1']) .area.opp .hand .count { min-width: 28px; height: 27px; right: -8px; bottom: -9px; font-size: calc(18px * var(--font-scale)); line-height: 27px; }
+.board-main:not([data-opponents='1']) .area.opp .cu-sym { font-size: 18px; margin-right: 4px; }
+/* Units stand side by side while they fit; only a crowd overlaps, just as much as it must. */
+.board-main[data-opponents='2'] .area.opp .units-row { --lane: 780px; --card-w-opp: clamp(66px, var(--lane) / var(--wide, 1) - 5px, 96px); --card-w-unit: var(--card-w-opp); }
+.board-main[data-opponents='3'] .area.opp .units-row { --lane: 520px; --card-w-opp: clamp(60px, var(--lane) / var(--wide, 1) - 5px, 86px); --card-w-unit: var(--card-w-opp); }
+.board-main[data-opponents='2'] .area.opp .units-row, .board-main[data-opponents='3'] .area.opp .units-row { gap: 0; }
+.board-main[data-opponents='2'] .area.opp .units-row > * + *, .board-main[data-opponents='3'] .area.opp .units-row > * + * { margin-left: min(8px, (var(--lane) - var(--wide, 1) * var(--card-w-opp)) / (var(--kids, 2) - 1)); }
 .board-main[data-opponents='2'] .area.opp .field, .board-main[data-opponents='3'] .area.opp .field { gap: 10px; overflow: hidden; }
 
 
@@ -328,5 +340,13 @@
 .game-screen:not(.zoom) .hand.fan .card:focus-visible { transform: translateY(-120px) scale(1.5); }
 
 /* A unit dashing at a Lab passes over everything on the table */
-.battlefield:has(.lunge) { z-index: 5; }
-.slot:has(.lunge) { z-index: 30; }
+.battlefield:has(.lunge, .in-air) { z-index: 5; }
+.slot:has(.lunge, .in-air) { z-index: 30; }
+.area:has(.in-air), .my-row:has(.in-air), .opp-row:has(.in-air) { z-index: 5; position: relative; }
+.field:has(.in-air) { overflow: visible !important; }
+.card.lunge::after, .card.in-air::after { opacity: 0; }
+
+/* Discard pile, laid out to be read */
+.modal.discard-viewer { width: 1640px; max-width: 1640px; max-height: 1000px; }
+.discard-viewer .choice-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
+.discard-viewer .choice-grid .card { --w: 236px; width: 236px; }

@@ -100,6 +100,8 @@ export class Controller {
   /** The declaration being made ("declareAttackers:turn:seat"), and whether it has been sent. */
   private declaring: string | null = null;
   private declared = false;
+  /** Was the last command accepted? */
+  private answered = false;
 
   private reset(): void {
     this.declaring = null;
@@ -174,7 +176,7 @@ export class Controller {
     const la = this.legal;
     if (la?.prompt.kind !== 'declareAttackers' || this.mode.k !== 'none' || this.attackSel.size) return null;
     return la.attack!.eligible.length
-      ? { title: 'Choose your attackers', text: 'Click a unit, or drag it up here' }
+      ? { title: 'Choose your attackers', text: la.attack!.eligible.length > 1 ? 'Click or drag units up here. They fight from left to right.' : 'Click a unit, or drag it up here' }
       : { title: 'Nobody can attack', text: 'None of your units is ready.' };
   }
 
@@ -188,6 +190,7 @@ export class Controller {
     this.queue = this.queue.then(async () => {
       try {
         const ok = await this.sendCmd(cmd);
+        this.answered = ok;
         if (!ok) {
           this.declared = false;
           this.answeredKey = '';
@@ -322,13 +325,13 @@ export class Controller {
         this.rerender();
         return;
       }
-      return this.play(play, undefined);
+      return void this.play(play, undefined);
     }
 
     if (m.k === 'target') {
       if (m.play.targets?.includes(ctx.uid)) {
         if (m.staged) return this.chooseTarget(ctx.uid);
-        return this.play(m.play, ctx.uid);
+        return void this.play(m.play, ctx.uid);
       }
       return;
     }
@@ -409,7 +412,7 @@ export class Controller {
     }
   }
 
-  private async play(play: PlayOption, target: string | undefined): Promise<void> {
+  private async play(play: PlayOption, target: string | undefined): Promise<boolean> {
     const v = this.view!;
     const def = v.defs[play.cardId]!;
     let payment = play.suggested ?? undefined;
@@ -421,12 +424,13 @@ export class Controller {
       const chosen = await pickPayment(this.host, v, me, def, cost, play.suggested);
       if (!chosen) {
         this.cancel();
-        return;
+        return false;
       }
       payment = chosen;
     }
     this.mode = { k: 'none' };
     await this.send({ type: 'PlayCard', uid: play.uid, ...(target ? { target } : {}), ...(payment ? { payment } : {}) });
+    return this.answered;
   }
 
   private openEquipMenu(ev: MouseEvent, equip: string, to: string[] | null, canDiscard: boolean): void {
@@ -541,34 +545,40 @@ export class Controller {
     return this.legal?.prompt.kind === 'declareBlockers' ? 'block' : 'attack';
   }
 
-  async drop(ctx: CardCtx, targetUid: string | null, targetSeat?: Seat): Promise<void> {
+  /** `index`: where in the line of attackers it was let go. Resolves true once a command has been accepted. */
+  async drop(ctx: CardCtx, targetUid: string | null, targetSeat?: Seat, index?: number): Promise<boolean> {
     const la = this.legal;
-    if (!la) return;
+    if (!la) return false;
     const k = la.prompt.kind;
     if (ctx.zone === 'hand') {
       const play = la.plays.find((p) => p.uid === ctx.uid);
-      if (!play) return;
-      if (play.targets && this.isSpell(play)) return void this.stage(ctx, targetUid);
-      if (play.targets && (!targetUid || !play.targets.includes(targetUid))) return;
+      if (!play) return false;
+      if (play.targets && this.isSpell(play)) return !this.stage(ctx, targetUid);
+      if (play.targets && (!targetUid || !play.targets.includes(targetUid))) return false;
       return this.play(play, targetUid ?? undefined);
     }
-    if (ctx.zone === 'equip' && targetUid) return this.send({ type: 'MoveEquipment', equip: ctx.uid, to: targetUid });
+    if (ctx.zone === 'equip' && targetUid) return this.send({ type: 'MoveEquipment', equip: ctx.uid, to: targetUid }).then(() => this.answered);
     const pair = targetUid ? la.stacks.find((p) => (p.a === ctx.uid && p.b === targetUid) || (p.b === ctx.uid && p.a === targetUid)) : undefined;
-    if (pair) return this.send({ type: 'Stack', a: pair.a, b: pair.b });
+    if (pair) return this.send({ type: 'Stack', a: pair.a, b: pair.b }).then(() => this.answered);
     if (!targetUid && targetSeat === la.seat) {
       for (const u of [...this.attackSel.keys()]) if (this.sameFighter(u, ctx.uid)) this.attackSel.delete(u);
       for (const [a, b] of [...this.blockSel]) if (this.sameFighter(b, ctx.uid)) this.blockSel.delete(a);
-      return this.rerender();
+      this.rerender();
+      return false;
     }
     if (k === 'declareAttackers' && !targetUid) {
       const rep = la.attack!.eligible.find((e) => this.sameFighter(e, ctx.uid));
       const target = targetSeat !== undefined && la.attack!.targets.includes(targetSeat) ? targetSeat : this.currentTarget();
       if (rep) {
+        // Battles are fought left to right: it joins the line where it was let go
         const existing = [...this.attackSel.keys()].find((u) => this.sameFighter(u, rep));
-        this.attackSel.set(existing ?? rep, target);
+        const line = [...this.attackSel].filter(([u]) => u !== existing);
+        const was = existing ? [...this.attackSel.keys()].indexOf(existing) : line.length;
+        line.splice(index ?? was, 0, [existing ?? rep, targetSeat === undefined && existing ? this.attackSel.get(existing)! : target]);
+        this.attackSel = new Map(line);
       }
       this.rerender();
-      return;
+      return false;
     }
     if (k === 'declareBlockers' && targetUid) {
       const rep = la.block!.blockers.find((e) => this.sameFighter(e, ctx.uid));
@@ -579,6 +589,7 @@ export class Controller {
         this.rerender();
       }
     }
+    return false;
   }
 
   // ---------- side-panel actions ----------

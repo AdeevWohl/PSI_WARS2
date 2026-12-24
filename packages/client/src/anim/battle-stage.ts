@@ -9,7 +9,7 @@ import type { GameView } from '@psi-wars/engine';
 import { createCardEl, updateOverlays } from '../render/card';
 import { DIE_COLOR } from '../render/dice';
 import { SEAT_COLORS } from '../render/board';
-import { h } from '../ui/dom';
+import { h, whose } from '../ui/dom';
 import { DUR, EASE, type Timeline } from './timeline';
 
 
@@ -281,7 +281,9 @@ export class BattleStage {
     const att = e.att as Record<string, any>;
     const def = e.def as Record<string, any>;
     const winners = e.winners as Record<Ability, 'att' | 'def' | null>;
-    const names = (side: 'att' | 'def') => ((side === 'att' ? att : def).units as string[]).map((u) => this.cardName(u)).join(' + ');
+    const cards = (side: 'att' | 'def') => ((side === 'att' ? att : def).units as string[]).map((u) => this.cardName(u)).join(' + ');
+    const twins = cards('att') === cards('def');
+    const names = (side: 'att' | 'def') => (twins ? `${whose(this.names((side === 'att' ? att : def).seat))} ` : '') + cards(side);
     let text: string;
     if (att.destroyed && def.destroyed) text = 'Both are destroyed';
     else if (def.destroyed) text = `${names('att')} destroys ${names('def')}`;
@@ -292,7 +294,11 @@ export class BattleStage {
     const hit = damaged[0];
     if (hit) {
       const total = damaged.reduce((n, d) => n + Number(d.amount), 0);
-      text = `${names(winners.physical!)} is Disoriented: it can’t destroy, and takes ${total} damage${hit.lethal ? ' — destroyed' : ''}`;
+      const w = winners.physical ?? 'att';
+      const l = w === 'att' ? 'def' : 'att';
+      const [won, lost] = [w === 'att' ? att : def, l === 'att' ? att : def];
+      // The one result nobody expects, so it says why
+      text = `${names(w)} rolled higher (${won.physical?.total} to ${lost.physical?.total}) but is Disoriented, so it can’t destroy. ${names(l)} strikes back with its ${total} Physical${hit.lethal ? ' and destroys it' : ''}`;
     }
     this.say(text);
     for (const side of ['att', 'def'] as const) {
@@ -310,7 +316,7 @@ export class BattleStage {
     const side = (['att', 'def'] as const).find((s) => this.cols[s].col.querySelector(`.card`) && this.sideHas(s, String(e.uid)));
     if (side) {
       const t = this.cols[side].tag;
-      t.textContent = e.lethal ? `TAKES ${e.amount} DAMAGE — DESTROYED` : `TAKES ${e.amount} DAMAGE — ${e.physicalAfter} PHYSICAL LEFT`;
+      t.textContent = e.lethal ? `STRUCK BACK FOR ${e.amount} — DESTROYED` : `STRUCK BACK FOR ${e.amount} — ${e.physicalAfter} PHYSICAL LEFT`;
       t.classList.add('show', 'hurt');
     }
     this.say(`${this.cardName(String(e.uid))} takes ${e.amount} damage${e.lethal ? ' and is destroyed' : ` — ${e.physicalAfter} Physical for the rest of the turn`}`);

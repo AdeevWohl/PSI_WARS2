@@ -72,8 +72,14 @@
 
 /* Drag-and-drop */
 .drag-proxy { position: absolute; left: 0; top: 0; z-index: 650; pointer-events: none; transition: none; }
-.drag-proxy::before { box-shadow: var(--shadow-drag); }
-.card.drag-source { opacity: 0.35; }
+.drag-proxy.slot { position: absolute; }
+.drag-proxy > * { box-shadow: 0 26px 34px rgba(0, 0, 0, 0.55); border-radius: 9px; }
+/* The carried card is in your hand, not still lying where it was */
+.card.drag-source { visibility: hidden; }
+/* A stand-in laid over a card in flight, or cut from one */
+.twin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; transition: none; z-index: 45; }
+.twin .card { width: var(--w); }
+.twin.slot .card { width: var(--card-w-unit); --w: var(--card-w-unit); }
 .game-screen.dragging .card.target .overlays { animation-duration: 0.9s; }
 .card.drop-hover { transform: translateY(-10px) scale(1.06); }
 .card.drop-hover .overlays { box-shadow: inset 0 0 0 4px #fff, 0 0 26px 8px rgba(255, 200, 87, 0.8) !important; }
@@ -149,9 +155,9 @@
 .bs-eq b { font-size: 1.5em; color: #fff; }
 .bs-vs { font: 800 calc(16px * var(--font-scale)) var(--font-display); color: var(--text-faint); }
 .bs-row.won-att .bs-line > .bs-eq:nth-of-type(1) b, .bs-row.won-def .bs-line > .bs-eq:nth-of-type(2) b { color: var(--ab); text-shadow: 0 0 16px var(--ab); }
-.bs-note { display: none; text-align: center; font: 600 calc(15px * var(--font-scale)) var(--font-ui); color: var(--text-dim); margin-top: 4px; }
+.bs-note { display: none; text-align: center; font: 600 calc(15px * var(--font-scale)) var(--font-ui); color: var(--text-dim); margin-top: 14px; }
 .bs-note.show { display: block; }
-.bs-result { position: absolute; left: 50%; top: 86%; transform: translate(-50%, 0); padding: 12px 28px; border-radius: 12px; background: rgba(6, 10, 20, 0.95); border: 2px solid var(--gold); font: 800 calc(26px * var(--font-scale)) var(--font-display); color: #fff; text-align: center; white-space: nowrap; opacity: 0; }
+.bs-result { position: absolute; left: 50%; top: 86%; transform: translate(-50%, 0); padding: 12px 28px; border-radius: 12px; background: rgba(6, 10, 20, 0.95); border: 2px solid var(--gold); font: 800 calc(26px * var(--font-scale)) var(--font-display); color: #fff; text-align: center; width: max-content; max-width: 1500px; opacity: 0; }
 .bs-result.show { opacity: 1; }
 
 /* Waiting marker on the area of the player everyone is waiting for */
@@ -206,20 +212,8 @@
 
 /* Spell cast overlays (spell-fx.ts) */
 .sfx { position: absolute; pointer-events: none; z-index: 56; }
-.sfx-charge { width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 80, 80, 0.9), rgba(255, 40, 40, 0.3) 45%, transparent 70%); }
-.sfx-frost { width: 260px; height: 260px; border-radius: 50%; background: conic-gradient(from 0deg, rgba(190, 246, 255, 0.8), rgba(80, 200, 255, 0.15), rgba(190, 246, 255, 0.8), rgba(80, 200, 255, 0.15), rgba(190, 246, 255, 0.8)); mask: radial-gradient(circle, transparent 30%, #000 32%, #000 60%, transparent 62%); box-shadow: 0 0 40px #7fe8ff; }
-.sfx-wave { width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, transparent 40%, rgba(91, 255, 106, 0.55) 55%, rgba(91, 255, 106, 0.15) 65%, transparent 70%); }
-.sfx-scan { width: 1920px; height: 14px; background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.9), transparent); box-shadow: 0 0 30px #00e5ff; }
-.sfx-spiral { width: 420px; height: 420px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(199, 125, 255, 0.55) 0 18deg, transparent 18deg 45deg); mask: radial-gradient(circle, transparent 12%, #000 14%, #000 66%, transparent 70%); }
-.sfx-vortex { width: 230px; height: 230px; border-radius: 50%; mask: radial-gradient(circle, transparent 10%, #000 12%, #000 64%, transparent 68%); }
-.sfx-vortex.life { background: conic-gradient(rgba(125, 255, 106, 0.9), rgba(255, 200, 87, 0.2), rgba(125, 255, 106, 0.9), rgba(255, 200, 87, 0.2), rgba(125, 255, 106, 0.9)); }
-.sfx-vortex.tech { background: repeating-linear-gradient(0deg, rgba(79, 209, 255, 0.5) 0 2px, transparent 2px 16px), repeating-linear-gradient(90deg, rgba(79, 209, 255, 0.5) 0 2px, transparent 2px 16px), radial-gradient(circle, rgba(79, 209, 255, 0.35), transparent 70%); }
-.sfx-beam { width: 180px; height: 260px; background: linear-gradient(180deg, transparent, rgba(255, 200, 87, 0.85) 45%, rgba(255, 200, 87, 0.85) 55%, transparent); box-shadow: 0 0 40px #ffc857; border-radius: 30%; }
-.sfx-gear { width: 170px; height: 170px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 154, 60, 0.9) 0 15deg, transparent 15deg 30deg); mask: radial-gradient(circle, transparent 28%, #000 30%, #000 62%, transparent 64%); box-shadow: 0 0 30px #ff9a3c; }
 /* Big hits read as big: damage of 3 or more gets a larger, gold-rimmed number. */
 .dmg-num.crit { font-size: calc(92px * var(--font-scale)); color: #ffd36a; text-shadow: 0 0 22px rgba(255, 90, 60, 0.95), 0 5px 0 #3a0010; }
-.hp-wrap.hit { animation: hp-shake 0.45s ease; }
-@keyframes hp-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 /* The re-roll question sits low so the battle spotlight above it stays visible. */
 .modal-backdrop:has(> .modal-low) { place-items: end center; padding-bottom: 36px; background: rgba(2, 4, 10, 0.2); }
 .modal.modal-low { z-index: 60; }
@@ -234,6 +228,4 @@
 @keyframes die-settle { 40% { filter: brightness(1.6); } }
 .mini-roll-text { display: inline-block; font-size: 1.15em; color: #ffd36a; text-shadow: 0 0 10px rgba(255, 200, 87, 0.7); }
 /* A rolled X: "X" while its die rolls, then the value (gold) for the rest of the turn. */
-.chip.x-pending { background: #2a2350; border-color: #b9a6ff; animation: x-wait 0.6s ease-in-out infinite; }
-@keyframes x-wait { 50% { box-shadow: 0 0 12px #b9a6ff; } }
 .chip.x-set, .chip.x { border-color: #ffd36a; box-shadow: 0 0 10px rgba(255, 211, 106, 0.6), 0 2px 6px rgba(0, 0, 0, 0.6); }

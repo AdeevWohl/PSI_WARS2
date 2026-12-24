@@ -2,6 +2,7 @@
 import type { CardDef } from '@psi-wars/engine';
 import type { Ability } from '@psi-wars/shared';
 import { boxesFor, costPips, textMode } from '../render/card';
+import { costText, drawSymbol, symbolWidth, type TextPart } from '../render/symbols';
 import { cropFor } from '../render/crops';
 
 export const CARD_H = 138.07; // card height when the width is 100
@@ -137,47 +138,68 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
     g.fill();
     g.fillStyle = '#e8eef8';
     let size = 6;
-    let lines: string[] = [];
+    let lines: TextPart[][][] = [];
+    // Words, each a run of text and cost symbols
+    const words: TextPart[][] = [[]];
+    for (const p of costText(def.text ?? '')) {
+      if (typeof p !== 'string') words[words.length - 1]!.push(p);
+      else p.split(' ').forEach((t, i) => {
+        if (i) words.push([]);
+        if (t) words[words.length - 1]!.push(t);
+      });
+    }
+    const wide = (word: TextPart[], size: number) => word.reduce((n, p) => n + (typeof p === 'string' ? g.measureText(p).width : symbolWidth(p.types) * size * 1.22), 0);
     for (; size > 3; size *= 0.94) {
       g.font = `500 ${size}px "Exo 2"`;
       lines = [];
-      let line = '';
-      for (const word of (def.text ?? '').split(' ')) {
-        const next = line ? `${line} ${word}` : word;
-        if (g.measureText(next).width > 86 && line) {
+      let line: TextPart[][] = [];
+      let used = 0;
+      for (const word of words) {
+        const w = wide(word, size);
+        if (used + w > 86 && line.length) {
           lines.push(line);
-          line = word;
-        } else line = next;
+          line = [];
+          used = 0;
+        }
+        line.push(word);
+        used += w + size * 0.27;
       }
       lines.push(line);
       if (lines.length * size * 1.22 < tp - 4) break;
     }
     g.textAlign = 'left';
-    lines.forEach((l, i) => g.fillText(l, 7, top + 2.4 + size * 1.22 * (i + 0.5)));
+    lines.forEach((l, i) => {
+      const y = top + 2.4 + size * 1.22 * (i + 0.5);
+      let x = 7;
+      for (const word of l) {
+        for (const p of word) {
+          if (typeof p === 'string') g.fillText(p, x, y);
+          else drawSymbol(g, x, y - size * 0.05, size * 1.18, p.types, p.burn);
+          x += wide([p], size);
+        }
+        x += size * 0.27;
+      }
+    });
   }
   // Cost
   costPips(def.cost).forEach((p, i) => {
     const y = 9.6 + i * 10.6;
-    g.fillStyle = 'rgba(6,10,18,.92)';
-    round(g, 5, y - 3.8, 6, 7.6, 1.4);
-    g.fill();
-    g.textAlign = 'center';
-    g.fillStyle = '#fff';
-    g.font = '800 6.2px Orbitron';
-    g.fillText(String(p.n), 8, y + 0.4);
-    p.types.forEach((t, k) => {
-      const a = (k / p.types.length) * Math.PI * 2 - Math.PI / 2;
-      g.fillStyle = CU[t]!;
-      g.beginPath();
-      g.moveTo(17, y);
-      g.arc(17, y, 4, a, a + (Math.PI * 2) / p.types.length);
+    const many = p.n > 3 || (p.n > 1 && p.types.length > 1 && p.types.length < 4);
+    let x = 4.5;
+    if (many) {
+      g.fillStyle = 'rgba(6,10,18,.92)';
+      round(g, x, y - 3.8, 6, 7.6, 1.4);
       g.fill();
-    });
-    g.strokeStyle = p.burn ? '#05070b' : '#d9e0ea';
-    g.lineWidth = 1.4;
-    g.beginPath();
-    g.arc(17, y, 4, 0, Math.PI * 2);
-    g.stroke();
+      g.textAlign = 'center';
+      g.fillStyle = '#fff';
+      g.font = '800 6.2px Orbitron';
+      g.fillText(String(p.n), x + 3, y + 0.4);
+      x += 7;
+    }
+    for (let k = 0; k < (many ? 1 : p.n); k++) {
+      drawSymbol(g, x, y, 9.6, p.types, p.burn);
+      x += symbolWidth(p.types) * 9.6 + 0.6;
+    }
   });
 
   // Cover the window like the DOM card does, slightly oversized so the parallax has paint to reveal.

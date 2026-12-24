@@ -135,12 +135,19 @@
 .lf-noart .proc-cu { position: absolute; inset: 14% 28%; }
 .lf-pips { position: absolute; left: 3.5cqw; top: 3.5cqw; display: flex; flex-direction: column; gap: 1.4cqw; z-index: 1; }
 .lf-pips.row { position: static; flex-direction: row; gap: 1cqw; }
-.lf-pip { display: flex; align-items: center; gap: 0.8cqw; }
+/* Creation Unit symbols: 1em high, so they sit in text and grow with it */
+.cu-sym { display: inline-block; flex: none; height: 1em; background: center / contain no-repeat; vertical-align: -0.14em; }
+.lf-text .cu-sym, .lf-tip .cu-sym, .proc-text .cu-sym { font-size: 1.3em; margin: 0 0.06em; vertical-align: -0.2em; }
+/* The first cards have an old cost column printed into their art, down the left edge */
+.lf-art:not(:has(.lf-full))::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 17cqw; background: linear-gradient(90deg, #0a0c10 62%, transparent); }
+.lf-pip { display: flex; align-items: center; gap: 0.6cqw; }
+.lf-pip .cu-sym { font-size: 10.5cqw; }
+.lf-pips.row .cu-sym { font-size: 7cqw; }
+.lf-cu .cu-sym { font-size: 21cqw; }
+.pay-cost .lf-pips.row.big .cu-sym { font-size: 30px; }
+.cost-line { display: flex; align-items: center; gap: 8px; } .cost-line .cu-sym { font-size: 26px; }
 .lf-n { min-width: 5.5cqw; padding: 0 1cqw; border-radius: 1.4cqw; background: rgba(6, 10, 18, 0.9); font: 800 6.4cqw / 1.15 var(--font-display); text-align: center; color: #fff; }
-.lf-dot { width: 9cqw; height: 9cqw; border-radius: 50%; box-sizing: border-box; border: 1.5cqw solid #d9e0ea; box-shadow: 0 0.6cqw 1.4cqw rgba(0, 0, 0, 0.7); }
-.lf-pip.burn .lf-dot { border-color: #05070b; box-shadow: 0 0 0 0.5cqw #6b7380, 0 0.6cqw 1.4cqw rgba(0, 0, 0, 0.7); }
 .lf-pips.row .lf-n { font-size: 4.6cqw; min-width: 4cqw; }
-.lf-pips.row .lf-dot { width: 6cqw; height: 6cqw; border-width: 1.1cqw; }
 .lf-name { position: absolute; left: 2cqw; right: 2cqw; bottom: var(--b-name); height: 8.5cqw; display: grid; place-items: center; padding: 0 2cqw;
   background: color-mix(in srgb, var(--tint) 26%, #0b1322); border-radius: 1cqw; font: 800 min(5.6cqw, calc(118cqw / var(--nl, 20))) / 1 var(--font-display); letter-spacing: 0;
   text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -186,13 +193,11 @@
 .pay-box { display: flex; flex-direction: column; gap: 12px; min-width: min(520px, 80vw); }
 .pay-cost { display: flex; align-items: center; gap: 10px; container-type: inline-size; }
 .pay-cost .lf-pips.row.big .lf-n { font-size: 16px; min-width: 14px; }
-.pay-cost .lf-pips.row.big .lf-dot { width: 24px; height: 24px; border-width: 4px; }
 .pay-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .pay-cu { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 74px; padding: 8px 4px; border-radius: 10px;
   background: #0d1626; border: 2px solid #2a3a55; color: #cfd8e6; font: 700 12px var(--font-ui); cursor: pointer; }
-.pay-cu .pay-dot { width: 26px; height: 26px; border-radius: 50%; background: var(--cu); box-sizing: border-box; border: 4px solid transparent; }
-.pay-cu.deplete { border-color: #d9e0ea; } .pay-cu.deplete .pay-dot { border-color: #d9e0ea; }
-.pay-cu.burn { border-color: #6b7380; background: #05070b; } .pay-cu.burn .pay-dot { border-color: #05070b; box-shadow: 0 0 0 2px #6b7380; }
+.pay-cu.deplete { border-color: #d9e0ea; } 
+.pay-cu.burn { border-color: #6b7380; background: #05070b; } .pay-cu .cu-sym { font-size: 34px; } .pay-cu:not(.deplete, .burn) .cu-sym { opacity: 0.6; }
 .pay-fort { position: absolute; top: 2px; right: 6px; color: #ffd36a; }
 .pay-status { font-size: 13px; color: #ff9db0; } .pay-status.ok { color: #8fe3b0; }
 
@@ -214,3 +219,4 @@
 /* The preview writes long text out beside the card, so the card there needs no tab for it. */
 .preview .lf.txt-l { --tp: 0cqw !important; }
 .preview .lf-desc { display: none; }
+.slot .lf-art::after { display: none; }

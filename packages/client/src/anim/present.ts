@@ -1,11 +1,11 @@
 /**
  * Presenter: plays one batch of (per-seat filtered) engine events as animations (§6.7).
  *
- * The board is rendered in its *final* state first. Every card that moved is then pinned at
- * its old position with a paused FLIP, and released when the event that moved it plays;
- * cards that left the board become ghosts. Overlay effects (dice, banners, damage numbers,
- * particles) play in event order. Skipping finishes everything instantly; the board is
- * already correct, so outcomes can never depend on animation.
+ * The board shows the table as of the event now playing (see reel.ts) and ends on the engine's own view.
+ * Every card that moves is pinned at its old position with a paused FLIP, and released when the event
+ * that moves it plays; cards that left the board become ghosts. Overlay effects (dice, banners, damage
+ * numbers, particles) play in event order. Skipping jumps to the final view, so outcomes can never
+ * depend on animation.
  */
 import type { Ability, CUType, GameEvent, Seat } from '@psi-wars/shared';
 import type { GameView } from '@psi-wars/engine';
@@ -15,7 +15,7 @@ import { createCardEl, updateOverlays } from '../render/card';
 import { BattleStage } from './battle-stage';
 import type { Arena, ArenaUnit } from '../battle3d/arena';
 import { LAB } from '../battle3d/lab-def';
-import { castSpell, type SpellEnv } from './spell-fx';
+import { castPower, devour, type Box, type PowerEnv, type PowerFx } from './power-fx';
 import { rules } from '../data';
 import { SEAT_COLORS, type Board } from '../render/board';
 import { DIE_COLOR } from '../render/dice';
@@ -31,10 +31,13 @@ export interface PresentEnv {
   board: Board;
   tl: Timeline;
   fx: Fx;
+  power: PowerFx;
   layer: HTMLElement;
   shakeEl: HTMLElement;
   names: (seat: unknown) => string;
   onEvent: (index: number) => void;
+  /** Redraw the table as it stands after event `index`; false (and nothing done) if it looks the same. `test` only asks. */
+  stage: (index: number, test?: boolean) => boolean;
   onBattle: (ev: GameEvent) => void;
   /** Plain-language narration for one event (null = nothing to say). */
   /** Where the caption goes (default: over the board). */
@@ -60,7 +63,9 @@ const CU_OF: Record<string, CUType> = { CU_DS: 'G', CU_NG: 'B', CU_BA: 'R', CU_M
 const CU_COLOR: Record<CUType, string> = { G: '#3ddc5c', B: '#3aa0ff', R: '#ff4a4a', P: '#b867ff' };
 
 export class Presenter {
+  /** Cards waiting at their old place for the event that moves them. */
   private pins = new Map<string, Animation>();
+  private pinnedAt = new Map<string, Snap>();
   private hidden = new Set<HTMLElement>();
   private ghosts = new Map<string, HTMLElement>();
   private temps = new Set<HTMLElement>();
@@ -96,16 +101,6 @@ export class Presenter {
         this.fighters.set(String(e.attackId), { att: a.units, def: d.units, attSeat: a.seat, defSeat: d.seat });
       }
     }
-    // An X rolled in this batch shows "X" on the card until its die has landed.
-    for (const e of events) {
-      if (e.type !== 'XRolled') continue;
-      const chip = board.elements().get(String(e.uid))?.querySelector(`.stat-chip.c-${String(e.stat)}`) as HTMLElement | null;
-      if (chip) {
-        this.heldX.set(`${e.uid}:${e.stat}`, { chip, text: chip.textContent ?? '' });
-        chip.textContent = 'X';
-        chip.classList.add('x-pending');
-      }
-    }
     // Which cards each event moves ("claims")
     const claimed = new Set<string>();
     for (const e of events) for (const u of this.claims(e)) claimed.add(u);
@@ -117,13 +112,12 @@ export class Presenter {
       const b = start.before.get(uid);
       if (b) {
         if (claimed.has(uid)) {
-          const a = flipFrom(this.tl, el, b, { paused: true, duration: DUR.travel });
-          if (a) this.pins.set(uid, a);
+          this.pin(uid, el, b);
         } else if (holdLayout) {
           // Other cards make room only once the event that changes the layout has played
           // (e.g. after a destroyed unit has shattered), not at the start of the batch.
           const a = flipFrom(this.tl, el, b, { paused: true, duration: DUR.std + 120 });
-          if (a) this.reflow.push({ a, el });
+          if (a) this.reflow.push({ a, el, uid, from: b });
         } else {
           flipFrom(this.tl, el, b, { duration: DUR.std + 80 });
         }
@@ -150,6 +144,8 @@ export class Presenter {
       this.env.onEvent(i);
       this.narrate(ev);
       try {
+        // A death is seen first, then the card goes; everything else takes its new place as it happens
+        if (i > 0 && ev.type !== 'UnitDestroyed') this.advance(i, ev);
         await this.step(ev);
         if (LAYOUT.has(ev.type)) this.releaseReflow(this.reflowScope(ev));
         if (BEATS.has(ev.type) && !this.tl.instant && !this.seenIn3d(ev)) await this.tl.wait(HOLD[settings().holdTime] ?? HOLD.normal);
@@ -158,6 +154,7 @@ export class Presenter {
       }
     }
     this.env.onEvent(events.length);
+    this.advance(events.length, null);
     if (this.reflow.length && !this.tl.instant) {
       const pending = this.reflow.map((r) => r.a);
       this.releaseReflow();
@@ -166,21 +163,52 @@ export class Presenter {
     this.finish();
   }
 
-  private reflow: { a: Animation; el: HTMLElement }[] = [];
-  private heldX = new Map<string, { chip: HTMLElement; text: string }>();
-
-  /** Show a rolled X's value on its card (it lasts for the rest of the turn). */
-  private releaseX(uid: string, stat: string, pop = false): void {
-    const k = `${uid}:${stat}`;
-    const held = this.heldX.get(k);
-    if (!held) return;
-    this.heldX.delete(k);
-    held.chip.textContent = held.text;
-    held.chip.classList.remove('x-pending');
-    held.chip.classList.add('x-set');
-    if (pop && !this.tl.instant) this.tl.animate(held.chip, [{ transform: 'translate(-50%, -50%) scale(2.2)', filter: 'brightness(2)' }, { transform: 'translate(-50%, -50%) scale(1)', filter: 'none' }], { duration: 520, easing: EASE.outBack });
+  private pin(uid: string, el: HTMLElement, from: Snap): void {
+    const a = flipFrom(this.tl, el, from, { paused: true, duration: DUR.travel });
+    if (!a) return;
+    this.pins.set(uid, a);
+    this.pinnedAt.set(uid, from);
   }
 
+  /**
+   * Let the table catch up with event `i`. Whoever that event moves is pinned at its old place for `step` to release;
+   * everyone else glides over; cards still waiting for a later event keep waiting where they were.
+   */
+  private advance(i: number, ev: GameEvent | null): void {
+    if ((this.tl.instant && ev) || !this.env.stage(i, true)) return;
+    const { board } = this.env;
+    const claimed = new Set(ev ? this.claims(ev) : []);
+    const before = board.snapshot();
+    const waiting = new Map(this.pinnedAt);
+    for (const a of this.pins.values()) a.cancel();
+    this.pins.clear();
+    this.pinnedAt.clear();
+    const loose = new Map(this.reflow.map((r) => [r.uid, r.from] as const));
+    for (const r of this.reflow) r.a.cancel();
+    this.reflow = [];
+    for (const [uid, g] of this.ghosts) if (claimed.has(uid) && this.start.before.has(uid)) waiting.set(uid, this.start.before.get(uid)!), void g;
+    this.env.stage(i);
+    for (const [uid, el] of board.lastRemoved) if (claimed.has(uid) && before.has(uid) && !this.ghosts.has(uid) && ev!.type !== 'UnitDestroyed') this.ghosts.set(uid, this.ghost(el, before.get(uid)!));
+    for (const [uid, el] of board.elements()) {
+      if (this.hidden.has(el)) continue;
+      const from = waiting.get(uid) ?? loose.get(uid) ?? before.get(uid);
+      if (!from) {
+        if (claimed.has(uid)) {
+          el.style.opacity = '0';
+          this.hidden.add(el);
+        }
+      } else if (waiting.has(uid) || claimed.has(uid)) {
+        this.ghosts.get(uid)?.remove();
+        this.ghosts.delete(uid);
+        this.pin(uid, el, from);
+      } else if (loose.has(uid)) {
+        const a = flipFrom(this.tl, el, from, { paused: true, duration: DUR.std + 120 });
+        if (a) this.reflow.push({ a, el, uid, from });
+      } else flipFrom(this.tl, el, from, { duration: DUR.std + 120 });
+    }
+  }
+
+  private reflow: { a: Animation; el: HTMLElement; uid: string; from: Snap }[] = [];
   /** Which waiting cards an event's layout change affects: that player's area and the battlefield. */
   private reflowScope(e: GameEvent): (el: HTMLElement) => boolean {
     const bf = this.env.board.root.querySelector('.battlefield');
@@ -193,7 +221,7 @@ export class Presenter {
 
   /** Let (part of) the board slide into its new layout. */
   private releaseReflow(scope: (el: HTMLElement) => boolean = () => true): void {
-    const keep: { a: Animation; el: HTMLElement }[] = [];
+    const keep: typeof this.reflow = [];
     for (const r of this.reflow) {
       if (!scope(r.el)) {
         keep.push(r);
@@ -220,10 +248,6 @@ export class Presenter {
       }
     }
     this.reflow = [];
-    for (const k of [...this.heldX.keys()]) {
-      const [uid, stat] = k.split(':');
-      this.releaseX(uid!, stat!);
-    }
     for (const a of this.pins.values()) {
       try {
         a.play();
@@ -233,6 +257,7 @@ export class Presenter {
       }
     }
     this.pins.clear();
+    this.pinnedAt.clear();
     for (const el of this.hidden) el.style.opacity = '';
     this.hidden.clear();
     for (const g of this.ghosts.values()) g.remove();
@@ -250,6 +275,7 @@ export class Presenter {
     }
     this.fighters.clear();
     this.clashed.clear();
+    this.struck.clear();
   }
 
   // ---------- spotlight / showcase ----------
@@ -401,7 +427,8 @@ export class Presenter {
         }
       }
       if (stage) {
-        await stage.close(dead.size ? 250 : 700);
+        // A strike back takes a sentence to explain
+        await stage.close(damaged.length ? 1900 : dead.size ? 250 : 700);
         this.stage = null;
       } else if (!this.tl.instant) await this.tl.done(this.tl.animate(bare!, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.std, easing: EASE.inQuad, fill: 'forwards' }));
       arena.hide();
@@ -415,9 +442,9 @@ export class Presenter {
   }
 
   /** A played card is shown large in the middle first, then flies to where it goes. */
-  private async showcase(cardId: string, from: { cx: number; cy: number } | null, fromOpponent: boolean, target: HTMLElement | undefined): Promise<void> {
+  private async showcase(cardId: string, from: { cx: number; cy: number } | null, fromOpponent: boolean): Promise<{ cx: number; cy: number; w: number } | null> {
     const def = this.view.defs[cardId];
-    if (!def) return;
+    if (!def) return null;
     const W = 280;
     const cx = 960;
     const cy = 470;
@@ -425,7 +452,8 @@ export class Presenter {
     updateOverlays(card, def);
     card.style.setProperty('--w', `${W}px`);
     const color = def.cardType === 'BattleUnit' ? (def.unitType === 'Robot' ? '#4fd1ff' : def.unitType === 'Creature' ? '#ff8a4c' : '#c77dff') : def.cardType === 'Equipment' ? '#b867ff' : '#ffc857';
-    const wrap = this.temp(h('div', { class: 'showcase', style: { left: `${cx}px`, top: `${cy}px`, '--glow': color } as any }, card, h('div', { class: 'showcase-name' }, def.name)));
+    const label = h('div', { class: 'showcase-name' }, def.name);
+    const wrap = this.temp(h('div', { class: 'showcase', style: { left: `${cx}px`, top: `${cy}px`, '--glow': color } as any }, h('div', { class: 'sc-card' }, card), label));
     this.sfx('showcase');
     const sx = from ? from.cx - cx : 0;
     const sy = from ? from.cy - cy : 320;
@@ -435,95 +463,105 @@ export class Presenter {
       { transform: 'translate(-50%, -50%) translate(0px, 0px) scale(1) rotateY(0deg)', opacity: 1 },
     ], { duration: DUR.travel, easing: EASE.outQuint, fill: 'forwards' }));
     await this.tl.wait(650);
-    if (target && target.isConnected) {
-      const r = this.centre(target);
-      const k = Math.max(0.2, r.w / W);
-      await this.tl.done(this.tl.animate(wrap, [
-        { transform: 'translate(-50%, -50%) translate(0px, 0px) scale(1)', opacity: 1 },
-        { transform: `translate(-50%, -50%) translate(${r.cx - cx}px, ${r.cy - cy}px) scale(${k})`, opacity: 1, offset: 0.85 },
-        { transform: `translate(-50%, -50%) translate(${r.cx - cx}px, ${r.cy - cy}px) scale(${k})`, opacity: 0 },
-      ], { duration: DUR.travel - 120, easing: EASE.inOutQuart, fill: 'forwards' }));
-    } else {
-      await this.tl.done(this.tl.animate(wrap, [{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%, -50%) scale(0.8)' }], { duration: DUR.std, fill: 'forwards' }));
-    }
     wrap.remove();
     this.temps.delete(wrap);
+    // The name sits under the card, so the card itself is a little above the middle
+    return { cx, cy: cy - (label.offsetHeight + 12) / 2, w: W };
   }
 
-  /** The landing: a slam, a shockwave across the board and a small shake. */
-  private async slam(el: HTMLElement, color: string): Promise<void> {
-    if (this.tl.instant) return;
+  /**
+   * A card comes down on the table: it travels to just above its place, hangs for a moment, and drops.
+   * Its full face (as held in the hand) turns into the plain in-play face on the way.
+   */
+  private async land(uid: string, first: { cx: number; cy: number; w: number; transform?: string }, color: string, weight: 0 | 1 | 2): Promise<void> {
+    const el = this.el(uid);
+    if (!el || this.tl.instant) return;
+    this.pins.get(uid)?.cancel();
+    this.pins.delete(uid);
+    this.pinnedAt.delete(uid);
+    this.hidden.delete(el);
+    el.style.opacity = '';
     const base = getComputedStyle(el).transform;
-    const bt = base === 'none' ? '' : base;
-    this.sfx('slam');
-    await this.tl.done(this.tl.animate(el, [{ transform: `${bt} translateY(-34px) scale(1.22)`, filter: 'brightness(1.9)' }, { transform: `${bt}`, filter: 'none' }], { duration: 230, easing: EASE.inQuad }));
-    const r = this.centre(el);
-    const ring = this.temp(h('div', { class: 'shockwave', style: { left: `${r.cx}px`, top: `${r.cy}px`, '--glow': color } as any }));
-    this.tl.done(this.tl.animate(ring, [{ transform: 'translate(-50%, -50%) scale(0.2)', opacity: 0.9 }, { transform: 'translate(-50%, -50%) scale(4.5)', opacity: 0 }], { duration: 700, easing: EASE.outCubic, fill: 'forwards' })).then(() => ring.remove());
-    this.env.fx.burst(r.cx, r.y + r.h * 0.92, { count: 26, color, speed: 3.4, ring: true });
-    this.shake(0.7);
-  }
-
-  /** A red lightning bolt smites (x, y) from above. */
-  private async bolt(x: number, y: number): Promise<void> {
+    const rest = base === 'none' ? '' : base;
+    const to = this.centre(el);
+    const w = el.offsetWidth || to.w;
+    const dx = first.cx - to.cx;
+    const dy = first.cy - to.cy;
+    const lift = weight === 2 ? 1.26 : 1.14;
+    const travel = Math.min(560, 260 + Math.hypot(dx, dy) * 0.34);
+    const drop = weight === 2 ? 130 : 170;
+    const total = travel + 60 + drop;
+    const a = travel / total;
+    const b = (travel + 60) / total;
+    el.classList.add('in-air');
+    const fall = this.tl.animate(el, [
+      { transform: `translate(${dx}px, ${dy}px) scale(${first.w / w}) ${first.transform ?? ''}`, easing: EASE.inOutQuart },
+      { transform: `translateY(-30px) scale(${lift}) ${rest}`, offset: a },
+      { transform: `translateY(-34px) scale(${lift + 0.02}) ${rest}`, offset: b, easing: EASE.inQuad },
+      { transform: rest || 'none' },
+    ], { duration: total, easing: 'linear' });
+    const def = this.view.defs[el.dataset.cardId ?? ''];
+    if (def && el.closest('.slot')) {
+      const twin = createCardEl(null, def, { size: 'md' });
+      updateOverlays(twin, def, { stats: this.view.unitStats[uid] });
+      twin.style.setProperty('--w', `${first.w}px`);
+      const wrap = this.temp(h('div', { class: 'twin', style: { left: `${to.cx}px`, top: `${to.cy}px` } }, twin));
+      const k = (w * lift) / first.w;
+      void this.tl.done(this.tl.animate(wrap, [
+        { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) ${first.transform ?? ''}`, opacity: 1, easing: EASE.inOutQuart },
+        { transform: `translate(-50%, -50%) translateY(-30px) scale(${k})`, opacity: 0 },
+      ], { duration: travel, easing: 'linear', fill: 'forwards' })).then(() => {
+        wrap.remove();
+        this.temps.delete(wrap);
+      });
+    }
+    await this.tl.done(fall);
+    el.classList.remove('in-air');
     if (this.tl.instant) return;
-    this.sfx('spell');
-    const pts: string[] = [];
-    let cx = x + (Math.random() * 160 - 80);
-    for (let i = 0; i <= 10; i++) {
-      const py = -40 + ((y + 40) * i) / 10;
-      const px = i === 10 ? x : cx + (Math.random() * 70 - 35);
-      cx = cx * 0.6 + x * 0.4;
-      pts.push(`${px.toFixed(0)},${py.toFixed(0)}`);
+    const r = this.centre(el);
+    if (!weight) return;
+    this.sfx(weight === 2 ? 'slam' : 'play');
+    // It gives a little, the stone throws dust from under its edges, and its neighbours jump
+    this.tl.animate(el, [{ transform: `${rest} scale(1.05, 0.95)` }, { transform: `${rest} scale(0.985, 1.015)`, offset: 0.45 }, { transform: rest || 'none' }], { duration: 260, easing: EASE.outCubic });
+    this.env.power.dust({ x: r.x, y: r.y, w: r.w, h: r.h }, color, weight);
+    if (weight < 2) return;
+    this.shake(0.6);
+    for (const [u, other] of this.env.board.elements()) {
+      if (u === uid || !['lab', 'battle'].includes(other.dataset.zone ?? '')) continue;
+      const o = this.centre(other);
+      const gx = o.cx - r.cx;
+      const gy = o.cy - r.cy;
+      const d = Math.hypot(gx, gy);
+      if (d > 420 || d < 20) continue;
+      const p = (1 - d / 420) * 16;
+      this.tl.animate(other, [{ transform: 'none' }, { transform: `translate(${(gx / d) * p}px, ${(gy / d) * p - p * 0.5}px)`, offset: 0.25 }, { transform: 'none' }], { duration: 340, easing: EASE.outCubic, delay: d * 0.12 });
     }
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('class', 'bolt');
-    svg.setAttribute('viewBox', '0 0 1920 1080');
-    for (const [w, c] of [[22, 'rgba(255,40,40,0.35)'], [9, '#ff3b3b'], [3, '#fff4f0']] as const) {
-      const pl = document.createElementNS(ns, 'polyline');
-      pl.setAttribute('points', pts.join(' '));
-      pl.setAttribute('fill', 'none');
-      pl.setAttribute('stroke', c);
-      pl.setAttribute('stroke-width', String(w));
-      pl.setAttribute('stroke-linejoin', 'bevel');
-      svg.appendChild(pl);
-    }
-    const el = this.temp(svg as unknown as HTMLElement);
-    const flash = this.temp(h('div', { class: 'screen-flash', style: { '--flash': '#ff2a2a' } as any }));
-    this.tl.done(this.tl.animate(flash, [{ opacity: 0 }, { opacity: 0.5, offset: 0.1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' })).then(() => flash.remove());
-    this.shake(1.6);
-    this.env.fx.burst(x, y, { color: '#ff3b3b', count: 40, speed: 4.2, ring: true });
-    await this.tl.done(this.tl.animate(el, [{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 0.25, offset: 0.25 }, { opacity: 1, offset: 0.4 }, { opacity: 0.6, offset: 0.7 }, { opacity: 0 }], { duration: 650, fill: 'forwards' }));
-    el.remove();
-    this.temps.delete(el);
   }
 
-  private spellEnv(): SpellEnv {
+  private powerEnv(): PowerEnv {
+    const box = (r: { x: number; y: number; w: number; h: number }): Box => ({ x: r.x, y: r.y, w: r.w, h: r.h });
     return {
       tl: this.tl,
-      fx: this.env.fx,
+      fx: this.env.power,
       view: this.view,
-      temp: (el) => this.temp(el),
-      untemp: (el) => {
-        el.remove();
-        this.temps.delete(el);
-      },
-      shake: (n) => this.shake(n),
+      el: (uid) => this.el(uid),
       at: (uid) => {
         const el = uid ? this.el(uid) : undefined;
-        if (!el) return null;
-        const r = this.centre(el);
-        return { x: r.cx, y: r.cy, w: r.w, h: r.h };
+        return el ? box(this.centre(el)) : null;
       },
-      area: (seat) => {
+      place: (seat) => {
         const a = this.env.board.anchors(seat);
-        if (!a) return null;
-        const p = (k: { cx: number; cy: number }) => ({ x: k.cx, y: k.cy });
-        return { hp: p(a.hp), discard: p(a.discard), battleDeck: p(a.battleDeck), area: p(a.area) };
+        const plate = this.env.board.areaFor(seat)?.root.querySelector('.p-id');
+        return a && plate ? { lab: box(this.centre(plate)), discard: box(a.discard), deck: box(a.battleDeck), units: box(a.units), cus: box(a.cus), hand: box(a.hand) } : null;
       },
+      temp: (el) => this.temp(el),
+      shake: (n) => this.shake(n),
+      sfx: (n) => this.sfx(n),
     };
   }
+
+  /** Power cards that have already shown their blow landing. */
+  private struck = new Set<string>();
 
   private floatNumber(x: number, y: number, text: string, cls = 'dmg-num'): void {
     if (this.tl.instant) return;
@@ -585,7 +623,7 @@ export class Presenter {
       case 'BlockersAssigned':
         return ((e.blocks as { units: string[] }[]) ?? []).flatMap((b) => b.units ?? []);
       case 'BattleEnded':
-        return [...this.start.before.entries()].filter(([, s]) => s.zone === 'battle').map(([uid]) => uid);
+        return [...this.env.board.elements()].filter(([, el]) => el.dataset.zone === 'battle').map(([uid]) => uid);
       default:
         return [];
     }
@@ -612,6 +650,7 @@ export class Presenter {
     const pin = this.pins.get(uid);
     if (pin) {
       this.pins.delete(uid);
+      this.pinnedAt.delete(uid);
       pin.play();
       if (opts.flipFace) flipFace(this.tl, el, opts.duration ?? DUR.travel);
       return pin;
@@ -781,27 +820,29 @@ export class Presenter {
         const uid = String(e.uid);
         const el = this.el(uid);
         const a = anchorsOf(e.seat);
-        this.sfx('play');
         const mode = settings().showcase;
-        // Your own targeted spells were already shown big in the staging area.
-        const stagedSpell = e.seat === this.viewer && (e.cardType === 'Power' || e.cardType === 'Trap') && !!e.target;
-        const show = !tl.instant && !stagedSpell && e.cardType !== 'Resource' && (mode === 'on' || (mode === 'opponents' && e.seat !== this.viewer));
+        const mine = e.seat === this.viewer;
+        const held = this.start.before.get(uid);
+        const fromHand = held && held.zone === 'hand' ? held : null;
+        // Your own card goes straight from your hand (or from where you let it go) to its place.
+        const show = !tl.instant && !fromHand && e.cardType !== 'Resource' && (mode === 'on' || (mode === 'opponents' && !mine));
+        const color = e.cardType === 'Equipment' ? '#b867ff' : e.cardType === 'BattleUnit' ? '#8be9ff' : '#ffc857';
+        const weight = e.cardType === 'BattleUnit' ? 2 : e.cardType === 'Resource' ? 0 : 1;
+        if (!el || tl.instant) return void this.release(uid);
         if (show) {
-          const prev = el?.style.opacity ?? '';
-          if (el) el.style.opacity = '0';
-          await this.showcase(String(e.cardId), a ? { cx: a.hand.cx, cy: a.hand.cy } : null, e.seat !== this.viewer, el);
-          if (el) el.style.opacity = prev === '0' ? '' : prev;
-        }
-        const anim = this.release(uid, a ? { cx: a.hand.cx, cy: a.hand.cy, w: 80 } : undefined, { flipFace: !show && e.seat !== this.viewer, land: !show, duration: show ? 1 : DUR.travel + 80 });
-        await tl.done(anim);
-        if (el && e.cardType !== 'Resource') {
-          const color = e.cardType === 'Equipment' ? '#b867ff' : e.cardType === 'BattleUnit' ? '#8be9ff' : '#ffc857';
-          if (show && e.cardType === 'BattleUnit') await this.slam(el, color);
-          else {
-            const r = this.centre(el);
-            this.env.fx.burst(r.cx, r.y + r.h * 0.9, { count: 16, color, speed: 2.6, ring: true });
+          const pin = this.pins.get(uid);
+          if (pin) {
+            pin.cancel();
+            this.pins.delete(uid);
+            this.pinnedAt.delete(uid);
           }
+          el.style.opacity = '0';
+          this.hidden.add(el);
+          const at = await this.showcase(String(e.cardId), a ? { cx: a.hand.cx, cy: a.hand.cy } : null, !mine);
+          if (at) return this.land(uid, at, color, weight);
         }
+        if (fromHand) return this.land(uid, fromHand, color, weight);
+        await tl.done(this.release(uid, a ? { cx: a.hand.cx, cy: a.hand.cy, w: 80 } : undefined, { flipFace: !mine, land: true, duration: DUR.travel + 80 }));
         return;
       }
       case 'UnitDamaged': {
@@ -812,9 +853,8 @@ export class Presenter {
         if (this.stage && String(e.attackId) === this.stage.attackId) this.stage.damaged(e);
         if (el) {
           const r = this.centre(el);
-          // A damage spell smites from above; sweeps just hit.
-          if (e.cause === 'effect' && !this.batch.some((x) => x.type === 'SweepDamage' && x.source === e.source)) await this.bolt(r.cx, r.cy);
-          else if (e.cause === 'effect') this.env.fx.burst(r.cx, r.cy, { color: '#ffffff', count: 10, speed: 2 });
+          // Damage from a unit's ability has no card of its own to throw it
+          if (e.cause === 'effect' && !this.struck.has(String(e.source))) this.env.power.impact({ x: r.cx, y: r.cy }, { x: 0, y: 1 }, { x: r.x, y: r.y, w: r.w, h: r.h }, Number(e.amount));
           this.floatNumber(r.cx, r.cy, `−${e.amount}`, Number(e.amount) >= 3 ? 'dmg-num crit' : 'dmg-num');
           this.aura(el, 'danger');
           this.env.fx.burst(r.cx, r.cy, { color: '#ff4d6d', count: 12 + Number(e.amount) * 3, speed: 2.4 });
@@ -923,6 +963,7 @@ export class Presenter {
             const pin = this.pins.get(u);
             if (pin) {
               this.pins.delete(u);
+              this.pinnedAt.delete(u);
               pin.currentTime = 0;
               if (delay && !tl.instant) setTimeout(() => pin.play(), tl.dur(delay));
               else pin.play();
@@ -943,14 +984,17 @@ export class Presenter {
         }
         return;
       }
+      case 'Cannibalized': {
+        const src = String(e.source);
+        const spell = v.stack.find((s) => s.uid === src);
+        await devour(this.powerEnv(), String(e.uid), spell ? spell.target ?? null : src);
+        return;
+      }
       case 'StackResolving': {
-        const el = this.el(e.uid);
-        this.aura(el, 'gold');
-        this.sfx('spell');
-        const r = el ? this.centre(el) : null;
-        const from = r ? { x: r.cx, y: r.cy } : { x: 960, y: 540 };
-        if (!tl.instant) await castSpell(this.spellEnv(), String(e.cardId), Number(e.controller), from, (e.target as string | null) ?? null);
-        else await tl.wait(DUR.std);
+        if (tl.instant) return;
+        if (e.countered) return void (await tl.wait(DUR.std));
+        const targets = (e.targets as string[] | null) ?? (e.target ? [String(e.target)] : []);
+        if (await castPower(this.powerEnv(), { uid: String(e.uid), cardId: String(e.cardId), seat: e.controller as Seat, targets, ahead: this.batch.slice(this.idx + 1) })) this.struck.add(String(e.uid));
         return;
       }
       case 'UnitTrapped': {
@@ -991,10 +1035,7 @@ export class Presenter {
       case 'RollModified':
       case 'AbilityRoll': {
         const el = this.el(e.uid);
-        if (!el || tl.instant) {
-          this.releaseX(String(e.uid), String(e.stat ?? ''));
-          return;
-        }
+        if (!el || tl.instant) return;
         const r = this.centre(el);
         const die = new Die3D('physical', Number(e.side), v.config.diceVariant, 58);
         const label = e.type === 'XRolled' ? `${String(e.stat ?? '').slice(0, 1).toUpperCase()}${String(e.stat ?? '').slice(1)} X = ${e.value}` : e.type === 'RollModified' ? `${Number(e.delta) > 0 ? '+' : ''}${e.delta} ${String(e.stat ?? '')}` : Number(e.side) === 6 ? 'Obliterate!' : '';
@@ -1003,7 +1044,6 @@ export class Presenter {
         const pop = this.temp(h('div', { class: 'mini-roll', style: { left: `${r.cx}px`, top: `${r.y - 10}px` } }, die.el, label ? text : null));
         await tl.done(die.roll(tl, Number(e.side), 0, 1500));
         if (label) await tl.done(tl.animate(text, [{ opacity: 0, transform: 'scale(1.8)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 320, easing: EASE.outBack, fill: 'forwards' }));
-        if (e.type === 'XRolled') this.releaseX(String(e.uid), String(e.stat ?? ''), true);
         await tl.wait(700);
         pop.remove();
         this.temps.delete(pop);
@@ -1146,30 +1186,24 @@ export class Presenter {
       }
       case 'UnitDestroyed': {
         const uid = String(e.uid);
-        const b = this.start.before.get(uid);
         const a = anchorsOf(e.seat);
         const real = this.el(uid);
-        if (this.seenIn3d(e)) {
-          // Already shattered in 3D: it simply turns up in the discard pile
-          this.pins.get(uid)?.finish();
-          this.pins.delete(uid);
-          if (real) {
-            this.hidden.delete(real);
-            real.style.opacity = '';
-            if (!tl.instant) tl.animate(real, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std });
-          }
-          return;
-        }
+        // Only now does it turn up in the discard pile
+        const bury = () => {
+          this.advance(this.idx, e);
+          const el = this.el(uid);
+          if (!el) return;
+          this.hidden.delete(el);
+          el.style.opacity = '';
+          if (!tl.instant) tl.animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std, delay: 120, fill: 'backwards' });
+        };
+        if (this.seenIn3d(e) || tl.instant) return bury();
+        const b = real && !this.hidden.has(real) ? snap(real) : null;
         this.sfx('destroy');
         let shell = this.ghosts.get(uid);
         if (!shell && real && b) {
           shell = this.ghost(real.cloneNode(true) as HTMLElement, b);
           this.temps.add(shell);
-          const pin = this.pins.get(uid);
-          if (pin) {
-            this.pins.delete(uid);
-            pin.finish();
-          }
           real.style.opacity = '0';
           this.hidden.add(real);
         }
@@ -1179,12 +1213,9 @@ export class Presenter {
           await tl.done(tl.animate(shell, [{ filter: 'brightness(1)' }, { filter: 'brightness(4) saturate(0)', offset: 0.35 }, { filter: 'brightness(2)', opacity: 0, transform: `${b?.transform ?? ''} scale(1.08)` }], { duration: 420, easing: EASE.outQuint, fill: 'forwards' }));
           this.env.fx.shards({ x: r.x, y: r.y, w: r.w, h: r.h }, '#d8f4ff', a ? { x: a.discard.cx, y: a.discard.cy } : undefined);
           shell.remove();
+          this.temps.delete(shell);
         }
-        if (real && this.hidden.has(real)) {
-          this.hidden.delete(real);
-          real.style.opacity = '';
-          if (!tl.instant) tl.animate(real, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std, delay: 200 });
-        }
+        bury();
         await tl.wait(DUR.std);
         return;
       }
@@ -1192,21 +1223,50 @@ export class Presenter {
         const a = anchorsOf(e.target);
         if (!a || tl.instant) return;
         if (await this.playStrike(e)) return;
-        // Draw back, dash at the Lab, bounce home. The damage lands with the blow, so only the way there is waited for.
-        for (const u of (e.units as string[]) ?? []) {
-          const el = this.el(u);
-          if (!el) continue;
+        const units = ((e.units as string[]) ?? []).filter((u) => this.el(u));
+        const plate = this.env.board.areaFor(e.target as Seat)?.root.querySelector('.p-id') as HTMLElement | null;
+        if (!units.length || !plate) return;
+        // Draw back, throw itself at the Lab, stop dead on it, bounce home. No cutaway: the table stays in view.
+        const p = this.centre(plate);
+        const WIND = 230;
+        const DASH = 210;
+        const STOP = 70;
+        const BACK = 430;
+        const all = WIND + DASH + STOP + BACK;
+        this.sfx('dash');
+        let hit = { x: p.cx, y: p.cy };
+        let dir = { x: 0, y: -1 };
+        for (const u of units) {
+          const el = this.el(u)!;
           const r = this.centre(el);
-          const at = (k: number, s: number) => `translate(${(a.hp.cx - r.cx) * k}px, ${(a.hp.cy - r.cy) * k}px) scale(${s})`;
+          // Where its leading edge meets the plate
+          const tx = Math.max(p.x + 30, Math.min(p.x + p.w - 30, r.cx));
+          const ty = p.cy;
+          const d = Math.hypot(tx - r.cx, ty - r.cy) || 1;
+          dir = { x: (tx - r.cx) / d, y: (ty - r.cy) / d };
+          hit = { x: tx - dir.x * 20, y: ty - dir.y * 20 };
+          const reach = Math.max(0, d - r.h * 0.34);
+          const lean = Math.max(-24, Math.min(24, dir.x * 26 * (dir.y < 0 ? 1 : -1)));
+          const at = (k: number, s: number, rot: number) => `translate(${dir.x * k}px, ${dir.y * k}px) rotate(${rot}deg) scale(${s})`;
           el.classList.add('lunge');
           void tl.done(tl.animate(el, [
-            { transform: at(0, 1), easing: EASE.outCubic },
-            { transform: at(-0.06, 1.1), offset: 0.3, easing: EASE.inQuad },
-            { transform: at(0.66, 0.92), offset: 0.52, easing: EASE.outCubic },
-            { transform: at(0, 1) },
-          ], { duration: 760 })).then(() => el.classList.remove('lunge'));
+            { transform: at(0, 1, 0), easing: EASE.outCubic },
+            { transform: at(-46, 1.16, -lean * 0.4), offset: WIND / all, easing: 'cubic-bezier(0.6, 0, 0.9, 0.5)' },
+            { transform: at(reach, 0.86, lean), offset: (WIND + DASH) / all, easing: 'linear' },
+            { transform: at(reach - 6, 0.88, lean), offset: (WIND + DASH + STOP) / all, easing: EASE.outCubic },
+            { transform: at(0, 1, 0) },
+          ], { duration: all })).then(() => el.classList.remove('lunge'));
+          this.env.power.streak({ x: r.cx, y: r.cy }, { x: tx, y: ty }, tl.dur(WIND), tl.dur(DASH), SEAT_COLORS[e.seat as Seat] ?? '#ff6a5a');
         }
-        await tl.wait(395);
+        await tl.wait(WIND + DASH);
+        if (tl.instant) return;
+        this.env.power.impact(hit, dir, { x: p.x, y: p.y, w: p.w, h: p.h }, Number(e.damage ?? 1));
+        tl.animate(plate, [
+          { transform: 'none' },
+          { transform: `translate(${dir.x * 16}px, ${dir.y * 13}px) rotate(${dir.x * -1.6}deg)`, offset: 0.12 },
+          { transform: `translate(${dir.x * -5}px, ${dir.y * -4}px) rotate(${dir.x * 0.5}deg)`, offset: 0.45 },
+          { transform: 'none' },
+        ], { duration: 420, easing: EASE.outCubic });
         return;
       }
       case 'LabDamaged': {
@@ -1215,18 +1275,14 @@ export class Presenter {
         const srcCard = typeof e.source === 'string' ? v.cards[e.source] : undefined;
         const srcDef = srcCard ? v.defs[srcCard.cardId] : undefined;
         const hpA = this.env.board.anchors(seat);
-        if (srcDef?.cardType === 'Power' && hpA) await this.bolt(hpA.hp.cx, hpA.hp.cy);
+        if (srcDef && srcDef.cardType !== 'BattleUnit' && hpA && !tl.instant && !this.struck.has(String(e.source))) this.env.power.impact({ x: hpA.hp.cx, y: hpA.hp.cy }, { x: 0, y: 1 }, { x: hpA.hp.x, y: hpA.hp.y, w: hpA.hp.w, h: hpA.hp.h }, amount);
         this.env.board.setHp(seat, Number(e.hp));
         this.sfx('labHit');
         const a = this.env.board.anchors(seat);
         if (a && !tl.instant) {
           const num = this.temp(h('div', { class: amount >= 3 ? 'dmg-num crit' : 'dmg-num' }, `−${amount}`));
-          const hpEl = this.env.board.areaFor(seat)?.root.querySelector('.hp-wrap');
-          if (hpEl) {
-            hpEl.classList.remove('hit');
-            void (hpEl as HTMLElement).offsetWidth;
-            hpEl.classList.add('hit');
-          }
+          // Once, on this hit only
+          tl.animate(this.env.board.areaFor(seat)!.hp, [{ transform: 'none', color: '#ff8b78' }, { transform: 'scale(1.28)', color: '#ff5a4a', offset: 0.15 }, { transform: 'none', color: '#ffffff' }], { duration: 520, easing: EASE.outCubic });
           // Beside the HP, so both can be read
           Object.assign(num.style, { left: `${a.hp.cx + 120}px`, top: `${a.hp.cy}px` });
           tl.done(tl.animate(num, [{ transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0 }, { transform: 'translate(-50%, -80%) scale(1.5)', opacity: 1, offset: 0.2 }, { transform: 'translate(-50%, -260%) scale(1)', opacity: 0 }], { duration: 1100, easing: EASE.outQuint, fill: 'forwards' })).then(() => num.remove());
@@ -1288,8 +1344,7 @@ export class Presenter {
       case 'BattleEnded': {
         // Units come home and every Lab makes room for them in the same motion (no overlap).
         this.releaseReflow();
-        const anims = [...this.pins.keys()].filter((u) => this.start.before.get(u)?.zone === 'battle').map((u) => this.release(u));
-        await Promise.all(anims.map((x) => tl.done(x)));
+        await Promise.all([...this.pins.keys()].filter((u) => this.el(u)?.dataset.zone === 'lab').map((u) => tl.done(this.release(u))));
         return;
       }
       case 'PlayerEliminated': {

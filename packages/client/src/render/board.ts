@@ -9,6 +9,7 @@ import { artUrl } from '../assets';
 import { snap, toStage, type Snap } from '../anim/flip';
 import { h, whose } from '../ui/dom';
 import { createCardEl, describe, setMarkers, updateOverlays } from './card';
+import { symbolEl } from './symbols';
 
 export type Zone = 'hand' | 'lab' | 'trapped' | 'battle' | 'equip' | 'discard' | 'stackItem';
 
@@ -41,8 +42,13 @@ export interface BoardHooks {
 }
 
 const CU_NAMES: Record<CUType, string> = { G: 'Digital Splicing', B: 'Neurogenesis', R: 'Bio-Acceleration', P: 'Material Animation' };
-const CU_ART: Record<CUType, string> = { G: 'cards/CU_DS', B: 'cards/CU_NG', R: 'cards/CU_BA', P: 'cards/CU_MA' };
 export const SEAT_COLORS = ['#4fd1ff', '#ff8a4c', '#c77dff', '#5ee6a8'];
+
+/** Replace children only if they differ: re-inserting an element restarts its CSS animations and drops clicks in progress. */
+function put(parent: HTMLElement, kids: Node[]): void {
+  if (kids.length === parent.childNodes.length && kids.every((k, i) => k === parent.childNodes[i])) return;
+  parent.replaceChildren(...kids);
+}
 
 interface Area {
   seat: Seat;
@@ -63,6 +69,7 @@ export class Board {
   readonly root: HTMLElement;
   private top: HTMLElement;
   private bottomHost: HTMLElement;
+  private cols = h('div', { class: 'bf-cols' });
   private battlefield: HTMLElement;
   private areas = new Map<Seat, Area>();
   private cardEls = new Map<string, HTMLElement>();
@@ -72,6 +79,9 @@ export class Board {
   lastRemoved = new Map<string, HTMLElement>();
   /** Displayed Lab HP held back until the damage animation plays. */
   hpOverride = new Map<Seat, number>();
+  /** A card just let go by the pointer: it is there, not where the layout has it, until something moves it. */
+  dropped: { uid: string; from: Snap } | null = null;
+  private lanes = new Map<string, HTMLElement>();
 
   constructor(private hooks: BoardHooks) {
     this.top = h('div', { class: 'opp-row' });
@@ -96,7 +106,7 @@ export class Board {
   /** Positions of every visible card (stage coordinates), for FLIP. */
   snapshot(): Map<string, Snap & { zone?: string }> {
     const out = new Map<string, Snap & { zone?: string }>();
-    for (const [uid, el] of this.cardEls) if (el.isConnected) out.set(uid, { ...snap(el), zone: el.dataset.zone });
+    for (const [uid, el] of this.cardEls) if (el.isConnected) out.set(uid, { ...(this.dropped?.uid === uid ? this.dropped.from : snap(el)), zone: el.dataset.zone });
     return out;
   }
 
@@ -150,7 +160,7 @@ export class Board {
       a.root.setAttribute('aria-label', `${view.players[seat]!.name}'s area`);
       if (a.root.parentElement !== parent) parent.appendChild(a.root);
     }
-    for (const seat of opponents) this.top.appendChild(this.areas.get(seat)!.root); // keep turn order
+    put(this.top, opponents.map((seat) => this.areas.get(seat)!.root)); // keep turn order
 
     for (const seat of rot) this.renderArea(this.areas.get(seat)!, seat === bottom, seen);
     this.renderBattlefield(bottom, seen);
@@ -240,8 +250,7 @@ export class Board {
             'div',
             { class: `cu-group cu-${t}${fort ? ' fortified' : ''}`, title: label, 'aria-label': label },
             fort ? h('span', { class: 'cu-shield', 'aria-hidden': 'true' }, '🛡') : null,
-            h('img', { class: 'cu-art', src: artUrl(CU_ART[t], 'sm') ?? '', alt: '' }),
-            h('span', { class: 'cu-shape', 'aria-hidden': 'true' }),
+            symbolEl([t]),
             h('span', { class: 'cu-count' }, String(ready)),
             h('span', { class: 'cu-ready' }, `/${uids.length}`),
           ),
@@ -279,7 +288,9 @@ export class Board {
     const most = [...done].some((u) => v.cards[u]?.equipment) ? 126 : 148;
     if (width) a.units.style.setProperty('--card-w-unit', `${Math.min(most, Math.floor(width / Math.max(1, count)) - 16)}px`);
     else a.units.style.removeProperty('--card-w-unit');
-    a.units.replaceChildren(...unitKids);
+    a.units.style.setProperty('--kids', String(Math.max(2, unitKids.length)));
+    a.units.style.setProperty('--wide', String(count));
+    put(a.units, unitKids);
     a.units.classList.toggle('empty', unitKids.length === 0);
 
     a.trapped.replaceChildren(...p.trapped.map((u) => this.slot(u, a.seat, 'trapped', seen)));
@@ -325,6 +336,7 @@ export class Board {
         el.style.setProperty('--i', String(i + faces.length));
         return el;
       });
+      a.hand.style.setProperty('--n', String(Math.max(2, n)));
       a.hand.replaceChildren(...faces, ...backs, h('span', { class: 'count' }, String(n)));
       a.hand.classList.remove('fan');
       a.hand.setAttribute('aria-label', `${p.name}'s hand: ${n} cards`);
@@ -376,7 +388,7 @@ export class Board {
       kids.push(eq);
     }
     kids.push(unit);
-    s.replaceChildren(...kids);
+    put(s, kids);
     return s;
   }
 
@@ -406,6 +418,7 @@ export class Board {
     (el as any).__ctx = ctx;
     el.className = 'card';
     el.dataset.zone = zone;
+    if (this.dropped?.uid === uid) el.classList.add('drag-source');
     if (c.depleted && def.cardType === 'CreationUnit') el.classList.add('cu', 'depleted');
     const stats = v.unitStats[uid];
     updateOverlays(el, def, { stats, alwaysChips: this.hooks.alwaysChips() && !!stats });
@@ -498,7 +511,10 @@ export class Board {
     const has = (side: (l: (typeof lanes)[number]) => string[]) => (lanes.some((l) => side(l).some((u) => v.cards[u]?.equipment)) ? 0.3 : 0);
     const tall = (482 - 42) / (2 * 1.3807 + has((l) => l.units) + has((l) => l.blockers));
     this.battlefield.style.setProperty('--card-w-unit', `${Math.floor(Math.min(160, tall, 1480 / Math.max(1, cards) - 34))}px`);
-    for (const atk of lanes) {
+    const kept = new Map(this.lanes);
+    this.lanes.clear();
+    const order = lanes.filter((l) => l.status === 'picked').length > 1;
+    lanes.forEach((atk, i) => {
       const attackerIsBottom = atk.seat === bottom;
       const defenderSeat = atk.target;
       const alive = (list: string[]) => list.filter((u) => v.cards[u]?.zone === 'lab');
@@ -525,24 +541,34 @@ export class Board {
       const topEl = attackerIsBottom ? defEl : attEl;
       const botEl = attackerIsBottom ? attEl : defEl;
       const fc = blockers.length && units.length && atk.status === 'pending' ? this.hooks.forecast(units, blockers) : null;
-      cols.push(
-        h(
-          'div',
-          { class: `bf-col ${atk.status}${blockers.length ? ' met' : ''} ${attackerIsBottom ? 'up' : 'down'}`, dataset: { attack: atk.id }, style: { '--seat-color': SEAT_COLORS[atk.seat], ...(atk.status === 'picked' && v.players.length > 2 ? { '--to-color': SEAT_COLORS[atk.target] } : {}) } as any },
-          h('div', { class: 'bf-cell top' }, topEl),
-          h('div', { class: 'bf-tether', 'aria-hidden': 'true' }, fc ?? h('i')),
-          h('div', { class: 'bf-cell bottom' }, botEl),
-        ),
-      );
-    }
+      // One lane element per attacker for as long as it fights, so nothing in it restarts or jumps
+      const key = atk.units[0] ?? atk.id;
+      const col = kept.get(key) ?? h('div', null, h('div', { class: 'bf-cell top' }), h('div', { class: 'bf-tether', 'aria-hidden': 'true' }), h('div', { class: 'bf-cell bottom' }), h('span', { class: 'bf-order', 'aria-hidden': 'true' }));
+      this.lanes.set(key, col);
+      col.className = `bf-col ${atk.status}${blockers.length ? ' met' : ''} ${attackerIsBottom ? 'up' : 'down'}${order && atk.status === 'picked' ? ' ordered' : ''}`;
+      col.dataset.attack = atk.id;
+      col.style.setProperty('--seat-color', SEAT_COLORS[atk.seat]!);
+      if (atk.status === 'picked' && v.players.length > 2) col.style.setProperty('--to-color', SEAT_COLORS[atk.target]!);
+      else col.style.removeProperty('--to-color');
+      const [top, mid, bot, num] = [...col.children] as HTMLElement[];
+      put(top!, [topEl]);
+      if (fc) mid!.replaceChildren(fc);
+      else if (mid!.firstElementChild?.tagName !== 'I') mid!.replaceChildren(h('i'));
+      put(bot!, [botEl]);
+      num!.textContent = String(i + 1);
+      cols.push(col);
+    });
     // Power / Trap cards on the stack, shown in the middle of the field
     const stack = v.stack.map((it) => {
       const el = this.cardEl(it.uid, 'stackItem', it.controller, seen);
       return h('div', { class: 'stack-item' }, el, it.target ? h('span', { class: 'stack-target' }, `→ ${v.defs[v.cards[it.target]?.cardId ?? '']?.name ?? 'target'}`) : null);
     });
-    const parts: Node[] = [cols.length ? h('div', { class: 'bf-cols' }, ...cols) : this.emptyNote()];
+    put(this.cols, cols);
+    const parts: Node[] = [cols.length ? this.cols : this.emptyNote()];
+    this.battlefield.classList.toggle('casting', stack.length > 0);
+    this.battlefield.classList.toggle('lined', cols.length > 0);
     if (stack.length) parts.push(h('div', { class: 'stack-zone', 'aria-label': 'Cards waiting to resolve' }, h('div', { class: 'stack-title' }, 'Resolving'), ...stack));
-    this.battlefield.replaceChildren(...parts);
+    put(this.battlefield, parts);
   }
 
   private emptyNote(): HTMLElement {

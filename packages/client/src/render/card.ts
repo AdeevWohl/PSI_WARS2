@@ -9,6 +9,7 @@ import { artAspect, artUrl, hasArt, placeholder, type ArtSize } from '../assets'
 import { h } from '../ui/dom';
 import { cropFor } from './crops';
 import { KEYWORD_HELP, keywordsFor } from './keywords';
+import { ALL_CU, costText, symbolEl, symbolName, type TextPart } from './symbols';
 
 const ABILITY_NAME: Record<Ability, string> = { cyber: 'Cyber', psionic: 'Psionic', physical: 'Physical' };
 
@@ -61,13 +62,11 @@ export function proceduralFace(def: CardDef): HTMLElement {
       ),
     def.equip && h('div', { class: 'proc-stats' }, ABILITIES.map((a) => h('span', { class: `box b-${a}` }, def.equip!.ability === a ? `+${def.equip!.bonus}` : '0'))),
     h('div', { class: 'proc-type' }, typeLine.toUpperCase()),
-    def.text && h('div', { class: 'proc-text' }, def.text),
+    def.text && h('div', { class: 'proc-text' }, richText(def.text)),
   );
 }
 
 
-const CU_LABEL: Record<string, string> = { G: 'Digital Splicing', B: 'Neurogenesis', R: 'Bio-Acceleration', P: 'Material Animation' };
-const ALL_CU = ['G', 'B', 'R', 'P'] as const;
 /** Strength boxes a unit type can use: Robots have no Psionic, Creatures no Cyber. */
 export function boxesFor(def: CardDef): Ability[] {
   if (def.unitType === 'Robot') return ['cyber', 'physical'];
@@ -91,32 +90,32 @@ export function costPips(cost: Cost | undefined): Pip[] {
   for (const ch of cost.choice ?? []) add(ch, false);
   if (cost.A) add([...ALL_CU], false, cost.A);
   if (cost.W) {
-    const coloured = ALL_CU.filter((tp) => cost[tp] > 0 || (cost.choice ?? []).some((c) => c.includes(tp)));
+    const coloured = CU_TYPES.filter((tp) => cost[tp] > 0 || (cost.choice ?? []).some((c) => c.includes(tp)));
     add(cost.burnPool?.length ? cost.burnPool : coloured.length ? coloured : [...ALL_CU], true, cost.W);
   }
   for (const b of cost.burns ?? []) add(b, true);
   return out;
 }
 
-function pipDot(types: string[]): HTMLElement {
-  const n = types.length;
-  const bg = n === 1 ? `var(--cu-${types[0]})` : `conic-gradient(${types.map((tp, i) => `var(--cu-${tp}) ${(i / n) * 100}% ${((i + 1) / n) * 100}%`).join(', ')})`;
-  return h('span', { class: 'lf-dot', style: { background: bg } });
-}
-
 export function pipEl(p: Pip): HTMLElement {
-  const what = p.types.length === 4 ? 'any type' : p.types.map((tp) => CU_LABEL[tp]).join(' or ');
-  const title = `${p.burn ? 'Burn (destroy)' : 'Deplete'} ${p.n} — ${what}`;
-  return h('div', { class: `lf-pip${p.burn ? ' burn' : ''}`, title, 'aria-label': title }, h('span', { class: 'lf-n' }, String(p.n)), pipDot(p.types));
+  const title = `${p.burn ? 'Burn (destroy)' : 'Deplete'} ${p.n}: ${symbolName(p.types)}`;
+  // Up to three are simply shown; more are counted
+  const many = p.n > 3 || (p.n > 1 && p.types.length > 1 && p.types.length < 4);
+  return h('div', { class: `lf-pip${p.burn ? ' burn' : ''}`, title, 'aria-label': title }, many ? h('span', { class: 'lf-n' }, String(p.n)) : null, Array.from({ length: many ? 1 : p.n }, () => symbolEl(p.types, p.burn)));
 }
 
 const KEYWORDS = ['Lock-On', 'Calibrate', 'Protocol', 'Mutation', 'Cannibalize', 'Reanimated', 'Relocate', 'Reactive', 'Creation Power', 'Assault', 'Guard', 'Precision', 'Scan', 'Stacked', 'Stack', 'Contain', 'Disoriented', 'Obliterate', 'Psionic X', 'Cyber X'];
 const KW_RE = new RegExp(`(${KEYWORDS.map((k) => k.replace(/[-]/g, '\\-')).join('|')})`, 'g');
 
-/** Rules text with keywords in bold (text nodes only — no HTML injection). */
-function richText(text: string): Node[] {
+/** Rules text with keywords in bold and costs as symbols (text nodes only — no HTML injection). */
+export function richText(text: string): Node[] {
   const out: Node[] = [];
-  for (const part of text.split(KW_RE)) {
+  const pieces = costText(text).flatMap((p): TextPart[] => (typeof p === 'string' ? p.split(KW_RE) : [p]));
+  for (const part of pieces) {
+    if (typeof part !== 'string') {
+      out.push(symbolEl(part.types, part.burn));
+      continue;
+    }
     if (!part) continue;
     out.push(KEYWORDS.includes(part) ? h('b', null, part) : document.createTextNode(part));
   }
@@ -256,7 +255,7 @@ export function liveFace(def: CardDef, size: ArtSize): HTMLElement {
     'div',
     { class: `lf lf-${def.cardType}${def.unitType ? ` lf-u-${def.unitType}` : ''}${stats ? '' : ' no-stats'} txt-${mode}`, style: { '--tint': tint, '--tp': `${PANEL[mode]}cqw`, '--sh': stats ? '14cqw' : '0cqw', '--nl': String(Math.max(12, def.name.length)) } as any },
     artWin,
-    pips.length ? h('div', { class: 'lf-pips' }, pips.map(pipEl)) : null,
+    pips.length ? h('div', { class: 'lf-pips' }, pips.map(pipEl)) : def.cuType ? h('div', { class: 'lf-pips lf-cu' }, symbolEl([def.cuType])) : null,
     h('div', { class: 'lf-name' }, def.name),
     stats,
     h('div', { class: 'lf-type', style: { fontSize: `${Math.min(4.1, 118 / Math.max(1, typeLine(def).length))}cqw` } }, typeLine(def)),

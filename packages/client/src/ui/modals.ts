@@ -1,6 +1,7 @@
 import type { CUType, Payment, Seat } from '@psi-wars/shared';
 import { paymentFromTypes, type CardDef, type Cost, type GameView, type LegalView } from '@psi-wars/engine';
 import { costPips, pipEl } from '../render/card';
+import { symbolEl } from '../render/symbols';
 import { createCardEl, updateOverlays } from '../render/card';
 import { h } from './dom';
 
@@ -96,7 +97,7 @@ export function pickPayment(host: HTMLElement, view: GameView, seat: Seat, def: 
             state.set(u, next);
             draw();
           },
-        }, h('span', { class: 'pay-dot' }), fortified(u) ? h('span', { class: 'pay-fort' }, '◈') : null, h('span', { class: 'pay-mode' }, st === 'deplete' ? 'Deplete' : st === 'burn' ? 'Burn' : '—'));
+        }, symbolEl([typeOf(u)], st === 'burn'), fortified(u) ? h('span', { class: 'pay-fort' }, '◈') : null, h('span', { class: 'pay-mode' }, st === 'deplete' ? 'Deplete' : st === 'burn' ? 'Burn' : '—'));
       }));
       const p = current();
       payBtn.disabled = !p;
@@ -110,7 +111,7 @@ export function pickPayment(host: HTMLElement, view: GameView, seat: Seat, def: 
       resolve(p);
     };
     const body = h('div', { class: 'pay-box' }, h('div', { class: 'pay-cost' }, h('span', { class: 'dim' }, 'Cost'), h('div', { class: 'lf-pips row big' }, costPips(cost).map(pipEl))), grid, status);
-    const m = openModal(host, `Pay for ${def.name}`, 'Click a Creation Unit to deplete it; click again to burn it (if the cost burns). Silver = deplete, black = burn.', body, [{ label: 'Cancel', onClick: () => { m.close(); resolve(null); } }], { dismissable: false });
+    const m = openModal(host, `Pay for ${def.name}`, 'Click a Creation Unit to deplete it; click again to burn it (if the cost burns). A symbol cut in two is burned: that unit is destroyed.', body, [{ label: 'Cancel', onClick: () => { m.close(); resolve(null); } }], { dismissable: false });
     m.el.querySelector('.modal > .row')?.appendChild(payBtn);
     draw();
   });
@@ -164,7 +165,7 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
       const faces = !!info.lockOn;
       const body = h('div', { class: 'decide-box' },
         def ? h('div', { class: 'choice-grid' }, cardChoice(def, info.uid, null, () => {}, view)) : null,
-        faces ? h('p', { class: 'dim' }, `Cost: ${Object.entries((info.cost ?? {}) as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && v > 0).map(([k, v]) => `${k}${v}`).join(' ') || '—'}. Raw face 6 counts as numeric 4.`) : null,
+        faces ? h('p', { class: 'dim cost-line' }, 'Cost: ', h('span', { class: 'lf-pips row' }, costPips(info.cost as Cost | undefined).map(pipEl)), ' Raw face 6 counts as numeric 4.') : null,
       );
       const actions = [
         ...((p.options ?? []).includes(null) ? [{ label: String(info.noneLabel ?? 'No'), onClick: () => { m.close(); answer(null); } }] : []),
@@ -192,7 +193,7 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
           h('div', { class: 'vs' }, 'vs'),
           h('div', null, h('div', { class: 'dim' }, "Opponent's Physical total"), h('div', { class: 'big-num' }, String(info.theirTotal))),
         ),
-        h('p', { class: 'dim' }, `You have a surviving re-roll icon${info.rerollsLeft > 1 ? ` (${info.rerollsLeft} left)` : ''}. The new result replaces your current Physical die (${info.yourDie}). Obliteration is checked after all re-rolls.`),
+        h('p', { class: 'dim' }, `You have a surviving re-roll icon${info.rerollsLeft > 1 ? ` (${info.rerollsLeft} left)` : ''}. The new roll replaces this one. Obliteration is checked after all re-rolls.`),
       );
       m = openModal(host, 'Re-roll your Physical die?', null, body, [
         { label: 'Keep result', onClick: () => { m.close(); answer(false); } },

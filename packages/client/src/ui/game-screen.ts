@@ -2,9 +2,11 @@ import type { Command, GameEvent, Seat } from '@psi-wars/shared';
 import { battleOdds, chooseCommand, seedRng, type GameView, type LegalView, type RngState } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { Fx } from '../anim/fx';
+import { PowerFx } from '../anim/power-fx';
 import { Presenter, type BatchStart } from '../anim/present';
 import { EASE, Timeline } from '../anim/timeline';
 import { flipFrom, toStage } from '../anim/flip';
+import { Reel } from '../anim/reel';
 import { rules } from '../data';
 import { Board, SEAT_COLORS, type CardCtx } from '../render/board';
 import { renderBreakdown } from '../render/breakdown';
@@ -70,6 +72,7 @@ export class GameScreen {
   private aim = new Aim();
   private events: GameEvent[] = [];
   private lastBattle: GameEvent | null = null;
+  private lastStruck = 0;
   private battleShown: GameEvent | null = null;
   private logCap: number | null = null;
   private unsub: () => void;
@@ -78,13 +81,34 @@ export class GameScreen {
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
   private tl = new Timeline();
   private fx = new Fx();
+  private power = new PowerFx(this.tl);
   private presenter: Presenter;
   private drag: DragManager;
-  private queue: GameEvent[][] = [];
+  /** Updates waiting to be played, each with the table as it stood then (later ones must not show early). */
+  private queue: { events: GameEvent[]; view: GameView }[] = [];
+  private now: GameView | null = null;
   private playing = false;
   private dirty = false;
   private timer: { key: string; deadline: number; id: number; els: HTMLElement[] } | null = null;
   private aiTimer = 0;
+  /** The batch being played: the table shows only what has happened so far. */
+  private reel: Reel | null = null;
+  private shown = -1;
+
+  /** Bring the table up to event `i` (true if anything on it may have changed). */
+  private stageTo(i: number, test = false): boolean {
+    if (!this.reel?.cut(this.shown, i)) return false;
+    if (test) return true;
+    this.shown = i;
+    this.drawTable(this.reel.at(i));
+    return true;
+  }
+
+  private drawTable(view: GameView): void {
+    this.board.render(view);
+    this.decorateExtras(view);
+    this.renderSide(view, null);
+  }
   private aiKey = '';
   private aiRng: RngState = seedRng(`ai-${Math.random()}`);
 
@@ -118,22 +142,25 @@ export class GameScreen {
     });
     this.tethers.classList.add('tether-layer');
     const menuBtn = h('button', { class: 'btn small ghost game-menu-btn', 'aria-label': 'Game menu', onclick: () => this.openMenu() }, '☰ Menu');
-    this.el = h('div', { class: 'game-screen' }, this.board.root, this.dock, h('div', { class: 'corner' }, this.historyBtn, menuBtn), this.history, this.tethers, this.fx.canvas, this.layer, this.aim.el, this.preview.el);
+    this.el = h('div', { class: 'game-screen' }, this.board.root, this.dock, h('div', { class: 'corner' }, this.historyBtn, menuBtn), this.history, this.tethers, this.fx.canvas, this.power.canvas, this.layer, this.aim.el, this.preview.el);
     const bg = artUrl('ui/menu-bg', '1920');
     if (bg) this.el.style.setProperty('--menu-bg', `url(${bg})`);
     this.controller = new Controller(this.el, (cmd) => this.send(cmd), () => this.refreshMoving(), (s) => this.nameOf(s));
     this.drag = new DragManager(this.el, this.board, this.controller, this.tl, {
       aim: (from, x, y, target, kind) => this.drawAim(from, x, y, target, kind),
       done: () => this.aim.hide(),
+      busy: () => this.busy,
     });
     this.presenter = new Presenter({
       board: this.board,
       tl: this.tl,
       fx: this.fx,
+      power: this.power,
       layer: this.layer,
       shakeEl: this.el,
       names: (s) => this.nameOf(s),
       onEvent: (i) => this.revealUpTo(i),
+      stage: (i) => this.stageTo(i),
       onBattle: (ev) => this.showBattle(ev),
       caption: (ev) => {
         this.namer.learnEvent(ev);
@@ -146,7 +173,7 @@ export class GameScreen {
     if (opts.tutorial) this.el.append(opts.tutorial.el);
     this.events.push(...initialEvents);
     this.unsub = source.onUpdate((u) => {
-      this.queue.push(u.events);
+      this.queue.push({ events: u.events, view: source.view(this.curtainFor !== null ? null : this.viewer) });
       void this.pump();
     });
     this.unsubSettings = onSettings(() => this.applyLocalSettings());
@@ -248,11 +275,11 @@ export class GameScreen {
     this.spellStage = stage;
     if (!wasOpen && !this.tl.instant) {
       const src = this.el.querySelector(`.hand .card[data-uid="${CSS.escape(st.play.uid)}"]`);
-      const sr = src ? toStage(src.getBoundingClientRect()) : null;
+      const sr = this.board.dropped?.uid === st.play.uid ? this.board.dropped.from : src ? toStage(src.getBoundingClientRect()) : null;
       const dr = toStage(stage.getBoundingClientRect());
       const dx = sr ? sr.cx - dr.cx : 0;
       const dy = sr ? sr.cy - dr.cy : 300;
-      this.tl.animate(stage, [{ transform: `translate(${dx}px, ${dy}px) scale(0.35)`, opacity: 0.4 }, { transform: 'translate(0, 0) scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: EASE.outQuint });
+      this.tl.animate(stage, [{ transform: `translate(${dx}px, ${dy}px) scale(0.66)`, opacity: 0.85 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: EASE.outQuint });
     } else if (!this.tl.instant) {
       this.tl.animate(stage, [{ transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 180, easing: EASE.outCubic });
     }
@@ -272,6 +299,7 @@ export class GameScreen {
     this.tl.skip();
     this.presenter.finish();
     this.fx.clear();
+    this.power.clear();
     this.controller.dispose();
     this.drag.dispose();
     document.removeEventListener('keydown', this.keyHandler);
@@ -320,14 +348,18 @@ export class GameScreen {
     this.playing = true;
     try {
       while (this.queue.length) {
-        const batch = this.queue.shift()!;
-        await this.present(batch);
+        const { events, view } = this.queue.shift()!;
+        this.now = view;
+        await this.present(events);
       }
     } finally {
       this.playing = false;
+      this.reel = null;
+      this.now = null;
       this.tl.settle();
     }
     this.refresh();
+    if (this.drag.holding) this.drag.flyBack();
     const d = this.deferredClick;
     this.deferredClick = null;
     if (d && d.ctx.uid) {
@@ -359,8 +391,17 @@ export class GameScreen {
     this.logCap = before;
     this.logCapBase = before;
     this.battleShown = this.lastBattle;
+    const final = this.viewNow(viewer);
+    if (prevView && prevView.viewer === final.viewer && !this.tl.instant && visible.length) {
+      this.reel = new Reel(prevView, final, visible);
+      // The first event is already happening; a death is shown before the card goes
+      this.shown = visible[0]!.type === 'UnitDestroyed' ? -1 : 0;
+    }
     this.render();
-    await this.presenter.play(visible, start, this.lastView!, viewer);
+    const played = this.presenter.play(visible, start, this.lastView!, viewer);
+    if (this.drag.holding && this.board.elementFor(this.drag.holding)?.dataset.zone !== 'hand') this.drag.release();
+    await played;
+    this.reel = null;
     this.logCap = null;
     this.logCapBase = null;
     this.battleShown = null;
@@ -394,6 +435,9 @@ export class GameScreen {
       if (b && ['lab', 'battle', 'equip'].includes(el.dataset.zone ?? '') && ['lab', 'battle', 'equip'].includes(b.zone ?? '')) flipFrom(this.tl, el, b, { duration: 300, easing: EASE.outQuint });
     }
     if (!this.controller.aiming) this.aim.hide();
+    // A dropped attacker is in line now, a dropped spell is up on its stand; a unit still being paid for waits
+    const held = this.drag.holding;
+    if (held && (this.board.elementFor(held)?.dataset.zone !== 'hand' || this.controller.staged())) this.drag.release();
   }
 
   /** Decide perspective / curtain, then render. Deferred while a batch is playing. */
@@ -459,26 +503,46 @@ export class GameScreen {
 
   private lastView: GameView | null = null;
 
+  /** The table after the update now playing, or the newest one. */
+  private viewNow(viewer: Seat | null): GameView {
+    return this.now && this.now.viewer === viewer ? this.now : this.source.view(viewer);
+  }
+
   render(): void {
     const curtained = this.curtainFor !== null;
     const viewer = curtained ? null : this.viewer;
-    const view = this.source.view(viewer);
+    const view = this.viewNow(viewer);
     this.lastView = view;
     this.namer.learn(view);
     // Decisions wait until the animations showing how we got here have finished (a re-roll
     // prompt must not cover the dice it is about).
-    const legal: LegalView | null = !curtained && !this.playing && viewer !== null && view.prompt?.seat === viewer ? this.source.legal(viewer) : null;
+    const legal: LegalView | null = !curtained && !this.playing && viewer !== null && view.prompt?.seat === viewer ? this.inOrder(view, this.source.legal(viewer)) : null;
     this.controller.sync(view, curtained ? null : legal);
-    this.board.render(view);
-    this.decorateExtras(view);
+    const shown = this.reel ? this.reel.at(this.shown) : view;
+    this.board.render(shown);
+    this.decorateExtras(shown);
     this.renderSpellStage(view);
-    this.renderSide(view, legal);
+    this.renderSide(shown, legal);
     this.board.root.toggleAttribute('inert', curtained);
     this.syncTimer(view, legal);
     this.maybeRunAi();
     if (this.opts.tutorial && !this.playing && !curtained && viewer !== null) {
       this.opts.tutorial.update({ view, legal, events: this.source.eventsFor(this.events, viewer), me: viewer });
     }
+  }
+
+  private orderKey = '';
+  /** Battles are fought left to right, in the order the attackers were lined up: nobody is asked again. */
+  private inOrder(view: GameView, legal: LegalView | null): LegalView | null {
+    if (legal?.prompt.kind !== 'battleOrder') return legal;
+    const key = `${view.commandCount}:${legal.seat}`;
+    const next = legal.prompt.options?.find((o) => o !== null);
+    if (!next) return legal;
+    if (key !== this.orderKey) {
+      this.orderKey = key;
+      queueMicrotask(() => void this.send({ type: 'ChooseFromList', choice: next }));
+    }
+    return null;
   }
 
   /** Online: show the server's countdown (response window / turn timer); the server acts on expiry. */
@@ -526,7 +590,8 @@ export class GameScreen {
     this.aiTimer = window.setTimeout(() => {
       const legal = this.source.legal(p.seat);
       if (!legal || this.source.view(null).commandCount !== pub.commandCount) return;
-      const cmd = chooseCommand(seat.aiLevel ?? 'normal', this.source.view(p.seat), legal, rules, this.aiRng);
+      const next = p.kind === 'battleOrder' ? legal.prompt.options?.find((o) => o !== null) : null;
+      const cmd: Command = next ? { type: 'ChooseFromList', choice: next } : chooseCommand(seat.aiLevel ?? 'normal', this.source.view(p.seat), legal, rules, this.aiRng);
       void this.source.send(p.seat, cmd).then((r) => {
         if (!r.ok) console.warn('AI command rejected', r.error, cmd);
       });
@@ -799,9 +864,12 @@ export class GameScreen {
     const visible = this.visibleEvents();
     for (const e of visible) this.namer.learnEvent(e);
     const lastBattle = this.battleShown ?? [...visible].reverse().find((e) => e.type === 'BattleResolved') ?? null;
-    if (lastBattle !== this.lastBattle || !this.breakdownHost.firstChild) {
+    const at = lastBattle ? visible.lastIndexOf(lastBattle) : -1;
+    const struck = at < 0 ? [] : visible.slice(at).filter((e) => e.type === 'UnitDamaged' && e.cause === 'combat' && e.attackId === lastBattle!.attackId);
+    if (lastBattle !== this.lastBattle || struck.length !== this.lastStruck || !this.breakdownHost.firstChild) {
       this.lastBattle = lastBattle;
-      const panel = renderBreakdown(lastBattle, this.namer, (s) => this.nameOf(s), this.lastView?.config.diceVariant ?? 'standard');
+      this.lastStruck = struck.length;
+      const panel = renderBreakdown(lastBattle, this.namer, (s) => this.nameOf(s), this.lastView?.config.diceVariant ?? 'standard', struck);
       if (pop) panel.classList.add('pop');
       this.breakdownHost.replaceChildren(panel);
     }

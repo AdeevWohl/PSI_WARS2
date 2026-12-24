@@ -7,7 +7,7 @@ import type { Namer } from './log';
 const AB = ['cyber', 'psionic', 'physical'] as const;
 const LABEL = { cyber: 'Cyber', psionic: 'Psionic', physical: 'Physical' };
 
-export function renderBreakdown(ev: GameEvent | null, n: Namer, names: (s: unknown) => string, variant: 'standard' | 'noModifier'): HTMLElement {
+export function renderBreakdown(ev: GameEvent | null, n: Namer, names: (s: unknown) => string, variant: 'standard' | 'noModifier', struck: GameEvent[] = []): HTMLElement {
   const box = h('div', { class: 'breakdown panel', 'aria-live': 'polite' }, h('h3', null, 'Last battle'));
   if (!ev) {
     box.appendChild(h('div', { class: 'faint' }, 'Dice results appear here.'));
@@ -44,7 +44,10 @@ export function renderBreakdown(ev: GameEvent | null, n: Namer, names: (s: unkno
   if (a.disoriented) notes.push(`${names(a.seat)} Disoriented — cannot destroy`);
   if (d.disoriented) notes.push(`${names(d.seat)} Disoriented — cannot destroy`);
   for (const nt of notes) box.appendChild(h('div', { class: 'bd-note' }, nt));
-  const result = a.destroyed && d.destroyed ? 'Both destroyed' : a.destroyed ? `${a.units.map((u: string) => n.name(u)).join(' + ')} destroyed` : d.destroyed ? `${d.units.map((u: string) => n.name(u)).join(' + ')} destroyed` : 'Nothing destroyed';
+  const result = a.destroyed && d.destroyed ? 'Both destroyed' : a.destroyed ? `${a.units.map((u: string) => n.name(u)).join(' + ')} destroyed` : d.destroyed ? `${d.units.map((u: string) => n.name(u)).join(' + ')} destroyed`
+    // A Disoriented winner can't destroy, and is struck back
+    : struck.length ? struck.map((x) => `${n.name(String(x.uid))} is struck back for ${x.amount}${x.lethal ? ' and destroyed' : ` (${x.physicalAfter} Physical left)`}`).join('. ')
+    : 'Nothing destroyed';
   box.appendChild(h('div', { class: 'bd-result' }, result));
   return box;
 }

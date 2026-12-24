@@ -1,23 +1,29 @@
 /**
  * Drag-and-drop for everything click-to-select does (§8): play cards, target Equipment and
- * Traps, move Equipment, stack (drag a unit onto its partner), declare attackers (drag to the
- * battlefield) and assign blockers (drag onto an attacker). The drag proxy is lifted to the
- * "drag" elevation tier and tilts toward the pointer's velocity (§6.5). Clicks keep working.
+ * Traps, move Equipment, stack (drag a unit onto its partner), declare attackers (carry them to the
+ * battlefield, in the order they should fight) and assign blockers (aim an arrow at an attacker).
+ * A carried card follows the hand with a little weight and stays where it was let go until the
+ * animation that plays it takes over, so it never jumps back first. Clicks keep working.
  */
 import type { Board, CardCtx } from '../render/board';
-import { flipFrom, snap, toStage } from '../anim/flip';
+import { flipFrom, snap, toStage, type Snap } from '../anim/flip';
 import { EASE, type Timeline } from '../anim/timeline';
 import type { AimKind } from './arrows';
 import type { Controller, DragSpec } from './controller';
+import { h } from './dom';
 
 export interface AimHooks {
   /** Draw the arrow from a unit to the pointer or a target. */
   aim(from: HTMLElement, x: number, y: number, target: HTMLElement | null, kind: AimKind): void;
   done(): void;
+  /** Is a batch of events playing or waiting? (A dropped card then waits for its turn.) */
+  busy(): boolean;
 }
 
 // Movement (px) before a press becomes a drag; small hand jitter stays a click.
 const THRESHOLD = 12;
+// A drag let go this close to where it began was meant as a click.
+const JITTER = 30;
 
 export class DragManager {
   active = false;
@@ -26,10 +32,18 @@ export class DragManager {
   private proxy: HTMLElement | null = null;
   private arrow = false;
   private hoverTarget: HTMLElement | null = null;
-  private lastX = 0;
-  private vel = 0;
+  /** Dropped and waiting for the game to take it. */
+  private held: { uid: string; proxy: HTMLElement; from: Snap } | null = null;
+  /** Follow-through: where the card is, where it is going, and the grab offset that eases away. */
+  private at = { x: 0, y: 0, vx: 0, k: 1 };
+  private to = { x: 0, y: 0 };
+  private raf = 0;
+  /** Lanes already on the battlefield and where they stood when the drag began. */
+  private lanes: { el: HTMLElement; x: number }[] = [];
+  private lane = -1;
   private onMove = (e: PointerEvent) => this.move(e);
   private onUp = (e: PointerEvent) => void this.up(e);
+  private onCancel = () => this.cancel();
 
   constructor(private host: HTMLElement, private board: Board, private controller: Controller, private tl: Timeline, private aims: AimHooks) {
     host.addEventListener('pointerdown', (e) => this.down(e));
@@ -37,6 +51,7 @@ export class DragManager {
 
   dispose(): void {
     this.cancel();
+    this.release();
   }
 
   /** True once if the last pointer interaction was a drag (so the click is ignored). */
@@ -47,16 +62,18 @@ export class DragManager {
   }
 
   private down(e: PointerEvent): void {
-    if (e.button !== 0) return;
+    // A drag dropped on empty stone sends no click of its own; the next one must not be swallowed for it.
+    this.suppressClick = false;
+    if (e.button !== 0 || this.held) return;
     const el = (e.target as HTMLElement).closest('.card') as HTMLElement | null;
     const ctx = el ? ((el as any).__ctx as CardCtx | undefined) : undefined;
     if (!el || !ctx) return;
     const spec = this.controller.dragSpec(ctx);
     if (!spec) return;
     this.start = { x: e.clientX, y: e.clientY, ctx, el, spec };
-    this.lastX = e.clientX;
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp, { once: true });
+    window.addEventListener('pointercancel', this.onCancel, { once: true });
   }
 
   private move(e: PointerEvent): void {
@@ -66,12 +83,8 @@ export class DragManager {
       if (Math.hypot(e.clientX - st.x, e.clientY - st.y) < THRESHOLD) return;
       this.begin();
     }
-    const p = this.proxy;
     const o = toStage(new DOMRect(e.clientX, e.clientY, 0, 0));
-    this.vel = this.vel * 0.7 + (e.clientX - this.lastX) * 0.3;
-    this.lastX = e.clientX;
-    const tilt = Math.max(-14, Math.min(14, this.vel * 0.9));
-    if (p) p.style.transform = `translate(${o.x}px, ${o.y}px) translate(-50%, -50%) rotate(${tilt}deg) scale(1.08)`;
+    this.to = { x: o.x, y: o.y };
     // Hit-test drop targets under the pointer (proxy has pointer-events: none).
     const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
     const target = this.targetFrom(under);
@@ -80,7 +93,19 @@ export class DragManager {
       this.hoverTarget = target;
       target?.classList.add('drop-hover');
     }
+    this.openGap(target?.classList.contains('battlefield') ? o.x : null);
     if (this.arrow) this.aims.aim(st.el, e.clientX, e.clientY, target, this.controller.aimKind(st.ctx, target?.dataset.uid ?? null));
+  }
+
+  /** The lanes part where the carried attacker would join them. */
+  private openGap(x: number | null): void {
+    const i = x === null || !this.lanes.length ? -1 : this.lanes.filter((l) => l.x < x).length;
+    if (i === this.lane) return;
+    this.lane = i;
+    this.lanes.forEach((l, k) => {
+      l.el.classList.toggle('gap-l', k === i);
+      l.el.classList.toggle('gap-r', i === this.lanes.length && k === i - 1);
+    });
   }
 
   private targetFrom(under: HTMLElement | null): HTMLElement | null {
@@ -110,70 +135,155 @@ export class DragManager {
     this.active = true;
     this.suppressClick = true;
     this.proxy = null;
-    this.arrow = st.ctx.zone === 'lab' || st.ctx.zone === 'battle';
+    const unit = st.ctx.zone === 'lab' || st.ctx.zone === 'battle';
+    // Attackers are carried into line; a blocker (or a unit that can only be stacked) aims
+    this.arrow = unit && st.spec.zone !== 'battlefield';
     this.host.classList.add('dragging');
     for (const uid of st.spec.targets ?? []) this.board.elements().get(uid)?.classList.add('target');
-    if (st.spec.zone === 'battlefield') this.host.querySelector('.battlefield')?.classList.add('drop-zone');
+    for (const a of st.el.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish(); // start from where it stands, not mid-glide
     if (this.arrow) {
-      for (const a of st.el.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish(); // aim from where it stands, not mid-glide
       st.el.classList.add('aiming');
       this.host.classList.add('aim-units');
       return;
     }
+    const src = (unit && (st.el.closest('.stack-group') as HTMLElement | null)) || st.el;
     const r = snap(st.el);
-    const proxy = st.el.cloneNode(true) as HTMLElement;
-    proxy.classList.add('drag-proxy');
+    const c = src === st.el ? r : toStage(src.getBoundingClientRect());
+    const proxy = h('div', { class: `drag-proxy${unit ? ' slot' : ''}` });
     proxy.style.setProperty('--w', `${st.el.offsetWidth}px`);
-    proxy.style.width = `${st.el.offsetWidth}px`;
-    proxy.style.transform = `translate(${r.cx}px, ${r.cy}px) translate(-50%, -50%)`;
+    proxy.style.setProperty('--card-w-unit', `${st.el.offsetWidth}px`);
+    const copy = src.cloneNode(true) as HTMLElement;
+    copy.classList.remove('interactive', 'selected', 'attacking-pick');
+    if (src === st.el) copy.style.width = `${st.el.offsetWidth}px`;
+    proxy.append(copy);
     this.host.appendChild(proxy);
     this.proxy = proxy;
     st.el.classList.add('drag-source');
+    if (st.spec.zone === 'battlefield') {
+      this.host.querySelector('.battlefield')?.classList.add('drop-zone');
+      st.el.closest('.bf-col')?.classList.add('lifted');
+      this.lanes = [...this.host.querySelectorAll<HTMLElement>('.bf-col.picked:not(.lifted)')].map((el) => ({ el, x: toStage(el.getBoundingClientRect()).cx }));
+    }
+    this.at = { x: c.cx, y: c.cy, vx: 0, k: 1 };
+    this.to = { x: c.cx, y: c.cy };
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      this.follow(dt);
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.follow(0);
+    this.raf = requestAnimationFrame(tick);
+  }
+
+  private follow(dt: number): void {
+    const a = this.at;
+    const e = 1 - Math.exp(-dt * 26);
+    const dx = (this.to.x - a.x) * e;
+    a.x += dx;
+    a.y += (this.to.y - a.y) * e;
+    a.k += (1.08 - a.k) * e;
+    if (dt) a.vx += (dx / dt - a.vx) * Math.min(1, dt * 14);
+    const tilt = Math.max(-13, Math.min(13, a.vx * 0.008));
+    if (this.proxy) this.proxy.style.transform = `translate(${a.x}px, ${a.y}px) translate(-50%, -50%) rotate(${tilt.toFixed(2)}deg) scale(${a.k.toFixed(3)})`;
+  }
+
+  private stop(): void {
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointercancel', this.onCancel);
+    cancelAnimationFrame(this.raf);
   }
 
   private async up(e: PointerEvent): Promise<void> {
-    window.removeEventListener('pointermove', this.onMove);
+    this.stop();
     const st = this.start;
     if (!this.active || !st) {
       this.start = null;
       return;
     }
-    const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-    const target = this.targetFrom(under);
+    const target = this.targetFrom(document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null);
     const proxy = this.proxy;
+    const lane = this.lane;
+    const near = Math.hypot(e.clientX - st.x, e.clientY - st.y) < JITTER && !target?.matches('.card, .socket');
+    if (target && proxy && !near) this.hold(st.ctx.uid, proxy, st.el);
     this.cleanupVisuals();
-    if (target) {
+    this.start = null;
+    this.active = false;
+    this.proxy = null;
+    if (near) {
       proxy?.remove();
+      return void this.controller.click(st.ctx, e);
+    }
+    if (target) {
       let uid = target.matches('.card, .socket') ? target.dataset.uid ?? null : null;
       if (!uid && target.classList.contains('area') && st.spec.targets?.includes(`lab:${target.dataset.seat}`)) uid = `lab:${target.dataset.seat}`;
       const seat = target.classList.contains('area') && target.dataset.seat !== undefined ? Number(target.dataset.seat) : undefined;
-      await this.controller.drop(st.ctx, uid, seat);
-    } else if (proxy) {
-      // Fly back to where it came from.
-      const from = snap(proxy);
-      proxy.remove();
-      st.el.classList.remove('drag-source');
-      flipFrom(this.tl, st.el, from, { duration: 260, easing: EASE.outCubic });
-    }
-    this.start = null;
-    this.active = false;
+      const sent = await this.controller.drop(st.ctx, uid, seat, lane < 0 ? undefined : lane);
+      if (!this.held) return;
+      // Accepted: its animation is about to fetch it (online, a moment later). Refused or cancelled: back it goes.
+      if (sent) setTimeout(() => { if (!this.aims.busy()) this.flyBack(); }, 900);
+      else this.flyBack();
+    } else if (proxy) this.flyHome(st.ctx.uid, proxy);
+  }
+
+  /** Leave the card where it was let go; whatever moves it next starts from there. */
+  private hold(uid: string, proxy: HTMLElement, el: HTMLElement): void {
+    const card = (proxy.querySelector(`.card[data-uid="${CSS.escape(uid)}"]`) ?? proxy.querySelector('.card')) as HTMLElement;
+    const r = toStage(card.getBoundingClientRect());
+    const from: Snap = { cx: r.cx, cy: r.cy, w: el.offsetWidth * this.at.k, transform: '', faceUp: true };
+    this.held = { uid, proxy, from };
+    this.board.dropped = { uid, from };
+  }
+
+  /** The dropped card now stands somewhere else (or is being shown large): the stand-in has done its job. */
+  release(): void {
+    if (this.held) this.board.elements().get(this.held.uid)?.classList.remove('drag-source');
+    this.held?.proxy.remove();
+    this.held = null;
+    this.board.dropped = null;
+  }
+
+  get holding(): string | null {
+    return this.held?.uid ?? null;
+  }
+
+  flyBack(): void {
+    const held = this.held;
+    if (!held) return;
+    this.held = null;
+    this.board.dropped = null;
+    this.flyHome(held.uid, held.proxy);
+  }
+
+  private flyHome(uid: string, proxy: HTMLElement): void {
+    const card = (proxy.querySelector(`.card[data-uid="${CSS.escape(uid)}"]`) ?? proxy.firstElementChild) as HTMLElement;
+    const r = toStage(card.getBoundingClientRect());
+    proxy.remove();
+    const el = this.board.elements().get(uid);
+    if (!el) return;
+    el.classList.remove('drag-source');
+    flipFrom(this.tl, el, { cx: r.cx, cy: r.cy, w: el.offsetWidth * 1.08, transform: '' }, { duration: 320, easing: EASE.outQuint });
   }
 
   private cleanupVisuals(): void {
     this.hoverTarget?.classList.remove('drop-hover');
     this.hoverTarget = null;
-    this.start?.el.classList.remove('drag-source', 'aiming');
+    if (!this.held) this.start?.el.classList.remove('drag-source');
+    this.start?.el.classList.remove('aiming');
     this.host.classList.remove('dragging', 'aim-units');
-    if (this.arrow) {
-      this.aims.done();
-      for (const uid of this.start?.spec.targets ?? []) this.board.elements().get(uid)?.classList.remove('target');
-    }
+    if (this.arrow) this.aims.done();
+    for (const uid of this.start?.spec.targets ?? []) this.board.elements().get(uid)?.classList.remove('target');
     this.arrow = false;
+    this.openGap(null);
+    this.lanes = [];
+    for (const l of this.host.querySelectorAll('.bf-col.lifted')) l.classList.remove('lifted');
     this.host.querySelector('.battlefield')?.classList.remove('drop-zone');
   }
 
   private cancel(): void {
-    window.removeEventListener('pointermove', this.onMove);
+    this.stop();
     this.cleanupVisuals();
     this.proxy?.remove();
     this.proxy = null;

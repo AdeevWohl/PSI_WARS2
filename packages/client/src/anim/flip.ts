@@ -11,6 +11,7 @@ export interface Snap {
   cy: number;
   /** Untransformed layout width (for scale). */
   w: number;
+  /** Its turn and scale; where it is, is in cx/cy. */
   transform: string;
   faceUp: boolean;
 }
@@ -39,8 +40,18 @@ export function toStage(r: DOMRect): { x: number; y: number; w: number; h: numbe
 
 export function snap(el: HTMLElement): Snap {
   const r = toStage(el.getBoundingClientRect());
+  return { cx: r.cx, cy: r.cy, w: el.offsetWidth || 1, transform: turnOf(el).turn, faceUp: !el.classList.contains('face-down') };
+}
+
+/** An element's own transform, its shift apart from its turn and scale (cx/cy already include the shift). */
+function turnOf(el: HTMLElement): { full: string; turn: string; x: number; y: number } {
   const t = getComputedStyle(el).transform;
-  return { cx: r.cx, cy: r.cy, w: el.offsetWidth || 1, transform: t === 'none' ? '' : t, faceUp: !el.classList.contains('face-down') };
+  if (t === 'none') return { full: '', turn: '', x: 0, y: 0 };
+  const m = new DOMMatrix(t);
+  const { m41: x, m42: y } = m;
+  m.m41 = 0;
+  m.m42 = 0;
+  return { full: t, turn: m.isIdentity ? '' : m.toString(), x, y };
 }
 
 export interface FlipOpts {
@@ -59,16 +70,16 @@ export interface FlipOpts {
 
 /** Animate `el` from a previous snapshot to where it is now. */
 export function flipFrom(tl: Timeline, el: HTMLElement, first: Pick<Snap, 'cx' | 'cy' | 'w' | 'transform'>, opts: FlipOpts = {}): Animation | null {
-  const last = snap(el);
+  const last = { ...snap(el), ...turnOf(el) };
   const dx = first.cx - last.cx;
   const dy = first.cy - last.cy;
   const s = first.w / (last.w || 1);
   if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(s - 1) < 0.01 && first.transform === last.transform && !opts.flipFace) return null;
-  const from = `translate(${dx}px, ${dy}px) scale(${s}) ${first.transform}`;
-  const to = last.transform || 'none';
+  const from = `translate(${dx + last.x}px, ${dy + last.y}px) scale(${s}) ${first.transform}`;
+  const to = last.full || 'none';
   const frames: Keyframe[] = [{ transform: from, offset: 0 }];
-  if (opts.arc) frames.push({ transform: `translate(${dx / 2}px, ${dy / 2 - opts.arc}px) scale(${(s + 1) / 2 * 1.08}) ${last.transform}`, offset: 0.5 });
-  if (opts.land) frames.push({ transform: `scale(1.08) ${last.transform}`, offset: 0.82 });
+  if (opts.arc) frames.push({ transform: `translate(${dx / 2}px, ${dy / 2 - opts.arc}px) scale(${(s + 1) / 2 * 1.08}) ${last.full}`, offset: 0.5 });
+  if (opts.land) frames.push({ transform: `scale(1.08) ${last.full}`, offset: 0.82 });
   frames.push({ transform: to, offset: 1 });
   const anim = tl.animate(el, frames, { duration: opts.duration ?? DUR.travel, easing: opts.easing ?? EASE.outQuint, fill: 'backwards', delay: opts.delay });
   if (opts.flipFace) flipFace(tl, el, opts.duration ?? DUR.travel, opts.paused, opts.delay);

@@ -131,6 +131,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'GameOver':
       return { text: (e.draw ? 'The game is a draw.' : `${(e.winners as number[]).map(names).join(', ')} win${(e.winners as number[]).length === 1 && e.winners !== viewer ? 's' : ''}!`), kind: 'big' };
     case 'UnitDamaged':
+      if (e.cause === 'combat' && e.source) return { text: `${n.cardName(e.cardId)} won on Physical but is Disoriented, so it can’t destroy: ${n.name(e.source as string)} strikes back for ${e.amount}${e.lethal ? ' and destroys it' : ` (${e.physicalAfter} Physical left this turn)`}.`, kind: 'big' };
       return { text: e.lethal ? `${n.cardName(e.cardId)} takes ${e.amount} damage — destroyed.` : `${n.cardName(e.cardId)} takes ${e.amount} damage — ${e.physicalAfter} Physical left this turn.`, kind: 'big' };
     case 'SweepDamage':
       return { text: `${n.name(e.source)} hits ${(e.uids as string[]).length} unit${(e.uids as string[]).length === 1 ? '' : 's'} for ${e.amount} damage.` };
