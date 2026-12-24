@@ -42,7 +42,7 @@ const STEPS: Step[] = [
   { id: 'welcome', title: 'Welcome, Warlord', text: 'This guided game teaches one full turn of every phase. You play the Creature Commander deck against an Easy computer. Click Next to continue, or Skip tutorial at any time.' },
   { id: 'mine', title: 'Your Lab', target: '.area.mine', text: 'Your side of the board: your Battle Units, your Creation Units (the "mana" that pays for cards), and your hand of Battle cards at the bottom. Your Lab HP is under your name — keep it above zero.' },
   { id: 'opp', title: 'Your opponent', target: '.area:not(.mine)', text: 'Their Lab: units, Creation Units, HP and how many cards they hold. You never see their hand.' },
-  { id: 'panel', title: 'The side panel', target: '.side', text: 'The turn tracker shows the five phases — Replenish, Draw, Create, Battle, Cleanup — and whose turn it is. Below it are the last battle’s dice maths and the battle log. At the bottom is the decision you have to make now, with its buttons.' },
+  { id: 'panel', title: 'What to do next', target: '.dock-panel', text: 'This box always shows whose turn it is, the current phase (Replenish, Draw, Create, Battle, Cleanup) and what you can do now. The big button moves the game on; Space presses it. History, at the top right, keeps the battle log and the last battle’s dice.' },
   { id: 'cus', title: 'Draw phase and Creation Units', target: '.area.mine .cu-group', when: (c) => myPrompt(c, 'main'), skip: (c) => c.view.turn.number > 1, text: 'Each turn you draw one Resource card and one Battle card (the first player skips the Battle draw on turn 1). Creation Units go straight into your Lab — these are yours. A card’s cost lights (top left of the card) say how many of each colour to deplete; the white light is how many to destroy. Most units need two or three.' },
   {
     id: 'turn1', title: 'Creation phase', target: '.prompt-actions .btn.primary',
@@ -95,10 +95,10 @@ const STEPS: Step[] = [
     text: 'Click your unit (or drag it up) to send it into battle: the place facing it shows the damage it does if nobody blocks. Then click Attack (or Space). Attacking does not deplete it, so it can still block on your opponent’s turn. Only ready units can attack or block.',
   },
   {
-    id: 'battle', title: 'How battles work', target: '.breakdown',
+    id: 'battle', title: 'How battles work', target: '.history-btn',
     when: (c) => evBy(c, 'UnblockedHit', (e) => e.seat === c.me) || evBy(c, 'BattleResolved', (e) => (e.att as { seat: number }).seat === c.me),
     skip: (c) => c.view.turn.number > 10,
-    text: 'Defenders may block one attacker each; an unblocked attacker hits their Lab for its Physical strength. In a blocked battle both sides roll: Cyber decides who is Disoriented (can’t destroy), Psionic gives "Psionic win" effects, and Physical decides who is destroyed. This panel shows strength + die = total for each.',
+    text: 'Defenders may block one attacker each; an unblocked attacker hits their Lab for its Physical strength. In a blocked battle both sides roll: Cyber decides who is Disoriented (can’t destroy), Psionic gives "Psionic win" effects, and Physical decides who is destroyed. History keeps the last battle’s numbers.',
   },
   {
     id: 'cleanup', title: 'Cleanup',
@@ -255,7 +255,7 @@ export class Tutorial {
       Object.assign(this.card.style, { left: `${left}px`, top: below ? `${Math.min(1080 - 260, r.y + r.h + 18)}px` : 'auto', bottom: below ? 'auto' : `${Math.min(1080 - 200, 1080 - r.y + 18)}px` });
     } else {
       this.ring.style.display = 'none';
-      Object.assign(this.card.style, { left: `${(1920 - 392 - 460) / 2}px`, top: '360px', bottom: 'auto' });
+      Object.assign(this.card.style, { left: `${(1920 - 460) / 2}px`, top: '360px', bottom: 'auto' });
     }
   }
 

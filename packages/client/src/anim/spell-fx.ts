@@ -26,7 +26,7 @@ export interface SpellEnv {
   area: (seat: number) => { hp: Pt; discard: Pt; battleDeck: Pt; area: Pt } | null;
 }
 
-const BOARD_CX = (1920 - 392) / 2;
+const BOARD_CX = 960;
 
 /** An expanding ring. */
 function ring(env: SpellEnv, p: Pt, color: string, scale: number, duration: number, cls = 'shockwave'): Promise<void> {

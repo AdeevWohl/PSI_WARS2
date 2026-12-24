@@ -31,7 +31,6 @@
 .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), #8be9ff); transform: scaleX(0); transform-origin: left; transition: transform 120ms linear; }
 .setup-panel .row { display: flex; justify-content: flex-end; gap: 12px; margin-top: 18px; }
 
-.side-top { display: flex; justify-content: flex-end; }
 .reroll-totals { display: flex; align-items: center; justify-content: center; gap: 40px; text-align: center; margin: 10px 0 14px; }
 .big-num { font: 900 calc(54px * var(--font-scale)) var(--font-display); }
 .reroll-totals .vs { color: var(--text-faint); font-family: var(--font-display); }
@@ -225,7 +224,7 @@
 /* Replay */
 .replay-host { position: absolute; inset: 0; }
 .replay-host > .game-screen { position: absolute; inset: 0; }
-.replay-bar { position: absolute; left: calc((1920px - 392px) / 2); bottom: 6px; transform: translateX(-50%); z-index: 42; display: flex; gap: 8px; align-items: center; padding: 8px 12px; white-space: nowrap; }
+.replay-bar { position: absolute; left: 960px; bottom: 6px; transform: translateX(-50%); z-index: 42; display: flex; gap: 8px; align-items: center; padding: 8px 12px; white-space: nowrap; }
 .replay-tag { font: 800 calc(12px * var(--font-scale)) var(--font-display); letter-spacing: 0.16em; color: var(--gold); }
 .replay-pos { font-variant-numeric: tabular-nums; font-size: calc(13px * var(--font-scale)); min-width: 150px; }
 .replay-warn { color: var(--gold); font-size: calc(13px * var(--font-scale)); }

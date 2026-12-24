@@ -254,7 +254,7 @@ export function liveFace(def: CardDef, size: ArtSize): HTMLElement {
   installDescTip();
   const face = h(
     'div',
-    { class: `lf lf-${def.cardType}${def.unitType ? ` lf-u-${def.unitType}` : ''}${stats ? '' : ' no-stats'} txt-${mode}`, style: { '--tint': tint, '--tp': `${PANEL[mode]}cqw`, '--sh': stats ? '14cqw' : '0cqw' } as any },
+    { class: `lf lf-${def.cardType}${def.unitType ? ` lf-u-${def.unitType}` : ''}${stats ? '' : ' no-stats'} txt-${mode}`, style: { '--tint': tint, '--tp': `${PANEL[mode]}cqw`, '--sh': stats ? '14cqw' : '0cqw', '--nl': String(Math.max(12, def.name.length)) } as any },
     artWin,
     pips.length ? h('div', { class: 'lf-pips' }, pips.map(pipEl)) : null,
     h('div', { class: 'lf-name' }, def.name),

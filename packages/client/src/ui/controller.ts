@@ -169,12 +169,12 @@ export class Controller {
     this.rerender();
   }
 
-  /** Words for the empty battlefield. */
+  /** Words for the empty battlefield (said there, the action box doesn't repeat them). */
   note(): { title: string; text: string } | null {
     const la = this.legal;
-    if (la?.prompt.kind !== 'declareAttackers' || this.mode.k !== 'none') return null;
+    if (la?.prompt.kind !== 'declareAttackers' || this.mode.k !== 'none' || this.attackSel.size) return null;
     return la.attack!.eligible.length
-      ? { title: 'Choose your attackers', text: 'Click a unit, or drag it up here. Attacking doesn’t deplete it, so it can still block next turn.' }
+      ? { title: 'Choose your attackers', text: 'Click a unit, or drag it up here' }
       : { title: 'Nobody can attack', text: 'None of your units is ready.' };
   }
 
@@ -583,40 +583,57 @@ export class Controller {
 
   // ---------- side-panel actions ----------
 
+  /** What you are being asked, in a few words. */
+  title(): string {
+    const la = this.legal;
+    if (!la || this.note() || this.staged()) return '';
+    if (this.mode.k === 'stack') return 'Stack units';
+    if (this.mode.k === 'moveEquip') return 'Move Equipment';
+    if (this.mode.k === 'target') return this.view!.defs[this.mode.play.cardId]!.name;
+    switch (la.prompt.kind) {
+      case 'main': return 'Play your cards';
+      case 'declareAttackers': return '';
+      case 'declareBlockers': return 'Choose blockers';
+      case 'priority': return ((la.prompt.info ?? {}) as { stack?: unknown[] }).stack?.length ? 'Respond?' : la.prompt.allowed === 'powers' ? 'Play a Power card?' : 'Play a Trap?';
+      default: return this.modal ? '' : la.prompt.label;
+    }
+  }
+
   hint(): string {
     const la = this.legal;
     if (!la) return '';
     const m = this.mode;
+    if (this.staged()) return '';
     if (m.k === 'target') {
       const ts = m.play.targets ?? [];
       const labs = ts.some((t) => t.startsWith('lab:'));
       const cus = ts.some((t) => this.view!.cards[t]?.zone === 'cus');
       const where = cus ? 'Pick one of your Creation Units below' : labs ? 'Click a glowing unit, or pick a Lab below' : 'Click a glowing unit';
-      return `${where} for ${this.view!.defs[m.play.cardId]!.name}. Esc to cancel.`;
+      return `${where}.`;
     }
     if (m.k === 'moveEquip') return 'Choose the unit to move the Equipment to.';
     if (m.k === 'stack') return m.first ? 'Choose the unit to stack with (one Cyborg + one non-Cyborg).' : 'Click a unit to stack, or a stack to split it.';
     const info = (la.prompt.info ?? {}) as any;
     switch (la.prompt.kind) {
       case 'main':
-        return la.plays.length ? 'Play cards from your hand, manage Equipment, then go to Battle.' : 'Nothing affordable to play. Go to Battle when ready.';
+        return la.plays.length ? '' : 'Nothing you can afford this turn.';
       case 'declareAttackers':
         return la.attack!.targets.length > 1
-          ? 'Drag a unit onto an opponent, or pick an opponent and click units. Click the place above an attacker to change who it goes for.'
-          : 'Click units to send them forward; click again to call them back. A stack attacks as one.';
+          ? this.attackSel.size ? '' : 'Drag a unit onto an opponent, or pick one here first.'
+          : '';
       case 'declareBlockers':
-        return la.block!.attackers.length > 1 ? 'Drag a unit to the attacker it should block, or click the unit and then the attacker. One defender per attacker.' : 'Click a unit to block with it, or let the attack through.';
+        return this.blockSel.size ? '' : la.block!.attackers.length > 1 ? 'Drag a unit to the attacker it should stop.' : 'Click a unit to block with it.';
       case 'priority': {
         const stack = (info.stack ?? []) as { cardId: string; controller: number; target: string | null }[];
         const top = stack[stack.length - 1];
         if (top) {
           const tn = top.target ? this.view!.defs[this.view!.cards[top.target]?.cardId ?? '']?.name : null;
-          return `${this.names(top.controller)} played ${this.view!.defs[top.cardId]?.name}${tn ? ` on ${tn}` : ''}. Respond with a Trap, or pass to let it resolve.`;
+          return `${this.names(top.controller)} played ${this.view!.defs[top.cardId]?.name}${tn ? ` on ${tn}` : ''}.`;
         }
-        return la.prompt.allowed === 'powers' ? 'You may play Power cards and Traps, or pass.' : la.plays.length ? 'You may play a Trap now, or pass.' : 'Nothing to play — pass.';
+        return la.plays.length ? '' : 'You have nothing to play.';
       }
       default:
-        return la.prompt.label;
+        return '';
     }
   }
 
@@ -625,7 +642,7 @@ export class Controller {
     if (!la) return [];
     const m = this.mode;
     const out: ActionButton[] = [];
-    if (m.k !== 'none') out.push({ label: 'Cancel', onClick: () => this.cancel(), key: 'Esc' });
+    if (m.k !== 'none' && !this.staged()) out.push({ label: 'Cancel', onClick: () => this.cancel(), key: 'Esc' });
     // Targets that are not cards on the board: a player's Lab ("lab:<seat>") or one of your
     // Creation Units (Resource Fortification). One button each (Creation Units: one per type).
     if (m.k === 'target' && m.play.targets) {

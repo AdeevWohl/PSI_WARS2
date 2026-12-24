@@ -137,9 +137,9 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'CardDiscarded':
       return { text: `${who(e.seat)} discard${e.seat === viewer ? '' : 's'} ${n.cardName(e.cardId)}.`, kind: 'big' };
     case 'UnitRevived': {
-      const m = e.mods as { cyber: number; psionic: number; physical: number };
-      const parts = (['physical', 'cyber', 'psionic'] as const).filter((k) => m[k]).map((k) => `${m[k] > 0 ? '+' : ''}${m[k]} ${k[0]!.toUpperCase()}${k.slice(1)}`);
-      return { text: `${who(e.seat)} brought ${n.cardName(e.cardId)} back into play (${parts.join(', ')}).`, kind: 'big' };
+      const m = (e.mods ?? {}) as { cyber?: number; psionic?: number; physical?: number }; // none: it returns as printed
+      const parts = (['physical', 'cyber', 'psionic'] as const).filter((k) => m[k]).map((k) => `${m[k]! > 0 ? '+' : ''}${m[k]} ${k[0]!.toUpperCase()}${k.slice(1)}`);
+      return { text: `${who(e.seat)} brought ${n.cardName(e.cardId)} back into play${parts.length ? ` (${parts.join(', ')})` : ''}.`, kind: 'big' };
     }
     case 'ResourceFortified':
       return { text: `${who(e.seat)} fortified a Creation Unit.` };

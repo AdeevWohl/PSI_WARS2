@@ -24,8 +24,7 @@ import type { Tutorial } from './tutorial';
 
 const PHASES = ['replenish', 'draw', 'creation', 'battle', 'cleanup'] as const;
 const PHASE_LABEL = { replenish: 'Replenish', draw: 'Draw', creation: 'Create', battle: 'Battle', cleanup: 'Cleanup' };
-const STEPS = ['declareAttackers', 'declareBlockers', 'power', 'cyborg', 'determination'] as const;
-const STEP_LABEL: Record<string, string> = { declareAttackers: '1 · Attackers', declareBlockers: '2 · Defenders', power: '3 · Power cards', cyborg: '4 · Cyborg abilities', determination: '5 · Battle determination' };
+const STEP_LABEL: Record<string, string> = { declareAttackers: 'attackers', declareBlockers: 'blockers', power: 'Power cards', cyborg: 'Cyborg abilities', determination: 'dice' };
 
 export interface GameScreenOpts {
   onExit: () => void;
@@ -57,10 +56,15 @@ export class GameScreen {
   private namer: Namer;
   private viewer: Seat | null;
   private curtainFor: Seat | null = null;
-  private turnBox = h('div', { class: 'turn-box panel' });
-  private promptBox = h('div', { class: 'prompt-box panel', 'aria-live': 'polite' });
+  private turnBox = h('div', { class: 'turn-box' });
+  private promptBox = h('div', { class: 'prompt-box', 'aria-live': 'polite' });
+  /** What to do now: the only panel always on screen. */
+  private dock = h('aside', { class: 'dock' }, h('div', { class: 'dock-panel' }, this.turnBox, this.promptBox));
   private breakdownHost = h('div');
-  private logEl = h('div', { class: 'log panel', role: 'log', 'aria-label': 'Battle log' });
+  private logEl = h('div', { class: 'log', role: 'log', 'aria-label': 'Battle log' });
+  /** Last battle and log: there when asked for. */
+  private history = h('aside', { class: 'history panel', 'aria-label': 'History' }, this.breakdownHost, this.logEl);
+  private historyBtn = h('button', { class: 'btn small ghost history-btn', title: 'Battle log and last battle (H)', 'aria-expanded': 'false', onclick: () => this.toggleHistory() }, 'History');
   private layer = h('div', { class: 'anim-layer', 'aria-hidden': 'true' });
   private tethers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   private aim = new Aim();
@@ -114,8 +118,7 @@ export class GameScreen {
     });
     this.tethers.classList.add('tether-layer');
     const menuBtn = h('button', { class: 'btn small ghost game-menu-btn', 'aria-label': 'Game menu', onclick: () => this.openMenu() }, '☰ Menu');
-    const side = h('aside', { class: 'side' }, h('div', { class: 'side-top' }, menuBtn), this.turnBox, this.breakdownHost, this.logEl, this.promptBox);
-    this.el = h('div', { class: 'game-screen' }, this.board.root, side, this.tethers, this.fx.canvas, this.layer, this.aim.el, this.preview.el);
+    this.el = h('div', { class: 'game-screen' }, this.board.root, this.dock, h('div', { class: 'corner' }, this.historyBtn, menuBtn), this.history, this.tethers, this.fx.canvas, this.layer, this.aim.el, this.preview.el);
     const bg = artUrl('ui/menu-bg', '1920');
     if (bg) this.el.style.setProperty('--menu-bg', `url(${bg})`);
     this.controller = new Controller(this.el, (cmd) => this.send(cmd), () => this.refreshMoving(), (s) => this.nameOf(s));
@@ -136,6 +139,7 @@ export class GameScreen {
         this.namer.learnEvent(ev);
         return eventLine(ev, (s) => this.nameOf(s), this.namer, this.lastView?.viewer ?? null, 'normal');
       },
+      captionHost: this.dock,
       arena: () => this.arena,
     });
     if (opts.aiSeed) this.aiRng = seedRng(opts.aiSeed);
@@ -238,7 +242,6 @@ export class GameScreen {
       : [h('button', { class: 'btn', onclick: () => this.controller.cancel() }, 'Cancel — back to hand')];
     const stage = h('div', { class: `spell-stage${st.chosen ? ' locked' : ''}`, dataset: { key } },
       h('div', { class: 'ss-card' }, card),
-      h('div', { class: 'ss-name' }, def.name),
       h('div', { class: 'ss-text' }, st.chosen ? `Target: ${tName}` : 'Hover to aim · click a target'),
       h('div', { class: 'ss-actions' }, ...actions));
     this.el.appendChild(stage);
@@ -263,6 +266,7 @@ export class GameScreen {
   destroy(): void {
     if (this.timer) clearInterval(this.timer.id);
     clearTimeout(this.aiTimer);
+    clearTimeout(this.hoverTimer);
     this.unsub();
     this.unsubSettings();
     this.tl.skip();
@@ -289,6 +293,7 @@ export class GameScreen {
     const s = settings();
     this.loadArena();
     this.preview.enabled = s.zoomOnHover;
+    this.el.classList.toggle('zoom', s.zoomOnHover);
     this.preview.size = s.zoomSize;
     if (!this.playing) this.render();
   }
@@ -662,8 +667,8 @@ export class GameScreen {
 
   /** Commander halos + tethers to the units receiving the bonus; danger rim on likely losers. */
   private decorateExtras(view: GameView): void {
-    // "Waiting for …" on the area of whoever must decide (not you), so a pause is never a mystery.
-    for (const p of view.players) {
+    // Several opponents: mark the area of whoever must decide. With one, the action box says it.
+    if (view.players.length > 2) for (const p of view.players) {
       const area = this.board.areaFor(p.seat)?.root;
       if (!area) continue;
       area.querySelector(':scope > .wait-pill')?.remove();
@@ -724,7 +729,7 @@ export class GameScreen {
     }
   }
 
-  /** Turn order, always visible: every seat in play order, the active one marked, HP shown. */
+  /** 3-4 players: every seat in play order, the active one marked. */
   private turnOrder(view: GameView): HTMLElement {
     const n = view.players.length;
     const kids: Node[] = [];
@@ -736,9 +741,9 @@ export class GameScreen {
       kids.push(h('div', {
         class: `to-chip${seat === view.turn.active ? ' active' : ''}${p.eliminated ? ' out' : ''}${name.endsWith('(offline)') ? ' offline' : ''}`,
         style: { '--seat-color': SEAT_COLORS[seat] } as any,
-        title: `${name}${seat === view.turn.active ? ' — taking their turn' : ''}${p.eliminated ? ' — out' : ''}`,
+        title: `${name}, ${Math.max(0, p.labHP)} HP${seat === view.turn.active ? ' — taking their turn' : ''}${p.eliminated ? ' — out' : ''}`,
         role: 'listitem',
-      }, h('span', { class: 'to-name' }, name.replace(' (offline)', '')), h('span', { class: 'to-hp' }, p.eliminated ? 'out' : `${Math.max(0, p.labHP)} HP`)));
+      }, h('span', { class: 'to-name' }, name.replace(' (offline)', ''))));
     }
     return h('div', { class: 'turn-order', role: 'list', 'aria-label': 'Turn order' }, ...kids);
   }
@@ -746,20 +751,20 @@ export class GameScreen {
   private renderSide(view: GameView, legal: LegalView | null): void {
     const act = view.turn.active;
     const pi = PHASES.indexOf(view.phase as any);
-    const si = STEPS.indexOf(view.step as any);
-    this.turnBox.replaceChildren(
-      h('div', { class: 'turn-line' }, h('span', { class: 'who', style: { color: SEAT_COLORS[act] } }, act === view.viewer ? 'Your turn' : `${whose(this.nameOf(act))} turn`), h('span', { class: 'dim' }, `Turn ${view.turn.number}`)),
-      h('div', { class: 'phases', role: 'list', 'aria-label': 'Phases' }, ...PHASES.map((ph, i) => h('div', { class: `phase${i === pi ? ' now' : i < pi ? ' done' : ''}`, role: 'listitem', 'aria-current': i === pi ? 'step' : undefined }, PHASE_LABEL[ph]))),
-      h('div', { class: 'steps', 'aria-hidden': 'true', style: { visibility: view.phase === 'battle' ? 'visible' : 'hidden' } }, ...STEPS.map((_, i) => h('span', { class: i === si ? 'now' : i < si ? 'done' : '' }))),
-      h('div', { class: 'step-name' }, view.phase === 'battle' && view.step ? STEP_LABEL[view.step] : ''),
-      this.turnOrder(view),
-    );
+    const step = view.phase === 'battle' && view.step ? STEP_LABEL[view.step] : undefined;
+    this.dock.style.setProperty('--seat-color', SEAT_COLORS[act]!);
+    this.turnBox.replaceChildren(...[
+      h('div', { class: 'turn-line' }, h('span', { class: 'who' }, act === view.viewer ? 'Your turn' : `${whose(this.nameOf(act))} turn`), h('span', { class: 'step-name', title: `Turn ${view.turn.number}` }, pi < 0 ? '' : `${PHASE_LABEL[PHASES[pi]!]}${step ? `: ${step}` : ''}`)),
+      h('div', { class: 'phases', role: 'list', 'aria-label': 'Phases' }, ...PHASES.map((ph, i) => h('div', { class: `phase${i === pi ? ' now' : i < pi ? ' done' : ''}`, role: 'listitem', title: PHASE_LABEL[ph], 'aria-label': PHASE_LABEL[ph], 'aria-current': i === pi ? 'step' : undefined }))),
+      view.players.length > 2 ? this.turnOrder(view) : null,
+    ].filter((x): x is HTMLElement => !!x));
 
     const kids: Node[] = [];
     if (legal) {
-      kids.push(h('div', { class: 'prompt-label' }, legal.prompt.label));
-      const hint = this.controller.hint();
-      kids.push(h('div', { class: 'prompt-hint' }, hint === legal.prompt.label ? 'Choose in the window on the board.' : hint));
+      const title = this.controller.title();
+      const hint = this.controller.note() ? '' : this.controller.hint();
+      if (title) kids.push(h('div', { class: 'prompt-label' }, title));
+      if (hint) kids.push(h('div', { class: 'prompt-hint' }, hint));
       const btns = this.controller.buttons().map((b) =>
         h('button', {
           class: `btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}${b.color ? ' target-chip small' : ''}${b.active ? ' active' : ''}${b.tone ? ` tone-${b.tone}` : ''}`,
@@ -768,17 +773,16 @@ export class GameScreen {
           disabled: b.disabled, onclick: b.onClick,
         }, b.label, b.key ? h('kbd', null, b.key) : null),
       );
-      kids.push(h('div', { class: 'prompt-actions' }, ...btns));
+      if (btns.length) kids.push(h('div', { class: 'prompt-actions' }, ...btns));
       const acts = (legal as { activations?: { uid: string; ability: string; label: string }[] }).activations ?? [];
       if (acts.length) {
         kids.push(h('div', { class: 'prompt-actions abilities', 'aria-label': 'Activated abilities' },
           ...acts.map((a) => h('button', { class: 'btn small', title: a.label, onclick: () => this.controller.activate(a.uid, a.ability) }, `${view.defs[view.cards[a.uid]?.cardId ?? '']?.name ?? 'Ability'}: ${a.label}`))));
       }
-    } else if (view.prompt) {
+    } else if (view.prompt && view.prompt.seat !== view.viewer) {
       const s = view.prompt.seat;
-      kids.push(h('div', { class: 'waiting', style: { '--seat-color': SEAT_COLORS[s] } as any }, h('span', { class: 'dot' }), s === view.viewer ? 'Your decision is next' : `Waiting for ${this.nameOf(s)}…`));
-      kids.push(h('div', { class: 'prompt-hint' }, view.prompt.label));
-    } else if (view.result) {
+      kids.push(h('div', { class: 'waiting', style: { '--seat-color': SEAT_COLORS[s] } as any }, h('span', { class: 'dot' }), `Waiting for ${this.nameOf(s)}…`));
+    } else if (view.result && !this.playing) {
       kids.push(h('div', { class: 'prompt-label' }, 'Game over'));
     }
     this.promptBox.replaceChildren(...kids);
@@ -803,27 +807,38 @@ export class GameScreen {
     }
   }
 
+  private toggleHistory(): void {
+    const open = this.history.classList.toggle('open');
+    this.historyBtn.setAttribute('aria-expanded', String(open));
+    this.historyBtn.classList.toggle('active', open);
+    this.renderLog();
+    this.logEl.scrollTop = this.logEl.scrollHeight;
+  }
+
   private renderLog(): void {
+    if (!this.history.classList.contains('open')) return;
     const visible = this.visibleEvents();
     const viewer = this.lastView?.viewer ?? null;
     const lines = visible.map((e) => eventLine(e, (s) => this.nameOf(s), this.namer, viewer, settings().logVerbosity)).filter((x): x is NonNullable<typeof x> => !!x).slice(-160);
     const atBottom = this.logEl.scrollTop + this.logEl.clientHeight >= this.logEl.scrollHeight - 30;
-    const open = this.logEl.classList.contains('expanded');
-    const toggle = h('button', { class: 'log-toggle', 'aria-expanded': String(open), onclick: () => { this.logEl.classList.toggle('expanded'); this.renderLog(); } }, open ? '▴ less' : '▾ more');
-    this.logEl.replaceChildren(h('h3', null, 'Battle log', toggle), ...lines.map((l) => h('div', { class: `entry${l.kind ? ' ' + l.kind : ''}` }, l.text)));
+    this.logEl.replaceChildren(h('h3', null, 'Battle log'), ...lines.map((l) => h('div', { class: `entry${l.kind ? ' ' + l.kind : ''}` }, l.text)));
     if (atBottom) this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
+  private hoverTimer = 0;
+  /** The full card opens beside the one under the pointer, after a moment's rest on it. */
   private hover(ctx: CardCtx | null, el?: HTMLElement): void {
-    if (!ctx || this.curtainFor !== null || this.drag.active) {
-      this.preview.hide();
-      return;
-    }
-    const view = this.lastView ?? this.source.view(this.viewer);
-    const rect = el?.getBoundingClientRect();
-    const stage = this.el.getBoundingClientRect();
-    const side = rect && rect.left - stage.left < stage.width * 0.32 ? 'right' : 'left';
-    this.preview.show(ctx.def, { stats: view.unitStats[ctx.uid], side });
+    clearTimeout(this.hoverTimer);
+    const busy = () => this.curtainFor !== null || this.drag.active || !!this.controller.aiming;
+    if (!ctx || !el || busy()) return this.preview.hide();
+    const open = () => {
+      if (busy() || !el.isConnected) return this.preview.hide();
+      const view = this.lastView ?? this.source.view(this.viewer);
+      const slot = ctx.zone === 'hand' ? el.closest('.hand-slot') : null;
+      this.preview.show(ctx.def, { stats: view.unitStats[ctx.uid], near: toStage((slot ?? el).getBoundingClientRect()), above: !!slot });
+    };
+    if (this.preview.shown) open();
+    else this.hoverTimer = window.setTimeout(open, ctx.zone === 'hand' ? 60 : 260);
   }
 
   private openDiscard(seat: Seat): void {
@@ -966,6 +981,7 @@ export class GameScreen {
       e.preventDefault();
       return;
     }
+    if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest?.('input, textarea, select, .modal')) return this.toggleHistory();
     if (this.controller.onKey(e)) {
       e.preventDefault();
       this.refresh();

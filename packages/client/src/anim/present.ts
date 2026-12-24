@@ -37,6 +37,8 @@ export interface PresentEnv {
   onEvent: (index: number) => void;
   onBattle: (ev: GameEvent) => void;
   /** Plain-language narration for one event (null = nothing to say). */
+  /** Where the caption goes (default: over the board). */
+  captionHost?: HTMLElement;
   caption?: (ev: GameEvent) => { text: string; kind?: string } | null;
   /** The 3D battlefield, once it has loaded (null = use the flat animations). */
   arena?: () => Arena | null;
@@ -311,10 +313,7 @@ export class Presenter {
     if (att.length && def.length) arena.prepare(attackId, { att, def, friends: beside(f.attSeat), foes: beside(f.defSeat) });
   }
 
-  /** The turn whose first Lab strike has had its close-up. */
-  private struck = -1;
-
-  /** A Lab is hit: the first strike each turn, heavy ones and the last one are shown on the 3D battlefield. */
+  /** The blow that destroys a Lab is shown on the 3D battlefield; every other hit is a quick lunge. */
   private async playStrike(e: GameEvent): Promise<boolean> {
     const arena = this.arena();
     const v = this.view;
@@ -328,9 +327,7 @@ export class Presenter {
       const def = c && v.defs[c.cardId];
       return def?.cardType === 'BattleUnit' ? [{ uid, def, stats: v.unitStats[uid] }] : [];
     });
-    const turn = v.turn.number;
-    if (!arena || !hit || !amount || !units.length || (this.struck === turn && amount < 4 && to > 0)) return false;
-    this.struck = turn;
+    if (!arena || !hit || !amount || !units.length || to > 0) return false;
     const who = v.players.find((p) => p.seat === seat)!;
     const key = `lab:${id}`;
     const near = (v.players.find((p) => p.seat === e.seat)?.lab ?? []).filter((u) => !units.some((x) => x.uid === u)).slice(0, 2).flatMap((uid): ArenaUnit[] => {
@@ -342,8 +339,8 @@ export class Presenter {
     const s = settings();
     try {
       const shown = await arena.play(key, host, null, {
-        dead: new Set(to <= 0 ? ['lab'] : []), hurt: new Map([['lab', amount]]), totals: { att: null, def: null }, lab: { from: Number(hit.hp) + amount, to, amount },
-        dir: seat === this.viewer ? 1 : -1, seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 77 + turn),
+        dead: new Set(['lab']), hurt: new Map([['lab', amount]]), totals: { att: null, def: null }, lab: { from: Number(hit.hp) + amount, to, amount },
+        dir: seat === this.viewer ? 1 : -1, seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 77 + v.turn.number),
       }, {
         speed: 1.12 / this.tl.factor(), shake: { off: 0, subtle: 0.6, full: 1 }[s.shake], amount: { off: 0, reduced: 0.45, full: 1 }[s.particles], volume: sfxVolume(),
         onOutcome: () => {},
@@ -422,7 +419,7 @@ export class Presenter {
     const def = this.view.defs[cardId];
     if (!def) return;
     const W = 280;
-    const cx = (1920 - 392) / 2;
+    const cx = 960;
     const cy = 470;
     const card = createCardEl(null, def, { size: 'lg' });
     updateOverlays(card, def);
@@ -539,21 +536,21 @@ export class Presenter {
 
   private captionEl: HTMLElement | null = null;
 
-  /** The caption strip at the top of the battlefield says what is happening, in words. */
+  /** One line by the action box says what is happening, in words. */
   private narrate(e: GameEvent): void {
     const line = this.env.caption?.(e);
     if (!line) return;
     if (!this.captionEl || !this.captionEl.isConnected) {
       this.captionEl = h('div', { class: 'caption-strip', role: 'status', 'aria-live': 'polite' });
-      this.env.layer.parentElement?.appendChild(this.captionEl);
+      (this.env.captionHost ?? this.env.layer.parentElement)?.prepend(this.captionEl);
     }
     const el = this.captionEl;
     el.textContent = line.text;
     el.classList.toggle('big', line.kind === 'big');
     el.classList.add('show');
-    if (!this.tl.instant) this.tl.animate(el, [{ opacity: 0.2, transform: 'translate(-50%, -6px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: DUR.micro, easing: EASE.outCubic });
+    if (!this.tl.instant) this.tl.animate(el, [{ opacity: 0.2, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: DUR.micro, easing: EASE.outCubic });
     clearTimeout(this.captionTimer);
-    this.captionTimer = window.setTimeout(() => el.classList.remove('show'), 4000);
+    this.captionTimer = window.setTimeout(() => el.classList.remove('show'), 7000);
   }
 
   private captionTimer = 0;
@@ -830,7 +827,7 @@ export class Presenter {
         if (!tl.instant && !this.batch.some((x) => x.type === 'StackResolving' && x.uid === e.source)) {
           const flash = this.temp(h('div', { class: 'screen-flash', style: { '--flash': '#ff6a5a' } as any }));
           tl.done(tl.animate(flash, [{ opacity: 0 }, { opacity: 0.35, offset: 0.2 }, { opacity: 0 }], { duration: 600, fill: 'forwards' })).then(() => flash.remove());
-          const ring = this.temp(h('div', { class: 'shockwave big', style: { left: `${(1920 - 392) / 2}px`, top: '540px', '--glow': '#ff6a5a' } as any }));
+          const ring = this.temp(h('div', { class: 'shockwave big', style: { left: '960px', top: '540px', '--glow': '#ff6a5a' } as any }));
           await tl.done(tl.animate(ring, [{ transform: 'translate(-50%, -50%) scale(0.1)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(9)', opacity: 0 }], { duration: 900, easing: EASE.outCubic, fill: 'forwards' }));
           ring.remove();
         }
@@ -951,7 +948,7 @@ export class Presenter {
         this.aura(el, 'gold');
         this.sfx('spell');
         const r = el ? this.centre(el) : null;
-        const from = r ? { x: r.cx, y: r.cy } : { x: (1920 - 392) / 2, y: 540 };
+        const from = r ? { x: r.cx, y: r.cy } : { x: 960, y: 540 };
         if (!tl.instant) await castSpell(this.spellEnv(), String(e.cardId), Number(e.controller), from, (e.target as string | null) ?? null);
         else await tl.wait(DUR.std);
         return;
@@ -1195,17 +1192,21 @@ export class Presenter {
         const a = anchorsOf(e.target);
         if (!a || tl.instant) return;
         if (await this.playStrike(e)) return;
-        const anims = ((e.units as string[]) ?? []).map((u) => {
+        // Draw back, dash at the Lab, bounce home. The damage lands with the blow, so only the way there is waited for.
+        for (const u of (e.units as string[]) ?? []) {
           const el = this.el(u);
-          if (!el) return null;
+          if (!el) continue;
           const r = this.centre(el);
-          const dx = (a.hp.cx - r.cx) * 0.25;
-          const dy = (a.hp.cy - r.cy) * 0.25;
-          const base = getComputedStyle(el).transform;
-          const bt = base === 'none' ? '' : base;
-          return tl.animate(el, [{ transform: `${bt}` }, { transform: `translate(${dx}px, ${dy}px) ${bt}`, offset: 0.45 }, { transform: `${bt}` }], { duration: 420, easing: EASE.inOutQuart });
-        });
-        await Promise.all(anims.map((x) => tl.done(x)));
+          const at = (k: number, s: number) => `translate(${(a.hp.cx - r.cx) * k}px, ${(a.hp.cy - r.cy) * k}px) scale(${s})`;
+          el.classList.add('lunge');
+          void tl.done(tl.animate(el, [
+            { transform: at(0, 1), easing: EASE.outCubic },
+            { transform: at(-0.06, 1.1), offset: 0.3, easing: EASE.inQuad },
+            { transform: at(0.66, 0.92), offset: 0.52, easing: EASE.outCubic },
+            { transform: at(0, 1) },
+          ], { duration: 760 })).then(() => el.classList.remove('lunge'));
+        }
+        await tl.wait(395);
         return;
       }
       case 'LabDamaged': {
@@ -1226,7 +1227,8 @@ export class Presenter {
             void (hpEl as HTMLElement).offsetWidth;
             hpEl.classList.add('hit');
           }
-          Object.assign(num.style, { left: `${a.hp.cx}px`, top: `${a.hp.cy}px` });
+          // Beside the HP, so both can be read
+          Object.assign(num.style, { left: `${a.hp.cx + 120}px`, top: `${a.hp.cy}px` });
           tl.done(tl.animate(num, [{ transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0 }, { transform: 'translate(-50%, -80%) scale(1.5)', opacity: 1, offset: 0.2 }, { transform: 'translate(-50%, -260%) scale(1)', opacity: 0 }], { duration: 1100, easing: EASE.outQuint, fill: 'forwards' })).then(() => num.remove());
           this.env.fx.burst(a.hp.cx, a.hp.cy, { color: '#ff4d6d', count: 14 + amount * 4, speed: 3 });
         }

@@ -200,7 +200,8 @@ export class Board {
     const v = this.view;
     const p = v.players[a.seat]!;
     a.root.classList.toggle('active-turn', v.turn.active === a.seat);
-    a.root.classList.toggle('eliminated', p.eliminated);
+    // Not before the blow that does it has landed
+    a.root.classList.toggle('eliminated', p.eliminated && (this.hpOverride.get(a.seat) ?? 0) <= 0);
     a.name.textContent = p.name + (v.turn.active === a.seat ? '' : '');
     const hp = this.hpOverride.get(a.seat) ?? p.labHP;
     a.hp.textContent = String(Math.max(hp, 0));
@@ -241,8 +242,8 @@ export class Board {
             fort ? h('span', { class: 'cu-shield', 'aria-hidden': 'true' }, '🛡') : null,
             h('img', { class: 'cu-art', src: artUrl(CU_ART[t], 'sm') ?? '', alt: '' }),
             h('span', { class: 'cu-shape', 'aria-hidden': 'true' }),
-            h('span', { class: 'cu-count' }, String(uids.length)),
-            h('span', { class: 'cu-ready' }, `${ready} ready`),
+            h('span', { class: 'cu-count' }, String(ready)),
+            h('span', { class: 'cu-ready' }, `/${uids.length}`),
           ),
         );
       }
@@ -273,8 +274,10 @@ export class Board {
     }
     // Many units: smaller cards rather than a cramped row
     const count = done.size;
-    const width = this.root.dataset.opponents === '1' ? (mine ? 1420 : 960) : 0;
-    if (width) a.units.style.setProperty('--card-w-unit', `${Math.min(134, Math.floor(width / Math.max(1, count)) - 16)}px`);
+    const width = mine ? 1180 : this.root.dataset.opponents === '1' ? 1080 : 0;
+    // Hanging Equipment needs room too, or it ends up under the hand
+    const most = [...done].some((u) => v.cards[u]?.equipment) ? 126 : 148;
+    if (width) a.units.style.setProperty('--card-w-unit', `${Math.min(most, Math.floor(width / Math.max(1, count)) - 16)}px`);
     else a.units.style.removeProperty('--card-w-unit');
     a.units.replaceChildren(...unitKids);
     a.units.classList.toggle('empty', unitKids.length === 0);
@@ -289,7 +292,7 @@ export class Board {
         const el = this.cardEl(u, 'hand', a.seat, seen);
         const s = h('div', { class: 'hand-slot' }, el);
         const t = n <= 1 ? 0 : i / (n - 1) - 0.5;
-        const spread = Math.min(880, 124 * n);
+        const spread = Math.min(880, 142 * n);
         s.style.left = `calc(50% + ${(t * spread).toFixed(1)}px)`;
         s.style.setProperty('--rot', `${(t * Math.min(18, n * 2.4)).toFixed(2)}deg`);
         s.style.setProperty('--lift', `${(Math.abs(t) * Math.abs(t) * 46).toFixed(1)}px`);
@@ -493,8 +496,8 @@ export class Board {
     const cards = lanes.reduce((n, l) => n + Math.max(1, l.units.length * 0.7, l.blockers.length * 0.7), 0);
     // Fighters step forward larger than they stand in the Lab, as far as the lanes (and hanging Equipment) allow
     const has = (side: (l: (typeof lanes)[number]) => string[]) => (lanes.some((l) => side(l).some((u) => v.cards[u]?.equipment)) ? 0.3 : 0);
-    const tall = (462 - 50) / (2 * 1.3807 + has((l) => l.units) + has((l) => l.blockers));
-    this.battlefield.style.setProperty('--card-w-unit', `${Math.floor(Math.min(148, tall, 1420 / Math.max(1, cards) - 34))}px`);
+    const tall = (482 - 42) / (2 * 1.3807 + has((l) => l.units) + has((l) => l.blockers));
+    this.battlefield.style.setProperty('--card-w-unit', `${Math.floor(Math.min(160, tall, 1480 / Math.max(1, cards) - 34))}px`);
     for (const atk of lanes) {
       const attackerIsBottom = atk.seat === bottom;
       const defenderSeat = atk.target;
@@ -515,8 +518,9 @@ export class Board {
         defEl = h('div', {
           class: `socket${open ? ' open' : ''}${choose ? ' choose' : ''}`, dataset: { uid: atk.units[0]! }, style: { '--seat-color': SEAT_COLORS[defenderSeat] } as any,
           ...(open || choose ? { role: 'button', tabindex: '0', onclick: () => this.hooks.socket(atk.units[0]!) } : {}),
+          title: choose ? 'Click to change who it attacks' : undefined,
           'aria-label': `${dmg} damage to ${lab} if unblocked`,
-        } as any, open ? h('span', { class: 'sk-do' }, 'Block here') : h('span', { class: 'sk-do' }, choose ? 'Click to change' : 'Open'), h('b', { class: 'sk-dmg' }, dmg), h('span', { class: 'sk-to' }, `to ${lab}`));
+        } as any, h('b', { class: 'sk-dmg' }, dmg), h('span', { class: 'sk-to' }, v.players.length > 2 && !open ? `to ${whose(v.players[defenderSeat]!.name)} Lab` : 'damage'), open ? h('span', { class: 'sk-do' }, 'Block') : null);
       }
       const topEl = attackerIsBottom ? defEl : attEl;
       const botEl = attackerIsBottom ? attEl : defEl;

@@ -75,7 +75,7 @@ export class BattleStage {
     const def = c ? this.view.defs[c.cardId] ?? null : null;
     const el = createCardEl(null, def, { size: 'md' });
     if (def) updateOverlays(el, def, { stats: this.view.unitStats[uid] });
-    el.style.setProperty('--w', '190px');
+    el.style.setProperty('--w', '230px');
     return el;
   }
 
@@ -122,7 +122,11 @@ export class BattleStage {
     const att = dice.att as Record<string, any>;
     const def = dice.def as Record<string, any>;
     const resolved = ahead.find((x) => x.type === 'BattleResolved') as Record<string, any> | undefined;
+    // Battles that don't happen take no room
+    const none = (ab: Ability) => (att[ab] ?? null) === null && !ahead.some((x) => x.type === 'Disoriented' && x.auto && x.ability === ab);
+    for (const ab of ['cyber', 'psionic', 'physical'] as const) this.rows[ab].row.classList.toggle('skipped', none(ab));
     for (const ab of ['cyber', 'psionic', 'physical'] as const) {
+      if (none(ab)) continue;
       const r = this.rows[ab];
       for (const k of ['cyber', 'psionic', 'physical'] as const) this.rows[k].row.classList.toggle('active', k === ab);
       r.row.classList.remove('pending');
@@ -135,13 +139,6 @@ export class BattleStage {
         await this.disoriented(auto);
         sfx('disorient');
         await this.tl.wait(1100);
-        continue;
-      }
-      if (att[ab] === null || att[ab] === undefined) {
-        r.note.textContent = `No ${NAME[ab]} battle (both need ${NAME[ab]} 1 or more)`;
-        r.note.classList.add('show');
-        r.row.classList.add('skipped');
-        await this.tl.wait(650);
         continue;
       }
       // Roll this battle's two dice, slowly.
@@ -253,11 +250,7 @@ export class BattleStage {
       const a: Part = att[ab];
       const d: Part = def[ab];
       if (!a || !d) {
-        if (!r.note.classList.contains('show')) {
-          r.note.textContent = winners[ab] ? '' : `No ${NAME[ab]} battle (both need ${NAME[ab]} 1 or more)`;
-          r.note.classList.toggle('show', !winners[ab]);
-          r.row.classList.add('skipped');
-        }
+        if (!winners[ab] && !r.note.classList.contains('show')) r.row.classList.add('skipped');
         r.row.classList.remove('pending');
         if (winners[ab]) r.row.classList.add(`won-${winners[ab]}`);
         continue;

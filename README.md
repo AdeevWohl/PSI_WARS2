@@ -42,7 +42,7 @@ New players: **How to Play → Start the tutorial** is a guided game against an 
 | To | Mouse / touch | Keyboard |
 |---|---|---|
 | Play a card, pick an attacker, blocker or target | Click or tap it, or drag it where it goes | **Tab** or the arrow keys to reach a card, then **Enter** |
-| Main action (Go to Battle, Attack, Confirm, Pass…) | The highlighted button in the side panel | **Space** or **Enter** |
+| Main action (Go to Battle, Attack, Confirm, Pass…) | The highlighted button in the action box (bottom right) | **Space** or **Enter** |
 | Cancel a half-made choice | Click the selected card again, or **Cancel** | **Esc** |
 | Read a card in full | Hover over it (or focus it with the keyboard) | **Tab** to it |
 | Skip the current animation | Click anywhere | **Space**, **Enter** or **Esc** |
