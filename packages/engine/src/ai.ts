@@ -306,10 +306,36 @@ class Brain {
           if (!this.v.battle && myAttackers >= 2 && enemy.length) return { score: 2 + this.unitValue(byValue(enemy)[0]!) * 0.5, target: byValue(enemy)[0]! };
           return { score: -Infinity, target: null };
         }
+        case 'ForceMutation': {
+          // Best as a surprise in a fight; otherwise on the Creature most worth keeping.
+          const gain = (u: string) => this.pumpGain(u, { physical: 1 });
+          const fighting = [...mine].sort((a, b) => gain(b) - gain(a))[0];
+          if (fighting && gain(fighting) > 0.5) return { score: 3.5 + gain(fighting), target: fighting };
+          const keep = byValue(mine)[0];
+          return !this.v.battle && keep ? { score: 1.5, target: keep } : { score: -Infinity, target: null };
+        }
+        case 'SplitStack': {
+          // Save the better half when the Stack is likely to lose.
+          let best: { score: number; target: string | null } = { score: -Infinity, target: null };
+          for (const a of (this.v.battle?.attacks ?? []).filter((x) => x.status === 'pending' && x.blockers.length)) {
+            const att = a.seat === this.me;
+            const us = att ? a.units : a.blockers;
+            const them = att ? a.blockers : a.units;
+            if (us.length !== 2 || !mine.includes(us[0]!)) continue;
+            const o = odds(this.rules, this.v.config.diceVariant, this.fighterStrength(us, att), this.fighterStrength(them, !att));
+            const lose = att ? o.attDestroyed : o.defDestroyed;
+            const saved = byValue(us)[0]!;
+            if (lose > 0.3) best = { score: 3 + this.unitValue(saved) * lose, target: us.find((u) => u !== saved)! };
+          }
+          return best;
+        }
+        case 'Gamble':
         case 'PowerRoll':
         case 'StackBuff': {
-          const t = mine.find(engaged);
-          return t ? { score: 3.5, target: t } : { score: -Infinity, target: null };
+          const up = e.effect === 'StackBuff' ? e.params : { physical: e.effect === 'Gamble' ? 1.5 : 1 };
+          const gain = (u: string) => this.pumpGain(u, up);
+          const t = [...mine].sort((a, b) => gain(b) - gain(a))[0];
+          return t && gain(t) > 0.8 ? { score: 3 + gain(t), target: t } : { score: -Infinity, target: null };
         }
         case 'CannibalInstinct': {
           // Lethal: an unblocked attacker plus the best spare body's Physical reaches the defender's Lab HP.
@@ -322,8 +348,15 @@ class Brain {
             const dmg = this.fighterStrength(a.units, true).physical + gain;
             if (spare.length && dmg >= this.v.players[a.target]!.labHP) return { score: 200, target: t };
           }
-          const t = byValue(mine.filter(engaged))[0];
-          return t ? { score: 4, target: t } : { score: -Infinity, target: null };
+          // Otherwise only when the fight gained is worth more than the body eaten.
+          let best: { score: number; target: string | null } = { score: -Infinity, target: null };
+          for (const t of mine.filter(engaged)) {
+            const spare = byValue(this.v.players[this.me]!.lab.filter((u) => u !== t && !engaged(u) && ['Creature', 'Cyborg'].includes(this.def(u).unitType ?? ''))).pop();
+            if (!spare) continue;
+            const net = this.pumpGain(t, { physical: this.strength(spare, false).physical }) - this.unitValue(spare) * 0.8;
+            if (net > 0.5 && 3 + net > best.score) best = { score: 3 + net, target: t };
+          }
+          return best;
         }
         case 'DepleteUnit': {
           // Parasitic Snare: knock an engaged enemy out of its fight, or a ready blocker before we attack.
@@ -335,8 +368,15 @@ class Brain {
           return { score: -Infinity, target: null };
         }
         case 'SignalJam': {
-          const t = enemy.find((u) => engaged(u) && this.def(u).effects.some((x) => ['LockOn', 'PayBoost', 'TargetingNode', 'NomisBoost', 'Intercept'].includes(x.effect)));
-          return t ? { score: 3, target: t } : { score: -Infinity, target: null };
+          // Worth it against a pumped fighter, or one whose ability decides the fight.
+          const value = (u: string) => {
+            const c = this.v.cards[u]!;
+            const up = Math.max(0, c.tempMods.physical) * 2 + Math.max(0, c.tempMods.psionic) + Math.max(0, c.tempMods.cyber);
+            const key = this.def(u).effects.some((x) => ['LockOn', 'PayBoost', 'ModifyRollTable', 'MorphicShift', 'SelfShift', 'CalibrateSelf', 'MarrowMutation', 'MutateOnPsiLoss', 'Hatch', 'Feeding', 'StatBonus'].includes(x.effect));
+            return up + (key ? 2 : 0);
+          };
+          const t = [...enemy.filter(engaged)].sort((a, b) => value(b) - value(a))[0];
+          return t && value(t) >= 2 ? { score: 2 + value(t), target: t } : { score: -Infinity, target: null };
         }
         case 'Restrict':
         case 'TrapUnit': {
@@ -346,6 +386,28 @@ class Brain {
       }
     }
     return { score: this.powerScore(d), target: null };
+  }
+
+  /** How much a boost to `u` improves its current fight (or its Lab damage), in unit-value points. */
+  private pumpGain(u: string, up: { physical?: number; psionic?: number; cyber?: number }): number {
+    const a = (this.v.battle?.attacks ?? []).find((x) => x.status === 'pending' && (x.units.includes(u) || x.blockers.includes(u)));
+    if (!a) return 0;
+    const att = a.units.includes(u);
+    const phys = up.physical ?? 0;
+    if (!a.blockers.length) {
+      const hp = this.v.players[a.target]!.labHP;
+      return hp <= this.fighterStrength(a.units, true).physical + phys && hp > this.fighterStrength(a.units, true).physical ? 100 : phys * 0.8;
+    }
+    const us = att ? a.units : a.blockers;
+    const them = att ? a.blockers : a.units;
+    const mine = this.fighterStrength(us, att);
+    const theirs = this.fighterStrength(them, !att);
+    const val = (xs: string[]) => xs.reduce((s, x) => s + this.unitValue(x), 0);
+    const ev = (s: SideStrength) => {
+      const o = odds(this.rules, this.v.config.diceVariant, att ? s : theirs, att ? theirs : s);
+      return (att ? o.defDestroyed : o.attDestroyed) * val(them) - (att ? o.attDestroyed : o.defDestroyed) * val(us);
+    };
+    return ev({ ...mine, physical: mine.physical + phys, psionic: mine.psionic + (up.psionic ?? 0), cyber: mine.cyber + (up.cyber ?? 0) }) - ev(mine);
   }
 
   private bestFortifyTarget(targets: string[]): string {
@@ -701,7 +763,7 @@ class Brain {
       if (d.cardType === 'Power' && info.point === 'battlePower') {
         const e = d.effects.find((x) => x.trigger === 'OnPlay');
         // v0.4 combat Pulses: pump an engaged unit, cannibalize for a burst, jam, disable or ping.
-        if (e && ['PowerRoll', 'StackBuff', 'CannibalInstinct', 'DamageTargets', 'DisableTargets', 'SignalJam', 'DepleteUnit'].includes(e.effect) && pending.length) {
+        if (e && ['PowerRoll', 'Gamble', 'ForceMutation', 'SplitStack', 'StackBuff', 'CannibalInstinct', 'DamageTargets', 'DisableTargets', 'SignalJam', 'DepleteUnit'].includes(e.effect) && pending.length) {
           const pick = this.powerPick(d, p.targets);
           if (pick.score >= 3 && pick.target) return this.playCmd(p.uid, pick.target, this.pickPayment(p.payments, p.suggested));
         }

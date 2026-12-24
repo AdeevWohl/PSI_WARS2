@@ -230,6 +230,8 @@ export interface Resolution {
   decided?: Record<string, string | null>;
   /** v0.4: Lock-On units already used in this engagement. */
   lockUsed?: string[];
+  /** v0.5 Lock-On: sides whose Physical die is fixed on face 1. */
+  locked?: string[];
   /** v0.4: calibrated dice: "att:physical" etc. */
   calibrated?: string[];
   /** v0.4: ability rolls done this engagement (uid:purpose). */

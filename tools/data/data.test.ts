@@ -19,7 +19,7 @@ describe('cards.json', () => {
     const c = (id: string) => byId.get(id);
     expect(c('BU_DSH').name).toBe('Vesper Ripper');
     expect(c('BU_LS').cost).toEqual({ G: 0, B: 1, R: 2, P: 0, W: 0 });
-    expect(c('BU_LS').stats).toEqual({ cyber: 0, psionic: 3, physical: 2 });
+    expect(c('BU_LS').stats).toEqual({ cyber: 0, psionic: 2, physical: 2 }); // v0.5 rebalance
     expect(c('EQ_KA').cost).toEqual({ G: 0, B: 0, R: 0, P: 0, W: 1, choice: [['R', 'P'], ['R', 'P']], burnPool: ['R', 'P'] });
     expect(c('EQ_KA').equip.moveCost).toEqual({ G: 0, B: 0, R: 0, P: 0, W: 0, choice: [['R', 'P']] });
     expect(c('PW_EM').cost.burnPool).toEqual(['G', 'B', 'R', 'P']);

@@ -22,7 +22,9 @@ export function eligibleAttackers(s: GameState, seat: Seat): string[] {
     if (seen.has(uid)) continue;
     const units = fighterUnits(s, uid);
     units.forEach((u) => seen.add(u));
-    if (units.every((u) => !card(s, u).depleted && !isDisabled(s, u) && !isRestricted(s, u, 'attack'))) out.push(uid);
+    // Scrap Hulk has no engine: it only attacks while equipped or carried in a Stack.
+    const stuck = units.length === 1 && !card(s, uid).equipment && defOf(s, uid).effects.some((x) => x.effect === 'DeadWeight');
+    if (!stuck && units.every((u) => !card(s, u).depleted && !isDisabled(s, u) && !isRestricted(s, u, 'attack'))) out.push(uid);
   }
   return out;
 }
@@ -333,7 +335,8 @@ register('fight', (ctx, t) => {
       }
       // v0.4 Calibrate: a decided die is a fixed +2 with no icons (side 0); no random number is consumed.
       const cal = new Set(r.calibrated ?? []);
-      const die = (side: 'att' | 'def', ab: Ability): DieRoll => (cal.has(`${side}:${ab}`) ? { side: 0, obliterated: false, history: [0] } : newRoll(rollSide(ctx)));
+      const locked = new Set(r.locked ?? []);
+      const die = (side: 'att' | 'def', ab: Ability): DieRoll => (ab === 'physical' && locked.has(side) ? { side: 1, obliterated: false, history: [1] } : cal.has(`${side}:${ab}`) ? { side: 0, obliterated: false, history: [0] } : newRoll(rollSide(ctx)));
       const roll = (side: 'att' | 'def', ab: 'cyber' | 'psionic') => (r.occurs![ab] ? die(side, ab) : null);
       const att: SideDice = { cyber: roll('att', 'cyber'), psionic: roll('att', 'psionic'), physical: die('att', 'physical') };
       const def: SideDice = { cyber: roll('def', 'cyber'), psionic: roll('def', 'psionic'), physical: die('def', 'physical') };
@@ -386,8 +389,8 @@ register('fight', (ctx, t) => {
       }
       // A calibrated Physical die has no numeric face and is never re-rolled.
       r.rerollsLeft = {
-        att: att.physical.side === 0 ? 0 : (dieReroll(s, 'cyber', att.cyber) ? 1 : 0) + (dieReroll(s, 'psionic', att.psionic) ? 1 : 0),
-        def: def.physical.side === 0 ? 0 : (dieReroll(s, 'cyber', def.cyber) ? 1 : 0) + (dieReroll(s, 'psionic', def.psionic) ? 1 : 0),
+        att: att.physical.side === 0 || locked.has('att') ? 0 : (dieReroll(s, 'cyber', att.cyber) ? 1 : 0) + (dieReroll(s, 'psionic', att.psionic) ? 1 : 0),
+        def: def.physical.side === 0 || locked.has('def') ? 0 : (dieReroll(s, 'cyber', def.cyber) ? 1 : 0) + (dieReroll(s, 'psionic', def.psionic) ? 1 : 0),
       };
       push(ctx, { ...self, stage: 'rerollAtt' });
       return;

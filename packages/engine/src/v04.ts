@@ -116,7 +116,7 @@ function rollOutcome(s: GameState, uid: string, purpose: string, side: number): 
     if (!e) return out;
     add(e.params.stat as Ability, v);
     switch (e.params.rider) {
-      case 'lowPhysical': if (v <= 2) add('physical', 1); break;
+      case 'lowPhysical': if (v <= 2) add('physical', Number(e.params.riderAmount ?? 1)); break;
       case 'face6Physical': if (side === 6) add('physical', 1); break;
       case 'apex': if (v <= 2) add('physical', 2); else if (v >= 4) add('psionic', 1); break;
     }
@@ -130,6 +130,16 @@ function rollOutcome(s: GameState, uid: string, purpose: string, side: number): 
 const outcomeValue = (o: Partial<Record<Ability, number>>) => (o.physical ?? 0) * 1.5 + (o.cyber ?? 0) + (o.psionic ?? 0);
 
 interface Locker { uid: string; cost: Cost }
+
+/** Grid Marshal in Scan mode gives Lock-On to every Robot its controller has. */
+function scanCost(s: GameState, u: string): Cost | null {
+  if (defOf(s, u).unitType !== 'Robot') return null;
+  for (const m of player(s, card(s, u).owner).lab) {
+    const pe = defOf(s, m).effects.find((x) => x.effect === 'ProtocolLockOn');
+    if (pe && card(s, m).protocol === pe.params.mode && canUseAbilities(s, m)) return costOfParam(pe.params.cost);
+  }
+  return null;
+}
 
 /** Units that may Lock-On the ability roll of `roller` in its blocked engagement. */
 export function lockOnCandidates(s: GameState, roller: string, attackId: string | null): Locker[] {
@@ -146,8 +156,7 @@ export function lockOnCandidates(s: GameState, roller: string, attackId: string 
     let c: Cost | null = null;
     const e = effectOf(s, u, 'LockOn');
     if (e) c = costOfParam(e.params.cost);
-    const pe = defOf(s, u).effects.find((x) => x.effect === 'ProtocolLockOn');
-    if (!c && pe && card(s, u).protocol === pe.params.mode) c = costOfParam(pe.params.cost);
+    if (!c) c = scanCost(s, u);
     if (!c) continue;
     if (!canAfford(s, card(s, u).owner, c)) continue;
     out.push({ uid: u, cost: c });
@@ -262,8 +271,9 @@ function finishAbilityRoll(ctx: Ctx, uid: string, purpose: string, side: number,
     if (!e) return;
     const stat = (e.params.stat ?? 'physical') as Ability;
     const delta = Number(e.params.bySide?.[String(side)] ?? 0);
-    addMod(ctx, uid, stat, delta, 'temp', uid, `${defOf(s, uid).name} ability roll`);
+    // The roll first, then the strength it changes (the screen follows this order).
     emit(ctx, { type: 'RollModified', uid, cardId: c.cardId, stat, side, value: v, delta, locked });
+    addMod(ctx, uid, stat, delta, 'temp', uid, `${defOf(s, uid).name} ability roll`);
   }
 }
 
@@ -346,6 +356,19 @@ function calibrateScore(s: GameState, atk: Attack, side: 'att' | 'def', die: Abi
   return (calWin - rollWin) / 36 * 4;
 }
 
+/** How much locking the enemy Physical die on face 1 improves this side's chances. */
+function lockScore(s: GameState, atk: Attack, side: 'att' | 'def'): number {
+  const mine = side === 'att' ? atk.units : atk.blockers;
+  const theirs = side === 'att' ? atk.blockers : atk.units;
+  const t = s.rules.dice[s.config.diceVariant].physical;
+  const my = fighterStrength(s, mine, 'physical', side === 'att');
+  const op = fighterStrength(s, theirs, 'physical', side !== 'att');
+  const faces = [1, 2, 3, 4, 5, 6].map((f) => t[String(f)]!.bonus);
+  let gain = 0;
+  for (const a of faces) for (const b of faces) gain += Math.sign(my + a - op - faces[0]!) - Math.sign(my + a - op - b);
+  return gain / 36 * 3 - 0.5;
+}
+
 export function beforeDiceOptions(s: GameState, atk: Attack, r: Resolution): BeforeOpt[] {
   const out: BeforeOpt[] = [];
   const decided = r.decided ?? {};
@@ -401,8 +424,6 @@ export function beforeDiceOptions(s: GameState, atk: Attack, r: Resolution): Bef
       if (!canUseAbilities(s, u)) continue;
       const cs = effectOf(s, u, 'CalibrateSelf');
       if (cs && (!cs.params.whenDefending || side === 'def')) sources.push({ die: cs.params.die, uid: u });
-      const pg = defOf(s, u).effects.find((x) => x.effect === 'ProtocolCalibrate');
-      if (pg && card(s, u).protocol === pg.params.mode && (!pg.params.whenDefending || side === 'def')) sources.push({ die: pg.params.die, uid: u });
       if (card(s, u).flags?.convergeCal) sources.push({ die: 'physical', uid: u });
     }
     // Davileam Precision: one Robot under your control may Calibrate its Physical die each Battle phase.
@@ -411,17 +432,42 @@ export function beforeDiceOptions(s: GameState, atk: Attack, r: Resolution): Bef
       if (!pe || card(s, dv).protocol !== pe.params.mode || !canUseAbilities(s, dv) || usedThisTurn(s, `precision:${seat}`)) continue;
       if (units.some((u) => defOf(s, u).unitType === 'Robot')) sources.push({ die: 'physical', uid: dv, key: `precision:${seat}` });
     }
-    // Targeting Node: pay G1, another Robot under your control in this battle Calibrates Cyber.
-    for (const tn of player(s, seat).lab) {
-      const te = effectOf(s, tn, 'TargetingNode');
-      if (!te || !canUseAbilities(s, tn) || isJammed(s, tn) || usedThisTurn(s, `node:${tn}`)) continue;
-      if (!units.some((u) => u !== tn && defOf(s, u).unitType === 'Robot')) continue;
-      const c = costOfParam(te.params.cost);
-      if (canAfford(s, seat, c)) sources.push({ die: 'cyber', uid: tn, cost: c, key: `node:${tn}` });
+    // Grid Marshal's Guard: every defending Robot of that player may Calibrate.
+    for (const gm of player(s, seat).lab) {
+      const pg = defOf(s, gm).effects.find((x) => x.effect === 'ProtocolCalibrate');
+      if (!pg || card(s, gm).protocol !== pg.params.mode || !canUseAbilities(s, gm) || (pg.params.whenDefending && side !== 'def')) continue;
+      if (units.some((u) => defOf(s, u).unitType === 'Robot')) sources.push({ die: pg.params.die, uid: gm });
+    }
+    // Lock-On: pay to fix the enemy's Physical die on face 1 (+1, no icons, no re-roll).
+    const enemySide = side === 'att' ? 'def' : 'att';
+    const enemyUnitsHere = side === 'att' ? atk.blockers : atk.units;
+    if (enemyUnitsHere.length && !(r.locked ?? []).includes(enemySide) && !(r.calibrated ?? []).includes(`${enemySide}:physical`)) {
+      const used = s.battle?.current?.lockUsed ?? [];
+      const lockers: { uid: string; cost: Cost }[] = [];
+      for (const u of units) {
+        if (used.includes(u) || !canUseAbilities(s, u) || isJammed(s, u)) continue;
+        const le = effectOf(s, u, 'LockOn');
+        const lc = le ? costOfParam(le.params.cost) : scanCost(s, u);
+        if (lc && canAfford(s, seat, lc)) lockers.push({ uid: u, cost: lc });
+      }
+      // Targeting Node paints the target for another Robot, from anywhere in the Lab.
+      for (const tn of player(s, seat).lab) {
+        const te = effectOf(s, tn, 'TargetingNode');
+        if (!te || !canUseAbilities(s, tn) || isJammed(s, tn) || usedThisTurn(s, `node:${tn}`)) continue;
+        if (!units.some((u) => u !== tn && defOf(s, u).unitType === 'Robot')) continue;
+        const nc = costOfParam(te.params.cost);
+        if (canAfford(s, seat, nc)) lockers.push({ uid: tn, cost: nc });
+      }
+      const lk = lockers[0];
+      if (lk) add({
+        key: `lock:${side}`, seat, uid: lk.uid, title: `Lock-On (${name(s, lk.uid)})`,
+        text: `Pay ${costLabel(lk.cost)}: the enemy's Physical die is fixed on face 1 (+1, no icons, no re-roll) for this battle. Decide before any die is rolled.`,
+        opts: [{ token: 'yes', label: `Lock their Physical die (${costLabel(lk.cost)})`, score: lockScore(s, atk, side) }],
+      });
     }
     for (const die of ['cyber', 'psionic', 'physical'] as const) {
       const src = sources.find((x) => x.die === die);
-      if (!src) continue;
+      if (!src || (die === 'physical' && (r.locked ?? []).includes(side))) continue;
       if (die !== 'physical' && (fighterStrength(s, units, die, side === 'att') < 1 || fighterStrength(s, side === 'att' ? atk.blockers : atk.units, die, side !== 'att') < 1)) continue;
       add({
         key: `cal:${side}:${die}`, seat, uid: src.uid, title: `Calibrate (${name(s, src.uid)})`,
@@ -483,14 +529,22 @@ function applyBefore(ctx: Ctx, atk: Attack, r: Resolution, o: BeforeOpt, ans: st
       addMod(ctx, ans, 'physical', 1, 'battle', o.uid, label);
       break;
     }
+    case 'lock': {
+      const enemy = a === 'att' ? 'def' : 'att';
+      const te = effectOf(s, o.uid, 'TargetingNode');
+      const le = effectOf(s, o.uid, 'LockOn');
+      const c = te ? costOfParam(te.params.cost) : le ? costOfParam(le.params.cost) : scanCost(s, o.uid);
+      if (!c || !payAbility(ctx, o.seat, c, o.uid)) return;
+      if (te) markUsed(s, `node:${o.uid}`, o.uid);
+      else s.battle!.current!.lockUsed = [...(s.battle!.current!.lockUsed ?? []), o.uid];
+      r.locked = [...(r.locked ?? []), enemy];
+      const target = (enemy === 'att' ? atk.units : atk.blockers)[0]!;
+      emit(ctx, { type: 'LockOn', uid: o.uid, cardId: card(s, o.uid).cardId, seat: o.seat, target, targetCardId: card(s, target).cardId, side: 1, die: 'physical', attackId: atk.id });
+      break;
+    }
     case 'cal': {
       const side = a as 'att' | 'def';
       const die = b as Ability;
-      const te = effectOf(s, o.uid, 'TargetingNode');
-      if (te && die === 'cyber') {
-        if (!payAbility(ctx, o.seat, costOfParam(te.params.cost), o.uid)) return;
-        markUsed(s, `node:${o.uid}`, o.uid);
-      }
       if (defOf(s, o.uid).effects.some((x) => x.effect === 'ProtocolPrecision') && die === 'physical' && !(side === 'att' ? atk.units : atk.blockers).includes(o.uid)) markUsed(s, `precision:${o.seat}`, o.uid);
       r.calibrated = [...(r.calibrated ?? []), `${side}:${die}`];
       emit(ctx, { type: 'Calibrated', attackId: atk.id, side, die, uid: o.uid, cardId: card(s, o.uid).cardId });
@@ -510,7 +564,8 @@ export function afterAttackDeclared(ctx: Ctx): void {
   const tasks: Task[] = [];
   for (const u of attackingUnits) {
     const e = effectOf(s, u, 'WidthBonus');
-    if (e && attackingUnits.filter((x) => x !== u).length >= Number(e.params.others ?? 2)) addMod(ctx, u, 'physical', 1, 'battle', u, name(s, u));
+    const pack = e ? Math.min(Number(e.params.max ?? 1), Math.floor((attackingUnits.length - 1) / Number(e.params.others ?? 2))) : 0;
+    if (pack > 0) addMod(ctx, u, 'physical', pack, 'battle', u, name(s, u));
   }
   for (const u of player(s, seat).lab) {
     if (!canUseAbilities(s, u)) continue;
@@ -529,8 +584,30 @@ export function afterAttackDeclared(ctx: Ctx): void {
       }
     }
   }
+  // Countermeasure Array: a wide attack on its controller is shot at before blockers are chosen.
+  for (const target of new Set(b.attacks.map((a) => a.target))) {
+    const incoming = b.attacks.filter((a) => a.target === target).flatMap((a) => a.units);
+    for (const u of player(s, target).lab) {
+      const cm = effectOf(s, u, 'Countermeasures');
+      if (cm && canUseAbilities(s, u) && incoming.length >= Number(cm.params.min ?? 3)) tasks.push({ k: 'countermeasure', seat: target, source: u, candidates: incoming, left: Number(cm.params.shots ?? 2) });
+    }
+  }
   if (tasks.length) pushSeq(ctx, tasks);
 }
+
+register('countermeasure', (ctx, t) => {
+  const s = ctx.s;
+  const cands = (t.candidates as string[]).filter((u) => s.cards[u]?.zone === 'lab' && selectable(s, u));
+  if (!cands.length || t.left <= 0) return checkVictory(ctx);
+  const ans = answerOf(t);
+  if (ans === undefined) {
+    return decide(ctx, t.seat, `${name(s, t.source)}: fire on the attackers`, `Deal 1 damage to an attacking unit (${t.left} left, each unit once).`,
+      cands.map((u) => { const p = unitStrength(s, u, 'physical', true); return { token: u, label: `${name(s, u)} (Physical ${p})`, score: p <= 1 ? 3 : 1 + p * 0.1 }; }), t, { uid: t.source }, { label: 'Hold fire', score: 0 });
+  }
+  if (!ans || !cands.includes(ans)) return checkVictory(ctx);
+  if (damageUnit(ctx, ans, 1, t.source, 'effect')) removeFromBattle(ctx, ans, 'destroyed');
+  push(ctx, { ...strip(t), candidates: cands.filter((u) => u !== ans), left: t.left - 1 });
+});
 
 /** After blockers: "when blocked" abilities (Jingwa, Mind Leech) and Davileam Guard. */
 register('afterBlockers', (ctx) => {
@@ -639,17 +716,27 @@ export function afterEngagement(ctx: Ctx, t: Task): Task[] {
     const other = side === 'att' ? 'def' : 'att';
     const killed: boolean = side === 'att' ? t.destroyed.def : t.destroyed.att;
     const lostPsi = t.winners.psionic === other;
-    const lostCy = t.winners.cyber === other;
     const survivors = mine.filter((u) => s.cards[u]?.zone === 'lab');
     for (const u of survivors) {
       if (b) (b.survivors ??= {})[u] = lostPsi || !!b.survivors?.[u];
-      if (hasEffect(s, u, 'MutateOnPsiLoss') && lostPsi) addMod(ctx, u, 'psionic', 1, 'mutation', u, `${name(s, u)} Mutation`);
-      if (hasEffect(s, u, 'AlloyUpgrade') && (lostPsi || lostCy)) tasks.push({ k: 'alloy', uid: u, lostCy, lostPsi });
+      // Chitin Weaver hardens where it was hurt.
+      if (hasEffect(s, u, 'MutateOnPsiLoss')) addMod(ctx, u, lostPsi ? 'psionic' : 'physical', 1, 'mutation', u, `${name(s, u)} Mutation`);
+      // Psi Hatchling hatches once.
+      if (hasEffect(s, u, 'Hatch') && !card(s, u).flags?.hatched) {
+        (card(s, u).flags ??= {}).hatched = true;
+        for (const ab of ['psionic', 'physical'] as const) addMod(ctx, u, ab, 1, 'mutation', u, `${name(s, u)} Mutation`);
+      }
+      // Neural Interface: a won battle of minds draws a card.
+      if (hasEffect(s, u, 'DrawOnMindWin') && (t.winners.psionic === side || t.winners.cyber === side) && !usedThisTurn(s, `mind:${u}`)) {
+        markUsed(s, `mind:${u}`, u);
+        tasks.push({ k: 'drawFor', seat: card(s, u).owner, source: u });
+      }
+      if (hasEffect(s, u, 'AlloyUpgrade') && card(s, u).stackPartner) tasks.push({ k: 'alloy', uid: u });
       if (hasEffect(s, u, 'MarrowMutation') && killed) {
         const me = snap[u];
         const victims = theirs.map((v) => snap[v]).filter((x): x is NonNullable<typeof x> => !!x);
         if (me && victims.length) {
-          const reward = (v: { physical: number; psionic: number }) => (v.physical >= me.physical ? 'physical' : v.psionic > me.psionic ? 'psionic' : null);
+          const reward = (v: { physical: number; psionic: number }) => (v.psionic > v.physical ? 'psionic' : 'physical');
           const opts = theirs.filter((v) => snap[v]).map((v) => ({ victim: v, reward: reward(snap[v]!) }));
           // A destroyed Stack: its controller chooses which member to compare with (when it matters).
           if (new Set(opts.map((o) => o.reward)).size > 1) tasks.push({ k: 'marrow', uid: u, opts });
@@ -719,16 +806,15 @@ register('alloy', (ctx, t) => {
   const p = s.cards[u]?.stackPartner;
   if (!p || s.cards[p]?.zone !== 'lab') return;
   const seat = card(s, u).owner;
-  const pt = defOf(s, p).unitType;
   const opts: Opt[] = [];
-  if (t.lostCy && pt !== 'Creature' && canAfford(s, seat, cost({ P: 1 }))) opts.push({ token: 'cyber', label: 'Pay P1: partner +1 permanent Cyber', score: 1.5 });
-  if (t.lostPsi && pt !== 'Robot' && canAfford(s, seat, cost({ R: 1 }))) opts.push({ token: 'psionic', label: 'Pay R1: partner +1 permanent Psionic', score: 1.5 });
+  if (canAfford(s, seat, cost({ P: 1 }))) opts.push({ token: 'P', label: `Pay P1: ${name(s, p)} +1 permanent Physical`, score: 1.5 });
+  if (canAfford(s, seat, cost({ R: 1 }))) opts.push({ token: 'R', label: `Pay R1: ${name(s, p)} +1 permanent Physical`, score: 1.4 });
   if (!opts.length) return;
   const ans = answerOf(t);
   if (ans === undefined) return decide(ctx, seat, name(s, u), defOf(s, u).text, opts, t, { uid: u }, { label: 'No' });
-  if (ans !== 'cyber' && ans !== 'psionic') return;
-  if (!payAbility(ctx, seat, ans === 'cyber' ? cost({ P: 1 }) : cost({ R: 1 }), u)) return;
-  addMod(ctx, p, ans, 1, 'permanent', u, name(s, u));
+  if (ans !== 'P' && ans !== 'R') return;
+  if (!payAbility(ctx, seat, ans === 'P' ? cost({ P: 1 }) : cost({ R: 1 }), u)) return;
+  addMod(ctx, p, 'physical', 1, 'permanent', u, name(s, u));
 });
 
 /** Carrion Foundress: create a Creature from hand, total cost ≤ the victim's; burns still paid. */
@@ -799,18 +885,52 @@ hooks.destroyed = (ctx, uid, cause) => {
   }
   const tasks: Task[] = [];
   if (hasEffect(s, uid, 'LarvaBurst')) tasks.push({ k: 'larva', seat, source: uid });
-  if (d.unitType === 'Creature' && s.phase === 'battle' && s.turn.active === seat) {
-    for (const w of player(s, seat).lab) {
-      if (w === uid || !hasEffect(s, w, 'SprinterHunger') || usedThisTurn(s, `sprint:${w}`)) continue;
-      markUsed(s, `sprint:${w}`, w);
+  // Carrion Sprinter smells every Creature that dies in battle, on either side.
+  if (d.unitType === 'Creature' && s.phase === 'battle') {
+    for (const pl of s.players) for (const w of pl.lab) {
+      if (w === uid || !hasEffect(s, w, 'SprinterHunger') || !canUseAbilities(s, w)) continue;
+      const key = [1, 2].map((n) => `sprint:${w}:${n}`).find((k) => !usedThisTurn(s, k));
+      if (!key) continue;
+      markUsed(s, key, w);
       addMod(ctx, w, 'physical', 1, 'temp', uid, name(s, w));
     }
   }
+  // Rupture Brute bursts over whatever killed it.
+  if (cause === 'combat' && hasEffect(s, uid, 'Rupture')) {
+    const atk = s.battle?.attacks.find((x) => x.id === s.battle?.current?.attackId);
+    const near = atk ? [...atk.units, ...atk.blockers].filter((u) => card(s, u).owner !== seat) : [];
+    if (near.length) tasks.push({ k: 'rupture', source: uid, targets: near });
+  }
+  // Brood Carrier spills its young into the Lab.
+  if (hasEffect(s, uid, 'BroodSpill')) tasks.push({ k: 'brood', seat, source: uid });
   const eq = c.equipment;
   if (eq && hasEffect(s, eq, 'ReturnOnDestroy')) tasks.push({ k: 'membrane', seat, eq });
   emit(ctx, { type: 'DestroyCause', uid, cardId: c.cardId, cause });
   if (tasks.length) pushSeq(ctx, tasks);
 };
+
+register('rupture', (ctx, t) => {
+  const s = ctx.s;
+  for (const u of t.targets as string[]) {
+    if (s.cards[u]?.zone !== 'lab') continue;
+    if (damageUnit(ctx, u, 1, t.source, 'effect')) removeFromBattle(ctx, u, 'destroyed');
+  }
+  checkVictory(ctx);
+});
+
+register('brood', (ctx, t) => {
+  const s = ctx.s;
+  const seat: Seat = t.seat;
+  const options = player(s, seat).hand.filter((u) => matchesV04(defOf(s, u), { cardType: 'BattleUnit', unitType: 'Creature', exactCost: 1 }));
+  if (!options.length) return;
+  const a = t.answer as Command | undefined;
+  if (!a) {
+    ask(ctx, { seat, kind: 'chooseCard', label: `${name(s, t.source)}: create a Creature with total cost 1 from your hand for free?`, options: [...options, null], info: { zone: 'hand', optional: true, source: t.source }, resume: strip(t) });
+    return;
+  }
+  const ch = a.type === 'ChooseFromList' ? a.choice : null;
+  if (ch && options.includes(ch)) createUnit(ctx, seat, ch, 'brood');
+});
 
 register('larva', (ctx, t) => {
   const s = ctx.s;
@@ -855,13 +975,14 @@ export function cannibalTargets(s: GameState, seat: Seat, except: string | null)
 
 // ---------------------------------------------------------------- end of Battle phase
 
-/** Siana Commander: after a phase in which another Creature of yours died, a blocked survivor mutates. */
+/** Siana Commander: after each Battle phase one of your Creatures that survived a blocked battle mutates. */
 export function endOfBattle(ctx: Ctx): void {
   const s = ctx.s;
   const b = s.battle;
   if (!b) return;
   const tasks: Task[] = [];
-  for (const seat of b.creatureDied ?? []) {
+  const seats = [...new Set(Object.keys(b.survivors ?? {}).filter((u) => s.cards[u]?.zone === 'lab').map((u) => card(s, u).owner))];
+  for (const seat of seats) {
     const siana = player(s, seat).lab.find((u) => hasEffect(s, u, 'SianaMutation') && canUseAbilities(s, u));
     if (!siana) continue;
     const opts = Object.keys(b.survivors ?? {}).filter((u) => s.cards[u]?.zone === 'lab' && card(s, u).owner === seat && defOf(s, u).unitType === 'Creature' && selectable(s, u));
@@ -1049,7 +1170,7 @@ export function performActivate(ctx: Ctx, seat: Seat, cmd: Extract<Command, { ty
       break;
     case 'SutureRelocate':
       markUsed(s, `suture:${u}`, u);
-      push(ctx, { k: 'relocateChoice', seat, source: u, involving: u, then: { k: 'modTask', uid: u, stat: 'psionic', amount: 1, kind: 'temp', source: u, label: 'Suture Architect' } });
+      push(ctx, { k: 'relocateChoice', seat, source: u, involving: u, then: { k: 'modTask', uid: u, stat: 'physical', amount: 1, kind: 'temp', source: u, label: 'Suture Architect' } });
       break;
     case 'Intercept': {
       const e = effectOf(s, u, 'Intercept')!;
@@ -1285,9 +1406,9 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
     targets: (s, seat) => s.stack.filter((x) => {
       if (x.controller === seat || x.countered) return false;
       const d = defOf(s, x.uid);
-      if ((d.timing as string) !== 'Reactive' || !d.effects.some((e) => ['TrapUnit', 'Restrict', 'DisableTargets', 'DisableUnits', 'DepleteUnit'].includes(e.effect))) return false;
+      if (d.cardType !== 'Power') return false;
       const ts = x.targets ?? (x.target ? [x.target] : []);
-      return ts.length === 1 && s.cards[ts[0]!]?.owner === seat && ['Robot', 'Cyborg'].includes(defOf(s, ts[0]!).unitType ?? '');
+      return ts.some((u) => s.cards[u]?.owner === seat && ['Robot', 'Cyborg'].includes(defOf(s, u).unitType ?? ''));
     }).map((x) => x.uid),
     run(ctx, t) {
       const e = t as EffectTask;
@@ -1332,8 +1453,13 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
     run(ctx, t) {
       const e = t as EffectTask;
       if (!e.target || ctx.s.cards[e.target]?.zone !== 'lab') return;
-      addRestriction(ctx, e.target, { source: e.source, sourceCardId: card(ctx.s, e.source).cardId, kinds: ['activate'], until: 'endOfTurn', label: 'Signal Jam: no optional activated abilities this turn' });
+      addRestriction(ctx, e.target, { source: e.source, sourceCardId: card(ctx.s, e.source).cardId, kinds: ['activate', 'passive'], until: 'endOfTurn', label: 'Signal Jam: no abilities this turn' });
       emit(ctx, { type: 'UnitJammed', uid: e.target, source: e.source });
+      // The static also wipes every temporary strength gain.
+      for (const ab of ABILITIES) {
+        const up = card(ctx.s, e.target).tempMods[ab];
+        if (up > 0) addMod(ctx, e.target, ab, -up, 'temp', e.source, name(ctx.s, e.source));
+      }
     },
   },
 
@@ -1350,6 +1476,86 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       for (const band of e.params.bands as { values: number[]; stat: Ability; amount: number }[]) {
         if (band.values.includes(v)) addMod(ctx, e.target, band.stat, band.amount, 'temp', e.source, name(s, e.source));
       }
+    },
+  },
+
+  /** Forced Evolution: a Mutation of your choice, for good. */
+  ForceMutation: {
+    targets: (s, seat) => player(s, seat).lab.filter((u) => defOf(s, u).unitType === 'Creature' && selectable(s, u)),
+    run(ctx, t) {
+      const e = t as EffectTask;
+      const s = ctx.s;
+      if (!e.target || s.cards[e.target]?.zone !== 'lab') return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
+      const ans = answerOf(t);
+      if (ans === undefined) {
+        const psi = unitStrength(s, e.target, 'psionic', false);
+        return decide(ctx, e.controller, `${name(s, e.source)}: choose the Mutation`, `${name(s, e.target)} changes permanently.`, [
+          { token: 'physical', label: '+1 permanent Physical', score: 1.5 },
+          { token: 'psionic', label: '+1 permanent Psionic', score: psi === 0 ? 1.7 : 1 },
+        ], t, { uid: e.target });
+      }
+      if (ans === 'physical' || ans === 'psionic') addMod(ctx, e.target, ans, 1, 'mutation', e.source, `${name(s, e.source)} Mutation`);
+    },
+  },
+
+  /** Unstable Carapace: take the safe +1, or gamble on the red die. */
+  Gamble: {
+    targets: (s, seat) => player(s, seat).lab.filter((u) => defOf(s, u).unitType === 'Creature' && selectable(s, u) && (engagementOf(s, u)?.blockers.length ?? 0) > 0),
+    run(ctx, t) {
+      const e = t as EffectTask;
+      const s = ctx.s;
+      if (!e.target || s.cards[e.target]?.zone !== 'lab') return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
+      const ans = answerOf(t);
+      if (ans === undefined) {
+        const atk = engagementOf(s, e.target);
+        const isAtt = !!atk?.units.includes(e.target);
+        const behind = atk ? edge(s, isAtt ? atk.units : atk.blockers, isAtt ? atk.blockers : atk.units, isAtt) < -1 : false;
+        return decide(ctx, e.controller, `${name(s, e.source)}: safe or unstable?`, 'Take +1 Physical, or roll the red die: 4 or more gives +3 Physical, less gives -1. Until end of turn. Obliterate counts as 4.', [
+          { token: 'safe', label: 'Safe: +1 Physical', score: 1 },
+          { token: 'roll', label: 'Roll: 4+ is +3, otherwise -1', score: behind ? 1.6 : 0.5 },
+        ], t, { uid: e.target });
+      }
+      if (ans !== 'roll') return addMod(ctx, e.target, 'physical', 1, 'temp', e.source, name(s, e.source));
+      const side = rollSide(ctx);
+      const v = numericValue(s, side);
+      emit(ctx, { type: 'AbilityRoll', uid: e.target, cardId: card(s, e.target).cardId, die: 'physical', side, value: v, source: e.source, power: true });
+      addMod(ctx, e.target, 'physical', v >= 4 ? 3 : -1, 'temp', e.source, name(s, e.source));
+    },
+  },
+
+  /** Apex Aberration: +1 permanent Physical per other mutated Creature under your control. */
+  ApexHarvest: {
+    run(ctx, t) {
+      const e = t as EffectTask;
+      const s = ctx.s;
+      const n = player(s, e.controller).lab.filter((u) => u !== e.source && defOf(s, u).unitType === 'Creature' && card(s, u).modLog?.some((m) => m.kind === 'mutation')).length;
+      addMod(ctx, e.source, 'physical', Math.min(n, Number(e.params.max ?? 3)), 'mutation', e.source, `${name(s, e.source)} Mutation`);
+    },
+  },
+
+  /** Scout Drone: see your top card; keep it or send it to the bottom. */
+  ScoutTop: {
+    run(ctx, t) {
+      const e = t as EffectTask;
+      const s = ctx.s;
+      const deck = player(s, e.controller).battleDeck;
+      const top = deck[0];
+      if (!top || deck.length < 2) return;
+      const ans = answerOf(t);
+      if (ans === undefined) {
+        const d = defOf(s, top);
+        const lands = player(s, e.controller).cus.length;
+        const good = totalCost(d.cost) <= lands + 1;
+        emit(ctx, { type: 'TopCardSeen', seat: e.controller, uid: top, cardId: card(s, top).cardId, to: [e.controller], redacted: { type: 'TopCardSeen', seat: e.controller } });
+        return decide(ctx, e.controller, name(s, e.source), `The top card of your Battle Deck is ${d.name}. Keep it there, or put it on the bottom?`, [
+          { token: 'keep', label: `Keep ${d.name} on top`, score: good ? 1 : 0 },
+          { token: 'bottom', label: 'Put it on the bottom', score: good ? 0 : 1 },
+        ], t, { uid: e.source, seen: card(s, top).cardId });
+      }
+      if (ans !== 'bottom') return;
+      deck.shift();
+      deck.push(top);
+      emit(ctx, { type: 'DeckReordered', seat: e.controller, source: e.source, n: 1 });
     },
   },
 
@@ -1396,7 +1602,7 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       const e = t as EffectTask;
       const s = ctx.s;
       if (!e.target || !s.cards[e.target]?.stackPartner) return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
-      for (const ab of ['cyber', 'psionic'] as const) if (e.params[ab]) addMod(ctx, e.target, ab, Number(e.params[ab]), 'stack', e.source, name(s, e.source));
+      for (const ab of ABILITIES) if (e.params[ab]) addMod(ctx, e.target, ab, Number(e.params[ab]), 'stack', e.source, name(s, e.source));
     },
   },
 
@@ -1413,7 +1619,8 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       card(s, stay).stackPartner = null;
       card(s, leave).stackPartner = null;
       emit(ctx, { type: 'Unstacked', uids: [stay, leave], reason: 'separation', seat: e.controller });
-      depleteUnit(ctx, leave, e.source);
+      if (e.params.boost) addMod(ctx, stay, 'physical', Number(e.params.boost), 'temp', e.source, name(s, e.source));
+      else depleteUnit(ctx, leave, e.source);
     },
   },
 
@@ -1588,14 +1795,16 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       if (!a) {
         emit(ctx, { type: 'CardsRevealed', seat, cards: top.map((u) => ({ uid: u, cardId: card(s, u).cardId })), source: e.source });
         if (opts.length) {
-          ask(ctx, { seat, kind: 'chooseCard', label: 'Swarm Caller: put a Creature with total cost 1 into your hand', options: [...opts, null], info: { source: e.source, zone: 'battleDeck', optional: true }, resume: strip(t) });
+          ask(ctx, { seat, kind: 'chooseCard', label: 'Swarm Caller: choose a Creature with total cost 1 to answer the call (created for free)', options: [...opts, null], info: { source: e.source, zone: 'battleDeck', optional: true }, resume: strip(t) });
           return;
         }
       }
       const ch = a && a.type === 'ChooseFromList' ? a.choice : null;
       if (ch && opts.includes(ch)) {
-        moveCard(ctx, ch, 'hand');
-        markRevealed(s, [ch]);
+        const others = top.filter((u) => u !== ch);
+        for (const u of others) { deck.splice(deck.indexOf(u), 1); deck.push(u); }
+        if (others.length) emit(ctx, { type: 'DeckReordered', seat, source: e.source, toBottom: others.length });
+        return createUnit(ctx, seat, ch, 'swarmCall');
       }
       const rest = deck.slice(0, 3).filter((u) => top.includes(u));
       for (const u of rest) { deck.splice(deck.indexOf(u), 1); deck.push(u); }

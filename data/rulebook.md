@@ -196,9 +196,9 @@ The Deck Builder enforces all of these. Two starter decks are included: Creature
 These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and override older text above where they differ. Interpretations of unclear wording are listed in MIGRATION_V04.md.
 
 ### Lock-On (cost)
-*Robot signature.* Before an Battle Unit under enemy control makes its own special ability roll in the same blocked engagement, a unit with Lock-On may pay its printed cost to select the raw face 1–6 instead. Each Lock-On unit may activate once per engagement; each roll can be locked once. Multiple separate units/engagements can each pay and activate.
+*Robot signature.* In a blocked battle, before any die is rolled, a unit with Lock-On may pay its cost to fix the enemy's Physical die on face 1: it counts as +1, shows no icons and cannot be re-rolled. Instead, when that enemy is about to make an ability roll (such as an X), the unit may pay to choose the face.
 
-**Limits and interactions:** If either side is a Stack, Lock-On can target the ability roll of either opposing member, never a different engagement. No normal combat dice, Power rolls, escape rolls or rerolls of a locked result. Face 6 uses only the printed ability result. If multiple eligible users want the same roll, controller chooses one; no stacking.
+**Limits and interactions:** Each Lock-On unit may activate once per battle, and a die can be locked once. A die that is already Calibrated cannot be locked, and a locked die cannot be Calibrated. Targeting Node locks for another Robot from anywhere in the Lab. While Grid Marshal is in Scan mode, every Robot its controller has gains Lock-On.
 
 ### Calibrate
 *Robot signature.* Before the specified normal combat die is rolled, optionally replace its result with fixed +2 and no icons.
@@ -208,7 +208,7 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 ### Protocol
 *Robot signature.* A unit with Protocol chooses one of its printed modes publicly when created and during each of its controller’s Creation phases. That single mode remains active until the next owner Creation selection; you may change it then or keep it. A mode grants only its listed effect and uses its own printed timing.
 
-**Limits and interactions:** No mid-combat switching unless an explicit card allows it. A unit unable to grant abilities cannot supply its mode; if it leaves play the mode ends. Duplicate Davileam commanders: choose only one to grant a protocol each phase. Grid Marshal’s Scan grants Lock-On only to itself.
+**Limits and interactions:** No mid-combat switching unless an explicit card allows it. A unit unable to grant abilities cannot supply its mode; if it leaves play the mode ends. Duplicate Davileam commanders: choose only one to grant a protocol each phase. Grid Marshal’s Scan and Guard apply to every Robot its controller has.
 
 ### Ability roll / X
 *Shared.* Special red-die raw faces 1–6; numeric 1,2,3,4,5,4. No normal die effects. Roll each X once per turn when first required, including on unblocked Lab damage. Apply stat modifiers after the roll; floor at 0.
@@ -216,9 +216,10 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 **Limits and interactions:** Lock-On only on an unit under enemy control-owned special roll in the same blocked battle. Reanimated X may become zero. No normal Cyber/Psionic die if its resolved stat is 0.
 
 ### Mutation
-*Creature signature.* A Mutation is a permanent adaptation gained only through the specific combat-stress trigger printed on a card, normally after that unit survives a blocked engagement. It alters the unit’s permanent strengths while it remains in play. Mutations are not a generic term for permanent buffs.
+*Creature signature.* A Mutation is a permanent strength gain, printed on the card that causes it: usually for surviving a blocked battle, sometimes forced by a Power (Forced Evolution). It lasts while the unit stays in play. Several cards care how many of your Creatures have mutated (Apex Aberration).
 
-**Limits and interactions:** No universal Mutation cap; each card defines the pressure and reward. One trigger per qualifying engagement unless stated otherwise. Unblocked attacks and idle turns do not qualify. Mutations reset when the unit leaves play; permanent changes do not expire at Cleanup. Physical floor 1 for voluntary changes, Cyber/Psionic floor 0.
+### Temporary strength
+A strength changed only for now (an ability roll, a boost, damage, a Stack bonus) is shown in a dashed amber frame with the borrowed part beside it, for example 4 with "+2 now". When the frame goes, the unit is back to its own strength. Lost strength is shown the same way in pink. Permanent changes have no dashed frame.
 
 ### Cannibalize
 *Creature signature.* Destroy another Creature or Cyborg under your control as the cost of the printed ability or Power. It goes to discard with Equipment. Follow the card’s stated payoff; Cannibalize itself does not automatically grant stats.

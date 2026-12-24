@@ -19,15 +19,21 @@
    "stats": {
     "cyber": 0,
     "psionic": 0,
-    "physical": 3
+    "physical": 2
    },
-   "effects": [],
-   "text": "",
-   "implementation": "v0.4: no ability",
+   "effects": [
+    {
+     "trigger": "OnDestroyed",
+     "effect": "Rupture",
+     "params": {}
+    }
+   ],
+   "text": "Rupture — When this is destroyed in combat, it bursts: deal 1 damage to each enemy unit that fought it.",
+   "implementation": "v0.5: OnDestroyed → Rupture",
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Swarm / flexible",
-   "designNote": "Vanilla red baseline; 3 Physical is intentionally strong but vulnerable to Psionic disorientation.",
+   "designNote": "Killing it hurts. A cheap body the enemy does not want to fight.",
    "art": "cards/BU_BB",
    "artSource": "painting: 01_Rupture_Brute.jpg"
   },
@@ -47,7 +53,7 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 2,
+    "psionic": 1,
     "physical": 2
    },
    "effects": [
@@ -159,7 +165,7 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 3,
+    "psionic": 2,
     "physical": 2
    },
    "effects": [
@@ -169,7 +175,7 @@
      "params": {}
     }
    ],
-   "text": "Mutation — After this unit or its Stack survives a blocked battle and destroys a Battle Unit under enemy control, compare that destroyed unit’s permanent strengths with this unit’s permanent strengths immediately before the battle. If its Physical was at least as high, gain +1 permanent Physical; otherwise, if its Psionic was higher, gain +1 permanent Psionic. For a destroyed Stack, choose one destroyed member.",
+   "text": "Mutation — When this or its Stack destroys a Battle Unit in combat, it feeds: gain +1 permanent Psionic if that unit’s permanent Psionic was higher than its Physical, otherwise +1 permanent Physical. For a destroyed Stack, choose one member.",
    "keywords": [
     "Mutation"
    ],
@@ -194,7 +200,7 @@
    "enabled": true,
    "origin": "partB",
    "role": "Evolution",
-   "designNote": "Predation-driven adaptation: larger prey drives growth; small prey cannot endlessly farm Physical. One Mutation per engagement."
+   "designNote": "Becomes what it eats."
   },
   {
    "id": "BU_PH",
@@ -215,15 +221,24 @@
     "psionic": 2,
     "physical": 1
    },
-   "effects": [],
-   "text": "",
-   "implementation": "v0.4: no ability",
+   "effects": [
+    {
+     "trigger": "AfterEngagement",
+     "effect": "Hatch",
+     "params": {}
+    }
+   ],
+   "text": "Mutation — Hatch: the first time this survives a blocked battle, it gains +1 permanent Psionic and +1 permanent Physical.",
+   "implementation": "v0.5: AfterEngagement → Hatch",
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Evolution / flexible",
-   "designNote": "Vanilla blue baseline, no additional ability.",
+   "designNote": "An egg you protect: one survived fight turns the weakest Creature into a real fighter.",
    "art": "cards/BU_PH",
-   "artSource": "painting: 02_Psi_Hatchling.jpg"
+   "artSource": "painting: 02_Psi_Hatchling.jpg",
+   "keywords": [
+    "Mutation"
+   ]
   },
   {
    "id": "BU_SA",
@@ -242,7 +257,7 @@
    "stats": {
     "cyber": 0,
     "psionic": "X",
-    "physical": 2
+    "physical": 1
    },
    "effects": [
     {
@@ -251,12 +266,13 @@
      "params": {
       "die": "red",
       "stat": "psionic",
-      "rider": "lowPhysical"
+      "rider": "lowPhysical",
+      "riderAmount": 2
      }
     }
    ],
-   "text": "Psionic X. When its X ability roll resolves, if the numeric result is 1 or 2, gain +1 Physical until end of turn.",
-   "implementation": "v0.4: RollX → RollX",
+   "text": "Psionic X. Mind or blade: when its X ability roll is 1 or 2, gain +2 Physical until end of turn.",
+   "implementation": "v0.5: RollX → RollX",
    "art": "cards/BU_SA",
    "artSource": "02_Shadow Assassin.psd",
    "printed": {
@@ -277,7 +293,7 @@
    "enabled": true,
    "origin": "partB",
    "role": "Evolution / mixed",
-   "designNote": "Low roll offers an alternate payoff; Lock-On has a real tradeoff."
+   "designNote": "A weak mind roll draws the blade; a strong one leaves it a fragile telepath."
   },
   {
    "id": "BU_SC",
@@ -305,7 +321,7 @@
      "params": {}
     }
    ],
-   "text": "Mutation — At the end of a Battle phase in which another Creature under your control was destroyed, choose one Creature under your control that survived a blocked engagement this phase. If it lost a Psionic battle, it gains +1 permanent Psionic; otherwise it gains +1 permanent Physical. Once per phase across your Siana Commanders.",
+   "text": "Mutation — At the end of each Battle phase, choose one Creature under your control that survived a blocked battle this phase. It gains +1 permanent Psionic if it lost a Psionic battle, otherwise +1 permanent Physical. Once per phase across your Siana Commanders.",
    "keywords": [
     "Mutation"
    ],
@@ -330,7 +346,7 @@
    "enabled": true,
    "origin": "partB",
    "role": "Evolution / swarm",
-   "designNote": "Collective adaptation requires combat exposure; cannot evolve a creature that stays out of blocked battles."
+   "designNote": "The broodmother: every fight your Creatures survive makes one of them stronger."
   },
   {
    "id": "BU_TS",
@@ -356,12 +372,13 @@
      "trigger": "AttackDeclared",
      "effect": "WidthBonus",
      "params": {
-      "others": 2
+      "others": 2,
+      "max": 3
      }
     }
    ],
-   "text": "When attacking, if you declared at least two other attacking units, this gains +1 Physical for that battle phase.",
-   "implementation": "v0.4: AttackDeclared → WidthBonus",
+   "text": "Pack hunter: when attacking, gain +1 Physical for every two other attacking units you declared (maximum +3) for that battle phase.",
+   "implementation": "v0.5: AttackDeclared → WidthBonus",
    "art": "cards/BU_TS",
    "artSource": "04_Trangarey Scythe.psd",
    "printed": {
@@ -382,7 +399,7 @@
    "enabled": true,
    "origin": "partB",
    "role": "Swarm",
-   "designNote": "Attack wide or preserve bodies; requires real board investment."
+   "designNote": "Six attackers make it a monster; alone it is ordinary."
   },
   {
    "id": "BU_AD",
@@ -401,7 +418,7 @@
    "stats": {
     "cyber": 1,
     "psionic": 2,
-    "physical": 2
+    "physical": 3
    },
    "effects": [
     {
@@ -1028,13 +1045,19 @@
     "psionic": 0,
     "physical": 1
    },
-   "effects": [],
-   "text": "",
-   "implementation": "v0.4: no ability",
+   "effects": [
+    {
+     "trigger": "OnCreate",
+     "effect": "ScoutTop",
+     "params": {}
+    }
+   ],
+   "text": "When created, look at the top card of your Battle Deck. You may put it on the bottom.",
+   "implementation": "v0.5: OnCreate → ScoutTop",
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Control / industrial",
-   "designNote": "Vanilla green baseline; no extra free scry.",
+   "designNote": "It scouts ahead.",
    "art": "cards/BU_SD",
    "artSource": "painting: 19A_Scout_Drone_Paint.png"
   },
@@ -1057,13 +1080,19 @@
     "psionic": 0,
     "physical": 3
    },
-   "effects": [],
-   "text": "",
-   "implementation": "v0.4: no ability",
+   "effects": [
+    {
+     "trigger": "Static",
+     "effect": "DeadWeight",
+     "params": {}
+    }
+   ],
+   "text": "Dead weight: no engine of its own. This can attack only while it is equipped or in a Stack.",
+   "implementation": "v0.5: Static → DeadWeight",
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Industrial / flexible",
-   "designNote": "Vanilla purple baseline mirrors Rupture Brute, not an ability unit.",
+   "designNote": "The biggest cheap body in the game. Give it an engine, or leave it as a wall.",
    "art": "cards/BU_SH",
    "artSource": "painting: 20B_The_Borrowed_Limp_Three_Quarter_Paint.png"
   },
@@ -1084,7 +1113,7 @@
    "stats": {
     "cyber": 2,
     "psionic": 0,
-    "physical": 1
+    "physical": 2
    },
    "effects": [
     {
@@ -2682,13 +2711,36 @@
     "psionic": 1,
     "physical": 1
    },
-   "effects": [],
-   "text": "",
-   "implementation": "v0.4: no ability",
+   "effects": [
+    {
+     "trigger": "Static",
+     "effect": "StatBonus",
+     "params": {
+      "stat": "physical",
+      "bonus": 1,
+      "when": {
+       "stackedWith": "Robot"
+      }
+     }
+    },
+    {
+     "trigger": "Static",
+     "effect": "StatBonus",
+     "params": {
+      "stat": "physical",
+      "bonus": 1,
+      "when": {
+       "stackedWith": "Creature"
+      }
+     }
+    }
+   ],
+   "text": "Borrowed strength: while Stacked, gain +1 Physical.",
+   "implementation": "v0.5: Static → StatBonus; Static → StatBonus",
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / flexible",
-   "designNote": "Vanilla three-stat one-drop; test cheap Stacking carefully.",
+   "designNote": "Nothing alone, solid beside anyone.",
    "art": "cards/BU_PI2",
    "artSource": "painting: 13_Patchwork_Initiate_Paint.png"
   },
@@ -2794,15 +2846,15 @@
      }
     }
    ],
-   "text": "During a blocked battle involving another Robot under your control, pay G1: that Robot may Calibrate its Cyber die. Once per Battle phase.",
+   "text": "Once each Battle phase, in a blocked battle involving another Robot under your control, deplete G1: that Robot’s enemy is painted. Its Physical die is fixed on face 1 (Lock-On).",
    "keywords": [
-    "Calibrate"
+    "Lock-On"
    ],
-   "implementation": "v0.4: Activated → TargetingNode",
+   "implementation": "v0.5: Activated → TargetingNode",
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "An inexpensive support node; narrower than Physical calibration.",
+   "designNote": "Never fights if it can help it; it points and others shoot.",
    "art": "cards/BU_TN",
    "artSource": "painting: 23_Targeting_Node_The_Turn_Impact_Paint.png"
   },
@@ -2897,20 +2949,17 @@
    },
    "effects": [
     {
-     "trigger": "OnCreate",
-     "effect": "ReorderTop",
-     "params": {
-      "n": 2,
-      "revealCreature": true
-     }
+     "trigger": "OnDestroyed",
+     "effect": "BroodSpill",
+     "params": {}
     }
    ],
-   "text": "When created, you may reveal another Creature in your hand. If you do, look at the top two Battle cards; return them in either order.",
-   "implementation": "v0.4: OnCreate → ReorderTop",
+   "text": "When this is destroyed, its brood spills out: you may create a Creature with printed total cost 1 from your hand without paying its cost.",
+   "implementation": "v0.5: OnDestroyed → BroodSpill",
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Consistency without extra cards or bodies.",
+   "designNote": "Wants to die at the right moment, with the right card in hand. Feeds Cannibalize.",
    "art": "cards/BU_BC2",
    "artSource": "painting: 05_Brood_Carrier_Paint (1).png"
   },
@@ -2936,7 +2985,7 @@
    },
    "stats": {
     "cyber": 1,
-    "psionic": 0,
+    "psionic": 1,
     "physical": 1
    },
    "effects": [
@@ -3111,17 +3160,25 @@
        "G": 1
       }
      }
+    },
+    {
+     "trigger": "AttackDeclared",
+     "effect": "Countermeasures",
+     "params": {
+      "min": 3,
+      "shots": 3
+     }
     }
    ],
-   "text": "Lock-On (deplete G1).",
+   "text": "Lock-On (deplete G1). Countermeasures: when an opponent attacks you with three or more units, deal 1 damage to up to three of the attackers.",
    "keywords": [
     "Lock-On"
    ],
-   "implementation": "v0.4: Static → LockOn",
+   "implementation": "v0.5: Static → LockOn; AttackDeclared → Countermeasures",
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Each copy can pay for its own engagement; no player-wide limit.",
+   "designNote": "Built for swarms: the wider they come, the better it works.",
    "art": "cards/BU_CA",
    "artSource": "painting: 27F_Countermeasure_Array_The_Drowned_Graves_Paint.png"
   },
@@ -3226,8 +3283,8 @@
     "physical": 2
    },
    "protocols": {
-    "Scan": "this gains Lock-On (deplete G1).",
-    "Guard": "when this defends, it may Calibrate its Physical die."
+    "Scan": "Robots under your control have Lock-On (deplete G1).",
+    "Guard": "When Robots under your control defend, they may Calibrate their Physical die."
    },
    "effects": [
     {
@@ -3250,17 +3307,17 @@
      }
     }
    ],
-   "text": "Protocol — Scan: this gains Lock-On (deplete G1). Guard: when this defends, it may Calibrate its Physical die.",
+   "text": "Protocol — Scan: Robots under your control have Lock-On (deplete G1). Guard: when Robots under your control defend, they may Calibrate their Physical die.",
    "keywords": [
     "Calibrate",
     "Lock-On",
     "Protocol"
    ],
-   "implementation": "v0.4: Protocol → ProtocolLockOn; Protocol → ProtocolCalibrate",
+   "implementation": "v0.5: Protocol → ProtocolLockOn; Protocol → ProtocolCalibrate",
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Personal operating modes, visible before combat; no remote Lock-On.",
+   "designNote": "A field commander: one switch changes how the whole line fights.",
    "art": "cards/BU_GM",
    "artSource": "painting: 30_Grid_Marshal_The_Reflected_Battle_Paint (1).png"
   },
@@ -3281,7 +3338,7 @@
    "stats": {
     "cyber": 0,
     "psionic": 1,
-    "physical": 2
+    "physical": 1
    },
    "effects": [
     {
@@ -3290,12 +3347,12 @@
      "params": {}
     }
    ],
-   "text": "When created, reveal the top three cards of your Battle Deck. You may put one Creature with printed total cost 1 into your hand; return the rest to the bottom in any order.",
+   "text": "When created, reveal the top three cards of your Battle Deck. You may create one Creature with printed total cost 1 from among them for free. Put the rest on the bottom.",
    "implementation": "v0.4: OnCreate → SwarmCall",
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Find cheap bodies; deck construction determines reliability.",
+   "designNote": "It calls, and something answers. Deck building decides how often.",
    "art": "cards/BU_SC2",
    "artSource": "painting: 06_Swarm_Caller.jpg"
   },
@@ -3316,7 +3373,7 @@
    "stats": {
     "cyber": 0,
     "psionic": 0,
-    "physical": 2
+    "physical": 3
    },
    "effects": [
     {
@@ -3325,12 +3382,12 @@
      "params": {}
     }
    ],
-   "text": "When another Creature under your control is destroyed during your Battle phase, this gains +1 Physical until end of turn, once per turn.",
+   "text": "Whenever another Creature is destroyed during a Battle phase, on either side, this smells blood: +1 Physical until end of turn (maximum +2 each turn).",
    "implementation": "v0.4: Static → SprinterHunger",
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Temporary payoff for losses, not permanent escalation.",
+   "designNote": "Order your battles so that the deaths come first.",
    "art": "cards/BU_CS",
    "artSource": "painting: 07_Carrion_Sprinter.jpg"
   },
@@ -3405,7 +3462,7 @@
      "params": {}
     }
    ],
-   "text": "Mutation — After this unit survives a blocked battle in which it lost the Psionic battle, it gains +1 permanent Psionic.",
+   "text": "Mutation — After this survives a blocked battle, it hardens where it was hurt: +1 permanent Psionic if it lost the Psionic battle, otherwise +1 permanent Physical.",
    "keywords": [
     "Mutation"
    ],
@@ -3413,7 +3470,7 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Adapts to psychic pressure, including automatic loss at zero Psionic. No benefit from staying out of combat.",
+   "designNote": "Weaves armour over every wound. The longer it lives, the worse it gets for the enemy.",
    "art": "cards/BU_CW",
    "artSource": "painting: 09_Chitin_Weaver_Paint.png"
   },
@@ -3479,19 +3536,28 @@
      "effect": "RollX",
      "params": {
       "die": "red",
-      "stat": "psionic",
-      "rider": "apex"
+      "stat": "psionic"
+     }
+    },
+    {
+     "trigger": "OnCreate",
+     "effect": "ApexHarvest",
+     "params": {
+      "max": 3
      }
     }
    ],
-   "text": "Psionic X. If its ability roll is numeric 1 or 2, gain +2 Physical for the turn; if 4 or 5, gain +1 Psionic for the turn.",
-   "implementation": "v0.4: RollX → RollX",
+   "text": "Psionic X. Mutation — When created, gain +1 permanent Physical for each other Creature under your control that has a Mutation (maximum +3).",
+   "implementation": "v0.5: RollX → RollX; OnCreate → ApexHarvest",
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Opposing Lock-On must weigh two different threats.",
+   "designNote": "The end of the evolutionary line: the reward for keeping mutated Creatures alive.",
    "art": "cards/BU_AA",
-   "artSource": "painting: 11_Apex_Aberration_Paint.png"
+   "artSource": "painting: 11_Apex_Aberration_Paint.png",
+   "keywords": [
+    "Mutation"
+   ]
   },
   {
    "id": "BU_SA2",
@@ -3519,7 +3585,7 @@
      "params": {}
     }
    ],
-   "text": "During your Creation, once per turn, you may relocate one Equipment between this and another legal unit under your control, paying its move cost. If you do, this gains +1 Psionic until end of turn.",
+   "text": "During your Creation, once per turn, you may relocate one Equipment between this and another legal unit under your control, paying its move cost. If you do, this gains +1 Physical until end of turn.",
    "implementation": "v0.4: Activated → SutureRelocate",
    "enabled": true,
    "origin": "v0.4",
@@ -3545,21 +3611,21 @@
    "stats": {
     "cyber": 2,
     "psionic": 1,
-    "physical": 1
+    "physical": 2
    },
    "effects": [
     {
-     "trigger": "Static",
-     "effect": "PartnerReroll",
+     "trigger": "AfterEngagement",
+     "effect": "DrawOnMindWin",
      "params": {}
     }
    ],
-   "text": "When Stacked with a Creature, its X ability roll may be rerolled once; keep the new result.",
-   "implementation": "v0.4: Static → PartnerReroll",
+   "text": "Second thought: once per turn, when this or its Stack survives a blocked battle in which it won the Cyber or Psionic battle, draw a Battle card.",
+   "implementation": "v0.5: AfterEngagement → DrawOnMindWin",
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / evolution",
-   "designNote": "Reliability for biological risk, at a card cost.",
+   "designNote": "Reads what it beats. Winning the mind matters even when nothing dies.",
    "art": "cards/BU_NI",
    "artSource": "painting: 16_Neural_Interface_The_Second_Thought_Paint (1).png"
   },
@@ -3579,7 +3645,7 @@
    },
    "stats": {
     "cyber": 1,
-    "psionic": 1,
+    "psionic": 2,
     "physical": 2
    },
    "effects": [
@@ -3589,12 +3655,12 @@
      "params": {}
     }
    ],
-   "text": "After its Stack survives a blocked battle in which it lost a Cyber or Psionic battle, you may deplete P1 for Cyber or R1 for Psionic. Its non-Cyborg partner gains +1 permanent strength in that lost channel, if its type can use it. Choose at most one channel.",
+   "text": "After its Stack survives a blocked battle, you may deplete P1 or R1: its partner gains +1 permanent Physical.",
    "implementation": "v0.4: AfterEngagement → AlloyUpgrade",
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / evolution",
-   "designNote": "Combat-tested augmentation for either faction; a permanent upgrade for Robots and a permanent buff for Creatures, not inherently a Mutation.",
+   "designNote": "Leaves a piece of itself in every partner.",
    "art": "cards/BU_AS",
    "artSource": "painting: 17_Alloy_Symbiont_B_The_Second_Signal_Paint.png"
   },
@@ -3653,7 +3719,7 @@
      "params": {}
     }
    ],
-   "text": "In response to a Reactive Power that targets exactly one of your Robots or Cyborgs and would prevent it from attacking or defending, cancel that Reactive Power. Paid costs are not refunded.",
+   "text": "In response to an enemy Power that targets one or more of your Robots or Cyborgs, cancel that Power. Paid costs are not refunded.",
    "keywords": [
     "Reactive"
    ],
@@ -3661,7 +3727,7 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control / mixed",
-   "designNote": "Broad defensive response against disabling effects rather than a dedicated answer to one card.",
+   "designNote": "A true counter, but only for machines.",
    "art": "cards/PW_EF",
    "artSource": "painting: 34A_The_Iris_Paint.png"
   },
@@ -3807,7 +3873,7 @@
      "params": {}
     }
    ],
-   "text": "Choose one Battle Unit under enemy control. It cannot use optional activated abilities until end of turn. Does not remove static abilities or mandatory rolls.",
+   "text": "Choose one Battle Unit under enemy control. Until end of turn it has no abilities, and it loses every temporary strength gain it has now.",
    "keywords": [
     "Reactive"
    ],
@@ -3815,7 +3881,7 @@
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
-   "designNote": "Interrupts engines but does not cancel an already declared activation.",
+   "designNote": "The answer to a pumped attacker: wait for the investment, then cut the signal.",
    "art": "cards/PW_SJ",
    "artSource": "painting: 38C_The_Missed_Window_Paint.png"
   },
@@ -3879,39 +3945,20 @@
    "effects": [
     {
      "trigger": "OnPlay",
-     "effect": "PowerRoll",
-     "params": {
-      "bands": [
-       {
-        "values": [
-         1,
-         3,
-         5
-        ],
-        "stat": "psionic",
-        "amount": 2
-       },
-       {
-        "values": [
-         2,
-         4
-        ],
-        "stat": "physical",
-        "amount": 1
-       }
-      ]
-     }
+     "effect": "ForceMutation",
+     "params": {}
     }
    ],
-   "text": "Choose a Creature under your control. Roll red as an ability roll. Numeric odd: +2 Psionic; numeric even: +1 Physical. Until end of turn.",
+   "text": "Choose a Creature under your control. It mutates: choose +1 permanent Psionic or +1 permanent Physical.",
    "keywords": [
+    "Mutation",
     "Reactive"
    ],
-   "implementation": "v0.4: OnPlay → PowerRoll",
+   "implementation": "v0.5: OnPlay → ForceMutation",
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Temporary forced response, not a Mutation. Power roll is not eligible for Lock-On.",
+   "designNote": "Slow power that lasts, or a surprise that wins a fight now.",
    "art": "cards/PW_FE",
    "artSource": "painting: 40A_The_First_Joint_Paint (2).png"
   },
@@ -3955,10 +4002,16 @@
    "cardType": "Power",
    "cost": {
     "G": 0,
-    "B": 1,
-    "R": 1,
+    "B": 0,
+    "R": 0,
     "P": 0,
-    "W": 0
+    "W": 0,
+    "choice": [
+     [
+      "B",
+      "R"
+     ]
+    ]
    },
    "timing": "Creation",
    "effects": [
@@ -4002,40 +4055,19 @@
    "effects": [
     {
      "trigger": "OnPlay",
-     "effect": "PowerRoll",
-     "params": {
-      "requireBlocked": true,
-      "bands": [
-       {
-        "values": [
-         1,
-         2
-        ],
-        "stat": "physical",
-        "amount": 1
-       },
-       {
-        "values": [
-         3,
-         4,
-         5
-        ],
-        "stat": "psionic",
-        "amount": 1
-       }
-      ]
-     }
+     "effect": "Gamble",
+     "params": {}
     }
    ],
-   "text": "Choose a Creature under your control in a blocked battle. Roll red as an ability roll. Numeric 1–2: +1 Physical; 3–5: +1 Psionic. Until end of turn.",
+   "text": "Choose a Creature under your control in a blocked battle. Choose: +1 Physical, or roll red: 4 or more gives +3 Physical, less gives −1 Physical. Until end of turn. (Obliterate counts as 4.)",
    "keywords": [
     "Reactive"
    ],
-   "implementation": "v0.4: OnPlay → PowerRoll",
+   "implementation": "v0.5: OnPlay → Gamble",
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Cheap risk with counterplay; no guaranteed major bonus.",
+   "designNote": "Safe when ahead, a gamble when behind.",
    "art": "cards/PW_UC",
    "artSource": "painting: 43F_The_Second_Hide_Paint.png"
   },
@@ -4068,15 +4100,16 @@
      "effect": "StackBuff",
      "params": {
       "cyber": 1,
-      "psionic": 1
+      "psionic": 1,
+      "physical": 1
      }
     }
    ],
-   "text": "During the Power window, choose one of your existing Stacks. It gains +1 Cyber and +1 Psionic until it separates.",
+   "text": "During the Power window, choose one of your existing Stacks. It gains +1 Cyber, +1 Psionic and +1 Physical until it separates.",
    "keywords": [
     "Reactive"
    ],
-   "implementation": "v0.4: OnPlay → StackBuff",
+   "implementation": "v0.5: OnPlay → StackBuff",
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed",
@@ -4111,18 +4144,20 @@
     {
      "trigger": "OnPlay",
      "effect": "SplitStack",
-     "params": {}
+     "params": {
+      "boost": 2
+     }
     }
    ],
-   "text": "During the Power window, split one of your Stacks. Choose one member to remain engaged; the other returns to your Lab depleted.",
+   "text": "During the Power window, split one of your Stacks. The member you choose stays in the battle and gains +2 Physical until end of turn; the other returns to your Lab, safe and ready.",
    "keywords": [
     "Reactive"
    ],
-   "implementation": "v0.4: OnPlay → SplitStack",
+   "implementation": "v0.5: OnPlay → SplitStack",
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed",
-   "designNote": "Sacrifice combined power to preserve a body; no extra block.",
+   "designNote": "Turns a lost Stack fight into a rescue, or a trap.",
    "art": "cards/PW_ES",
    "artSource": "painting: 45C2_The_Drawn_Seam_Paint.png"
   },

@@ -6,7 +6,7 @@
  "battle": {
   "BU_BB": 3,
   "BU_SL": 3,
-  "BU_BC2": 2,
+  "BU_BC2": 3,
   "BU_PH": 2,
   "BU_ML": 2,
   "BU_SC2": 3,
@@ -15,9 +15,7 @@
   "BU_HR": 2,
   "PW_CI": 2,
   "PW_BR": 2,
-  "PW_PS": 1,
-  "EQ_PA": 2,
-  "PW_M": 1
+  "EQ_PA": 2, "BU_WR": 1
  },
  "resource": {
   "CU_NG": 8,

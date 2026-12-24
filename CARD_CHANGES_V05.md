@@ -1,0 +1,180 @@
+# Card changes, v0.5 rebalance
+
+Strengths are written Cyber/Psionic/Physical. Costs: G Digital Splicing, B Neurogenesis, R Bio-Acceleration, P Material Animation.
+
+## Evolution
+
+*Surviving a fight changes your Creatures for good. Protect the right one.*
+
+**Psi Hatchling** (B1)
+- Was: (no ability)
+- Now: Mutation — Hatch: the first time this survives a blocked battle, it gains +1 permanent Psionic and +1 permanent Physical.
+- Why: An egg you protect: one survived fight turns the weakest Creature into a real fighter.
+
+**Chitin Weaver** (B1 R2)
+- Was: Mutation — After this unit survives a blocked battle in which it lost the Psionic battle, it gains +1 permanent Psionic.
+- Now: Mutation — After this survives a blocked battle, it hardens where it was hurt: +1 permanent Psionic if it lost the Psionic battle, otherwise +1 permanent Physical.
+- Why: Weaves armour over every wound. The longer it lives, the worse it gets for the enemy.
+
+**Marrow Parasite** (B1 R2)
+- Strengths: 0/3/2 → 0/2/2
+- Was: Mutation — After this unit or its Stack survives a blocked battle and destroys a Battle Unit under enemy control, compare that destroyed unit’s permanent strengths with this unit’s permanent strengths immediately before the battle. If its Physical was at least as high, gain +1 permanent Physical; otherwise, if its Psionic was higher, gain +1 permanent Psionic. For a destroyed Stack, choose one destroyed member.
+- Now: Mutation — When this or its Stack destroys a Battle Unit in combat, it feeds: gain +1 permanent Psionic if that unit’s permanent Psionic was higher than its Physical, otherwise +1 permanent Physical. For a destroyed Stack, choose one member.
+- Why: Becomes what it eats.
+
+**Siana Commander** (B2 R2 + burn 1)
+- Was: Mutation — At the end of a Battle phase in which another Creature under your control was destroyed, choose one Creature under your control that survived a blocked engagement this phase. If it lost a Psionic battle, it gains +1 permanent Psionic; otherwise it gains +1 permanent Physical. Once per phase across your Siana Commanders.
+- Now: Mutation — At the end of each Battle phase, choose one Creature under your control that survived a blocked battle this phase. It gains +1 permanent Psionic if it lost a Psionic battle, otherwise +1 permanent Physical. Once per phase across your Siana Commanders.
+- Why: The broodmother: every fight your Creatures survive makes one of them stronger.
+
+**Apex Aberration** (B2 R2 + burn 1)
+- Was: Psionic X. If its ability roll is numeric 1 or 2, gain +2 Physical for the turn; if 4 or 5, gain +1 Psionic for the turn.
+- Now: Psionic X. Mutation — When created, gain +1 permanent Physical for each other Creature under your control that has a Mutation (maximum +3).
+- Why: The end of the evolutionary line: the reward for keeping mutated Creatures alive.
+
+**Shadow Assassin** (B1 R1)
+- Strengths: 0/X/2 → 0/X/1
+- Was: Psionic X. When its X ability roll resolves, if the numeric result is 1 or 2, gain +1 Physical until end of turn.
+- Now: Psionic X. Mind or blade: when its X ability roll is 1 or 2, gain +2 Physical until end of turn.
+- Why: A weak mind roll draws the blade; a strong one leaves it a fragile telepath.
+
+**Vesper Ripper** (B1 R1)
+- Strengths: 0/2/2 → 0/1/2
+
+**Forced Evolution** (B/R B/R)
+- Was: Choose a Creature under your control. Roll red as an ability roll. Numeric odd: +2 Psionic; numeric even: +1 Physical. Until end of turn.
+- Now: Choose a Creature under your control. It mutates: choose +1 permanent Psionic or +1 permanent Physical.
+- Why: Slow power that lasts, or a surprise that wins a fight now.
+
+**Unstable Carapace** (R1)
+- Was: Choose a Creature under your control in a blocked battle. Roll red as an ability roll. Numeric 1–2: +1 Physical; 3–5: +1 Psionic. Until end of turn.
+- Now: Choose a Creature under your control in a blocked battle. Choose: +1 Physical, or roll red: 4 or more gives +3 Physical, less gives −1 Physical. Until end of turn. (Obliterate counts as 4.)
+- Why: Safe when ahead, a gamble when behind.
+
+## Swarm
+
+*Deaths are fuel, and width is a weapon.*
+
+**Rupture Brute** (R1)
+- Strengths: 0/0/3 → 0/0/2
+- Was: (no ability)
+- Now: Rupture — When this is destroyed in combat, it bursts: deal 1 damage to each enemy unit that fought it.
+- Why: Killing it hurts. A cheap body the enemy does not want to fight.
+
+**Brood Carrier** (R1)
+- Was: When created, you may reveal another Creature in your hand. If you do, look at the top two Battle cards; return them in either order.
+- Now: When this is destroyed, its brood spills out: you may create a Creature with printed total cost 1 from your hand without paying its cost.
+- Why: Wants to die at the right moment, with the right card in hand. Feeds Cannibalize.
+
+**Swarm Caller** (B1 R1)
+- Strengths: 0/1/2 → 0/1/1
+- Was: When created, reveal the top three cards of your Battle Deck. You may put one Creature with printed total cost 1 into your hand; return the rest to the bottom in any order.
+- Now: When created, reveal the top three cards of your Battle Deck. You may create one Creature with printed total cost 1 from among them for free. Put the rest on the bottom.
+- Why: It calls, and something answers. Deck building decides how often.
+
+**Carrion Sprinter** (R2)
+- Strengths: 0/0/2 → 0/0/3
+- Was: When another Creature under your control is destroyed during your Battle phase, this gains +1 Physical until end of turn, once per turn.
+- Now: Whenever another Creature is destroyed during a Battle phase, on either side, this smells blood: +1 Physical until end of turn (maximum +2 each turn).
+- Why: Order your battles so that the deaths come first.
+
+**Trangarey Scythe** (B1 R1)
+- Was: When attacking, if you declared at least two other attacking units, this gains +1 Physical for that battle phase.
+- Now: Pack hunter: when attacking, gain +1 Physical for every two other attacking units you declared (maximum +3) for that battle phase.
+- Why: Six attackers make it a monster; alone it is ordinary.
+
+**Brood Recall** (B/R)
+- Cost: B1 R1 → B/R
+
+## Robot Control
+
+*Pay to take the luck out of a fight.*
+
+**Therabot Seeker** (G1 P1)
+- Strengths: 2/0/1 → 2/0/2
+- Same text, but Lock-On itself is much stronger (below).
+
+**Targeting Node** (G1)
+- Was: During a blocked battle involving another Robot under your control, pay G1: that Robot may Calibrate its Cyber die. Once per Battle phase.
+- Now: Once each Battle phase, in a blocked battle involving another Robot under your control, deplete G1: that Robot’s enemy is painted. Its Physical die is fixed on face 1 (Lock-On).
+- Why: Never fights if it can help it; it points and others shoot.
+
+**Grid Marshal** (G2 P1)
+- Was: Protocol — Scan: this gains Lock-On (deplete G1). Guard: when this defends, it may Calibrate its Physical die.
+- Now: Protocol — Scan: Robots under your control have Lock-On (deplete G1). Guard: when Robots under your control defend, they may Calibrate their Physical die.
+- Why: A field commander: one switch changes how the whole line fights.
+
+**Countermeasure Array** (G2 P1)
+- Was: Lock-On (deplete G1).
+- Now: Lock-On (deplete G1). Countermeasures: when an opponent attacks you with three or more units, deal 1 damage to up to three of the attackers.
+- Why: Built for swarms: the wider they come, the better it works.
+
+**Signal Jam** (G1)
+- Was: Choose one Battle Unit under enemy control. It cannot use optional activated abilities until end of turn. Does not remove static abilities or mandatory rolls.
+- Now: Choose one Battle Unit under enemy control. Until end of turn it has no abilities, and it loses every temporary strength gain it has now.
+- Why: The answer to a pumped attacker: wait for the investment, then cut the signal.
+
+**Emergency Firewall** (G1 P1)
+- Was: In response to a Reactive Power that targets exactly one of your Robots or Cyborgs and would prevent it from attacking or defending, cancel that Reactive Power. Paid costs are not refunded.
+- Now: In response to an enemy Power that targets one or more of your Robots or Cyborgs, cancel that Power. Paid costs are not refunded.
+- Why: A true counter, but only for machines.
+
+## Industrial and shared Robots
+
+*Machines that need parts.*
+
+**Scrap Hulk** (P1)
+- Was: (no ability)
+- Now: Dead weight: no engine of its own. This can attack only while it is equipped or in a Stack.
+- Why: The biggest cheap body in the game. Give it an engine, or leave it as a wall.
+
+**Scout Drone** (G1)
+- Was: (no ability)
+- Now: When created, look at the top card of your Battle Deck. You may put it on the bottom.
+- Why: It scouts ahead.
+
+## Mixed
+
+*Stacks that grow, draw cards and split under fire.*
+
+**Patchwork Initiate** (A1)
+- Was: (no ability)
+- Now: Borrowed strength: while Stacked, gain +1 Physical.
+- Why: Nothing alone, solid beside anyone.
+
+**Relay Chimera** (G/B)
+- Strengths: 1/0/1 → 1/1/1
+
+**Neural Interface** (G1 B1)
+- Strengths: 2/1/1 → 2/1/2
+- Was: When Stacked with a Creature, its X ability roll may be rerolled once; keep the new result.
+- Now: Second thought: once per turn, when this or its Stack survives a blocked battle in which it won the Cyber or Psionic battle, draw a Battle card.
+- Why: Reads what it beats. Winning the mind matters even when nothing dies.
+
+**Alloy Symbiont** (R1 P1)
+- Strengths: 1/1/2 → 1/2/2
+- Was: After its Stack survives a blocked battle in which it lost a Cyber or Psionic battle, you may deplete P1 for Cyber or R1 for Psionic. Its non-Cyborg partner gains +1 permanent strength in that lost channel, if its type can use it. Choose at most one channel.
+- Now: After its Stack survives a blocked battle, you may deplete P1 or R1: its partner gains +1 permanent Physical.
+- Why: Leaves a piece of itself in every partner.
+
+**Acorbeac Destroyer** (G1 B1 P1)
+- Strengths: 1/2/2 → 1/2/3
+
+**Suture Architect** (B1 P1)
+- Was: During your Creation, once per turn, you may relocate one Equipment between this and another legal unit under your control, paying its move cost. If you do, this gains +1 Psionic until end of turn.
+- Now: During your Creation, once per turn, you may relocate one Equipment between this and another legal unit under your control, paying its move cost. If you do, this gains +1 Physical until end of turn.
+
+**Crosslink** (G/B R/P)
+- Was: During the Power window, choose one of your existing Stacks. It gains +1 Cyber and +1 Psionic until it separates.
+- Now: During the Power window, choose one of your existing Stacks. It gains +1 Cyber, +1 Psionic and +1 Physical until it separates.
+
+**Emergency Separation** (G/B R/P)
+- Was: During the Power window, split one of your Stacks. Choose one member to remain engaged; the other returns to your Lab depleted.
+- Now: During the Power window, split one of your Stacks. The member you choose stays in the battle and gains +2 Physical until end of turn; the other returns to your Lab, safe and ready.
+- Why: Turns a lost Stack fight into a rescue, or a trap.
+
+## Lock-On (keyword)
+
+- Was: only against an enemy *ability roll*, which most units never make (used once in 100 games).
+- Now: also before any blocked battle, pay the cost to fix the enemy’s Physical die on face 1 (+1, no icons, no re-roll).
+- Why: with Calibrate on your own die, Robot Control can make a fight certain, at the price of a Creation Unit.

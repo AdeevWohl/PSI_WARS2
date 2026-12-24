@@ -58,14 +58,14 @@ describe('Grankor Stasis Field: restrictions instead of a trapped zone', () => {
 
 describe('Interference Net and other single-purpose restrictions', () => {
   it('Interference Net only targets printed Physical <= 2 and releases at the owner next Cleanup, depleted', () => {
-    const sc = sc4({ at: 'creation', autoPassNoPlay: true, seats: [{ lab: ['BU_SD', 'BU_BB'], hand: ['PW_EH'], cus: { G: 1 } }, { hand: ['PW_IN'], cus: { G: 1, P: 1 } }] });
+    const sc = sc4({ at: 'creation', autoPassNoPlay: true, seats: [{ lab: ['BU_SD', 'BU_WR'], hand: ['PW_EH'], cus: { G: 1 } }, { hand: ['PW_IN'], cus: { G: 1, P: 1 } }] });
     const [sd, bb] = sc.ids[0]!.lab as [string, string];
     const d = drive(sc);
     d.do({ type: 'PlayCard', uid: sc.ids[0]!.hand[0]! });
     d.expectPrompt('priority', 1);
     const net = getLegalActions(d.state, 1)!.plays.find((p) => p.cardId === 'PW_IN')!;
     expect(net.targets).toContain(sd);
-    expect(net.targets).not.toContain(bb); // Rupture Brute has printed Physical 3
+    expect(net.targets).not.toContain(bb); // Warend Reaper has printed Physical 3
     d.do({ type: 'PlayCard', uid: sc.ids[1]!.hand[0]!, target: sd });
     d.passUntil(['declareAttackers']);
     expect(getLegalActions(d.state, 0)!.attack!.eligible).not.toContain(sd);
@@ -175,19 +175,20 @@ describe('AI relocates Equipment from a unit that cannot fight', () => {
 
 describe('Marrow Parasite: choosing the destroyed Stack member', () => {
   it('asks which member to compare with when the rewards differ', () => {
-    // Stack Patchwork Initiate (1/1/1) + Rupture Brute (0/0/3) attacks Marrow Parasite (0/3/2).
-    // Dice: att Psionic 2, att Physical 1, def Psionic 2, def Physical 5 -> Marrow wins both, Stack destroyed.
-    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_PI2', 'BU_BB'] }, { lab: ['BU_LS'] }], dice: [2, 1, 2, 5] });
+    // Stack Third I (1/3/2, higher Psionic) + Rupture Brute (0/0/2) attacks Marrow Parasite (0/2/2, Kranthard Armour).
+    // Dice: att Psionic 2, att Physical 1, def Psionic 4, def Physical 5 -> Marrow wins both, Stack destroyed.
+    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_TI', 'BU_BB'] }, { lab: [{ id: 'BU_LS', equip: 'EQ_KA' }] }], dice: [2, 1, 4, 5] });
     const [pi, bb] = sc.ids[0]!.lab as [string, string];
     const ls = sc.ids[1]!.lab[0]!;
     const d = drive(sc);
     d.do({ type: 'Stack', a: pi, b: bb });
+    if (d.prompt!.kind === 'decide') d.do({ type: 'ChooseFromList', choice: 'physical' }); // Third I's Stack bonus
     d.do({ type: 'DeclareAttackers', attacks: [{ uid: pi, target: 1 }] });
     d.do({ type: 'AssignBlockers', blocks: [{ blocker: ls, attacker: pi }] });
     d.passUntil(['decide']);
     expect(d.prompt!.seat).toBe(1);
     expect(new Set(d.prompt!.options)).toEqual(new Set([pi, bb]));
-    d.do({ type: 'ChooseFromList', choice: bb }); // Rupture Brute's Physical 3 >= 2: +1 permanent Physical
+    d.do({ type: 'ChooseFromList', choice: bb }); // the Physical body: +1 permanent Physical
     expect(d.state.cards[ls]!.permMods).toMatchObject({ physical: 1 });
   });
 });

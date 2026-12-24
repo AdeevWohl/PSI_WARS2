@@ -58,7 +58,7 @@ describe('v0.4 Power timing', () => {
 
 describe('v0.4 Calibrate and Lock-On', () => {
   it('Vector Sentinel may Calibrate its Physical die on defence: fixed +2, no die rolled', () => {
-    // Rupture Brute 0/0/3 attacks Vector Sentinel 2/0/2. Dice: attacker Physical only.
+    // Rupture Brute 0/0/2 attacks Vector Sentinel 2/0/2. Dice: attacker Physical only.
     const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_BB'] }, { lab: ['BU_VS'] }], dice: [3] });
     const d = blocked(sc);
     d.expectPrompt('decide', 1);
@@ -92,8 +92,8 @@ describe('v0.4 Calibrate and Lock-On', () => {
 
 describe('v0.4 Mutation and permanent strength', () => {
   it('Chitin Weaver mutates after surviving a blocked battle it lost on Psionic, and keeps it after Cleanup', () => {
-    // Chitin 0/2/2 attacks Marrow Parasite 0/3/2; equal dice: Marrow wins Psionic, Physical ties.
-    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_CW'] }, { lab: ['BU_LS'] }], dice: [1, 1, 1, 1] });
+    // Chitin 0/2/2 attacks Jingwa 0/3/1 with +1 on the Physical die for Jingwa: Jingwa wins Psionic, Physical ties.
+    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_CW'] }, { lab: ['BU_TI'] }], dice: [1, 1, 1, 1] });
     const d = blocked(sc);
     const cw = sc.ids[0]!.lab[0]!;
     d.passUntil(['main']);
@@ -195,12 +195,12 @@ describe('v0.4.1 Battle Unit readiness', () => {
     d.passUntil(['main']);
     expect(d.ofType('UnitDepleted').some((e) => e.uid === sd)).toBe(true);
     expect(d.ofType('RemovedFromBattle').some((e) => e.uid === sd && e.reason === 'depleted')).toBe(true);
-    expect(d.last('UnblockedHit')).toMatchObject({ attackId: att, damage: 3 });
-    expect(d.state.players[1]!.labHP).toBe(12);
+    expect(d.last('UnblockedHit')).toMatchObject({ attackId: att, damage: 2 });
+    expect(d.state.players[1]!.labHP).toBe(13);
   });
 
   it('depleting one Stack member breaks the Stack; the ready partner keeps fighting', () => {
-    // Attacking Stack: Patchwork Initiate (Cyborg 1/1/1) + Rupture Brute (0/0/3). Snare hits the Initiate.
+    // Attacking Stack: Patchwork Initiate (Cyborg 1/1/1) + Rupture Brute (0/0/2). Snare hits the Initiate.
     const sc = sc4({ at: 'battle', autoPassNoPlay: true, seats: [{ lab: ['BU_PI2', 'BU_BB'] }, { hand: ['PW_PS'], cus: { B: 1, R: 1 } }] });
     const [pi, bb] = sc.ids[0]!.lab as [string, string];
     const d = drive(sc);
@@ -212,7 +212,7 @@ describe('v0.4.1 Battle Unit readiness', () => {
     expect(d.ofType('Unstacked').some((e) => e.reason === 'depleted')).toBe(true);
     const hit = d.last('UnblockedHit');
     expect(hit.units).toEqual([bb]);
-    expect(hit.damage).toBe(3);
+    expect(hit.damage).toBe(2);
   });
 
   it('a depleted unit keeps its passive abilities (Hydra Bot stays +1 Cyber while equipped)', () => {
