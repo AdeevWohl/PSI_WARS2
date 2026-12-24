@@ -40,4 +40,36 @@ describe('battleOdds (exact enumeration)', () => {
     expect(o.attPsionicWin).toBeGreaterThan(0);
     expect(o.defPsionicWin).toBeGreaterThan(0);
   });
+
+  // Every possible roll, played by the engine itself (no re-rolls, as the odds assume)
+  for (const [name, a, d, dice, strikeBack] of [
+    ['Psionic decides who is Disoriented', 'BU_PH', 'BU_TS', 4, false],
+    ['Psionic, with the optional strike back', 'BU_PH', 'BU_TS', 4, true],
+    ['0 Psionic against a Psionic unit', 'BU_BB', 'BU_PH', 2, false],
+    ['0 Cyber against a Cyber unit', 'BU_SD', 'BU_SH', 2, false],
+  ] as const) {
+    it(`matches the engine on every roll: ${name}`, () => {
+      const sc = scenario({ at: 'battle', seats: [{ lab: [a] }, { lab: [d] }] });
+      const mine = { ...rules, combat: { ...rules.combat, disorientedWinnerTakesDamage: strikeBack } };
+      sc.state.rules = mine;
+      const start = drive(sc);
+      const [au, du] = [sc.ids[0]!.lab[0]!, sc.ids[1]!.lab[0]!];
+      start.do({ type: 'DeclareAttackers', attacks: [{ uid: au, target: 1 }] });
+      const total = 6 ** dice;
+      let ad = 0;
+      let dd = 0;
+      for (let i = 0; i < total; i++) {
+        const run = drive({ ...sc, state: { ...start.state, debugDice: Array.from({ length: dice }, (_, k) => (Math.floor(i / 6 ** k) % 6) + 1) }, events: [] });
+        run.do({ type: 'AssignBlockers', blocks: [{ blocker: du, attacker: au }] });
+        for (let n = 0; run.prompt?.kind === 'reroll' && n < 4; n++) run.do({ type: 'ChooseReroll', reroll: false });
+        expect(run.ofType('BattleResolved')).toHaveLength(1);
+        if (run.ofType('UnitDestroyed').some((e) => e.uid === au)) ad++;
+        if (run.ofType('UnitDestroyed').some((e) => e.uid === du)) dd++;
+      }
+      const side = (id: string) => ({ ...(sc.state.defs[id]!.stats as { cyber: number; psionic: number; physical: number }), types: [sc.state.defs[id]!.unitType!] });
+      const o = battleOdds(mine, 'standard', side(a), side(d));
+      expect(o.attDestroyed).toBeCloseTo(ad / total, 10);
+      expect(o.defDestroyed).toBeCloseTo(dd / total, 10);
+    });
+  }
 });

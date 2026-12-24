@@ -465,10 +465,10 @@ register('fight', (ctx, t) => {
       const defUnits = [...atk.blockers];
       if (r.destroyed.def) destroyFighter(ctx, defUnits, atk.id);
       if (r.destroyed.att) destroyFighter(ctx, attUnits, atk.id);
-      // B3: a Disoriented Physical winner can't destroy, but the non-Disoriented loser deals damage
+      // B3, optional and off by default: a Disoriented Physical winner can't destroy, and the non-Disoriented loser deals damage
       // equal to its Physical strength (no dice). A Stack takes it on its strongest card.
       const w = r.winners.physical;
-      if (w && (s.rules.combat?.disorientedWinnerTakesDamage ?? true) && r.disoriented[w] && !r.disoriented[w === 'att' ? 'def' : 'att']) {
+      if (w && (s.rules.combat?.disorientedWinnerTakesDamage ?? false) && r.disoriented[w] && !r.disoriented[w === 'att' ? 'def' : 'att']) {
         const loserStr = w === 'att' ? sd.physical : sa.physical;
         const winnerUnits = w === 'att' ? atk.units : atk.blockers;
         const loserUnits = w === 'att' ? atk.blockers : atk.units;

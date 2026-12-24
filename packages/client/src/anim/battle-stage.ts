@@ -289,7 +289,7 @@ export class BattleStage {
     else if (def.destroyed) text = `${names('att')} destroys ${names('def')}`;
     else if (att.destroyed) text = `${names('def')} destroys ${names('att')}`;
     else if (att.disoriented && def.disoriented) text = 'Both are Disoriented — nothing is destroyed';
-    else if (winners.physical && (winners.physical === 'att' ? att.disoriented : def.disoriented)) text = `${names(winners.physical)} wins on Physical but is Disoriented — it can’t destroy`;
+    else if (winners.physical && (winners.physical === 'att' ? att.disoriented : def.disoriented)) text = `${names(winners.physical)} wins on Physical but is Disoriented — nothing is destroyed`;
     else text = 'A tie on Physical — nothing is destroyed';
     const hit = damaged[0];
     if (hit) {

@@ -11,6 +11,8 @@ export interface SideStrength {
   cyber: number | 'X';
   psionic: number | 'X';
   physical: number | 'X';
+  /** Unit types on this side, for the zero-strength rule (left out: that rule is ignored). */
+  types?: string[];
 }
 
 export interface BattleOdds {
@@ -33,6 +35,12 @@ function xValues(rules: RulesData, v: number | 'X'): { value: number; p: number 
 export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier', att: SideStrength, def: SideStrength): BattleOdds {
   const table: DiceTable = rules.dice[variant];
   const f = (die: Ability, side: number) => table[die][String(side)]!;
+  const combat = rules.combat ?? {};
+  const psionicDisorients = combat.psionicLossDisorients ?? true;
+  const strikesBack = combat.disorientedWinnerTakesDamage ?? false;
+  const zero = combat.zeroStrengthDisorients ?? { psionic: ['Creature', 'Cyborg'], cyber: ['Robot', 'Cyborg'] };
+  const helpless = (side: SideStrength, ab: 'cyber' | 'psionic') => (side.types ?? []).some((t) => (zero[ab] ?? []).includes(t));
+  const [zeroA, zeroD] = [att, def].map((s) => ({ cyber: helpless(s, 'cyber'), psionic: helpless(s, 'psionic') })) as [Record<'cyber' | 'psionic', boolean>, Record<'cyber' | 'psionic', boolean>];
   const out: BattleOdds = { attDestroyed: 0, defDestroyed: 0, attPsionicWin: 0, defPsionicWin: 0 };
   for (const ac of xValues(rules, att.cyber)) for (const ap of xValues(rules, att.psionic)) for (const ah of xValues(rules, att.physical))
   for (const dc of xValues(rules, def.cyber)) for (const dp of xValues(rules, def.psionic)) for (const dh of xValues(rules, def.physical)) {
@@ -42,6 +50,9 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
     const cy = A.cyber >= 1 && D.cyber >= 1;
     const ps = A.psionic >= 1 && D.psionic >= 1;
     const dieSets = (on: boolean) => (on ? SIDES : [0]);
+    // 0 against 1 or more: Disoriented (and that battle lost) before any die is rolled
+    const autoA = { cyber: zeroA.cyber && !A.cyber && D.cyber >= 1, psionic: zeroA.psionic && !A.psionic && D.psionic >= 1 };
+    const autoD = { cyber: zeroD.cyber && !D.cyber && A.cyber >= 1, psionic: zeroD.psionic && !D.psionic && A.psionic >= 1 };
     let n = 0;
     const acc = { ad: 0, dd: 0, apw: 0, dpw: 0 };
     for (const acs of dieSets(cy)) for (const dcs of dieSets(cy)) for (const aps of dieSets(ps)) for (const dps of dieSets(ps)) for (const ahs of SIDES) for (const dhs of SIDES) {
@@ -58,8 +69,10 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
       const [ahX, dhX] = obl('physical', ahs, dhs);
       const bonus = (die: Ability, s: number, dead: boolean) => (!s || dead ? 0 : f(die, s).bonus);
       const plus = (die: Ability, s: number, dead: boolean) => (!s || dead ? 0 : f(die, s).physicalPlus ?? 0);
-      let attDis = false;
-      let defDis = false;
+      let attDis = autoA.cyber || autoA.psionic;
+      let defDis = autoD.cyber || autoD.psionic;
+      if (autoD.psionic) acc.apw++;
+      if (autoA.psionic) acc.dpw++;
       if (cy) {
         const ta = A.cyber + bonus('cyber', acs, acX);
         const td = D.cyber + bonus('cyber', dcs, dcX);
@@ -69,13 +82,23 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
       if (ps) {
         const ta = A.psionic + bonus('psionic', aps, apX);
         const td = D.psionic + bonus('psionic', dps, dpX);
-        if (ta > td) acc.apw++;
-        else if (td > ta) acc.dpw++;
+        if (ta > td) {
+          acc.apw++;
+          if (psionicDisorients) defDis = true;
+        } else if (td > ta) {
+          acc.dpw++;
+          if (psionicDisorients) attDis = true;
+        }
       }
       const pa = A.physical + bonus('physical', ahs, ahX) + plus('cyber', acs, acX) + plus('psionic', aps, apX);
       const pd = D.physical + bonus('physical', dhs, dhX) + plus('cyber', dcs, dcX) + plus('psionic', dps, dpX);
-      if (pa > pd && !attDis) acc.dd++;
-      else if (pd > pa && !defDis) acc.ad++;
+      if (pa > pd) {
+        if (!attDis) acc.dd++;
+        else if (strikesBack && !defDis && D.physical >= A.physical) acc.ad++;
+      } else if (pd > pa) {
+        if (!defDis) acc.ad++;
+        else if (strikesBack && !attDis && A.physical >= D.physical) acc.dd++;
+      }
     }
     out.attDestroyed += (weight * acc.ad) / n;
     out.defDestroyed += (weight * acc.dd) / n;

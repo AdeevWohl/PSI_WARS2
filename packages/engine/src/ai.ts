@@ -25,12 +25,12 @@ import type { GameView } from './view';
 
 export type AiLevel = 'easy' | 'normal' | 'hard';
 
-type Str = { cyber: number; psionic: number; physical: number };
+type Str = { cyber: number; psionic: number; physical: number; types: string[] };
 
 const oddsCache = new Map<string, ReturnType<typeof battleOdds>>();
 
 function odds(rules: RulesData, variant: 'standard' | 'noModifier', a: SideStrength, d: SideStrength) {
-  const key = `${variant}|${a.cyber},${a.psionic},${a.physical}|${d.cyber},${d.psionic},${d.physical}`;
+  const key = `${variant}|${a.cyber},${a.psionic},${a.physical},${a.types ?? ''}|${d.cyber},${d.psionic},${d.physical},${d.types ?? ''}`;
   let o = oddsCache.get(key);
   if (!o) {
     o = battleOdds(rules, variant, a, d);
@@ -64,9 +64,9 @@ class Brain {
   // ---------- strength & value ----------
 
   /** Unit strength; X not yet rolled counts as its average (3). Attacking adds Commander auras. */
-  strength(uid: string, attacking: boolean): Str {
+  strength(uid: string, attacking: boolean): Omit<Str, 'types'> {
     const st = this.v.unitStats[uid];
-    const out: Str = { cyber: 0, psionic: 0, physical: 0 };
+    const out: Omit<Str, 'types'> = { cyber: 0, psionic: 0, physical: 0 };
     if (!st) return out;
     for (const ab of ABILITIES) out[ab] = st[ab] === 'X' ? 3 : (st[ab] as number);
     if (attacking && !st.attacking) {
@@ -82,7 +82,7 @@ class Brain {
   }
 
   fighterStrength(uids: string[], attacking: boolean): Str {
-    const out: Str = { cyber: 0, psionic: 0, physical: 0 };
+    const out: Str = { cyber: 0, psionic: 0, physical: 0, types: uids.map((u) => this.def(u).unitType ?? '') };
     for (const u of uids) {
       const s = this.strength(u, attacking);
       for (const ab of ABILITIES) out[ab] += s[ab];

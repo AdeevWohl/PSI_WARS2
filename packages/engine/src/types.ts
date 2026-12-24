@@ -90,7 +90,7 @@ export interface RulesData {
     psionicLossDisorients?: boolean;
     /** Unit types instantly Disoriented with 0 in the ability against an opponent with >= 1 (B2). */
     zeroStrengthDisorients?: Partial<Record<'cyber' | 'psionic', string[]>>;
-    /** A Disoriented Physical winner takes damage from the loser instead of nothing happening (B3). */
+    /** A Disoriented Physical winner takes damage from the loser instead of nothing happening (B3). Off by default. */
     disorientedWinnerTakesDamage?: boolean;
   };
   instantWindows: Record<string, boolean | string>;

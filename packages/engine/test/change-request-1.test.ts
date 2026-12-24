@@ -13,16 +13,36 @@ const blockedBattle = (sc: ReturnType<typeof scenario>) => {
 
 describe('B1: losing the Psionic battle disorients', () => {
   // Jingwa 0/3/1 vs Trangarey 0/1/3, equal dice: Jingwa wins Psionic, Trangarey wins Physical.
-  it('the Psionic loser is Disoriented, so it cannot destroy; the other deals its Physical as damage (B3)', () => {
+  it('the Psionic loser is Disoriented, so it wins Physical but nothing is destroyed or damaged', () => {
     const sc = scenario({ at: 'battle', seats: [{ lab: ['BU_JPA'] }, { lab: ['BU_TS'] }], dice: [2, 2, 2, 2] });
     const d = blockedBattle(sc);
     const [j, ts] = [sc.ids[0]!.lab[0]!, sc.ids[1]!.lab[0]!];
     expect(d.ofType('Disoriented').some((e) => e.side === 'def' && e.ability === 'psionic')).toBe(true);
     expect(d.ofType('PsionicWin')[0]).toMatchObject({ side: 'att' });
-    // Trangarey has the higher Physical total but is Disoriented: nothing destroyed, Jingwa deals 1 damage.
+    // Trangarey has the higher Physical total but is Disoriented.
+    expect(d.last('BattleResolved')!.winners.physical).toBe('def');
     expect(d.ofType('UnitDestroyed')).toHaveLength(0);
-    expect(d.last('UnitDamaged')).toMatchObject({ uid: ts, amount: 1, physicalBefore: 3, physicalAfter: 2, cause: 'combat' });
+    expect(d.ofType('UnitDamaged')).toHaveLength(0);
     expect(d.state.cards[j]!.zone).toBe('lab');
+    expect(d.state.cards[ts]!.zone).toBe('lab');
+  });
+
+  it('1/3 against 1/3: losing Cyber and winning Physical destroys nothing', () => {
+    const sc = scenario({ at: 'battle', seats: [{ lab: ['BU_LQ'] }, { lab: ['BU_LQ'] }], dice: [2, 4, 4, 2] });
+    const d = blockedBattle(sc);
+    const br = d.last('BattleResolved')!;
+    expect(br.att.disoriented).toBe(true);
+    expect(br.winners.physical).toBe('att');
+    expect(d.ofType('UnitDestroyed')).toHaveLength(0);
+    expect(d.ofType('UnitDamaged')).toHaveLength(0);
+  });
+
+  it('with disorientedWinnerTakesDamage on, the loser strikes back for its Physical (B3)', () => {
+    const sc = scenario({ at: 'battle', seats: [{ lab: ['BU_JPA'] }, { lab: ['BU_TS'] }], dice: [2, 2, 2, 2] });
+    sc.state.rules = { ...sc.state.rules, combat: { ...sc.state.rules.combat, disorientedWinnerTakesDamage: true } };
+    const d = blockedBattle(sc);
+    expect(d.ofType('UnitDestroyed')).toHaveLength(0);
+    expect(d.last('UnitDamaged')).toMatchObject({ uid: sc.ids[1]!.lab[0], amount: 1, physicalBefore: 3, physicalAfter: 2, cause: 'combat' });
   });
 });
 
@@ -35,8 +55,9 @@ describe('B2: zero-strength rule', () => {
     expect(dis).toHaveLength(1);
     expect(dis[0]).toMatchObject({ side: 'att', ability: 'cyber', auto: true });
     expect(d.ofType('DiceRolled')[0]!.att.cyber).toBeNull();
-    // Scrap Hulk wins Physical (3+die vs 1+die) but is Disoriented: Scout Drone deals 1 damage.
-    expect(d.last('UnitDamaged')).toMatchObject({ uid: sc.ids[0]!.lab[0], amount: 1, physicalAfter: 2 });
+    // Scrap Hulk wins Physical (3+die vs 1+die) but is Disoriented: nothing happens to either.
+    expect(d.ofType('UnitDamaged')).toHaveLength(0);
+    expect(d.ofType('UnitDestroyed')).toHaveLength(0);
   });
 
   it('a Creature with 0 Psionic against Psionic >= 1 is instantly Disoriented, and the opponent wins Psionic', () => {

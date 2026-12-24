@@ -674,7 +674,7 @@ export class GameScreen {
         if (all.length === 1) return all[0]!;
         return all.reduce<number>((n, s) => n + (s === 'X' ? 3 : (s as number)), 0);
       };
-      return { cyber: one('cyber'), psionic: one('psionic'), physical: one('physical') };
+      return { cyber: one('cyber'), psionic: one('psionic'), physical: one('physical'), types: uids.map((u) => view.defs[view.cards[u]?.cardId ?? '']?.unitType ?? '') };
     };
     const a = side(att);
     const d = side(def);

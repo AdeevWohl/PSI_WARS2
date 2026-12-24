@@ -196,7 +196,7 @@
     "beforeCleanupEscapes": true
   },
   "combat": {
-    "comment": "Change Request 1. psionicLossDisorients: losing the Psionic battle disorients like losing the Cyber battle. zeroStrengthDisorients: these unit types are instantly Disoriented with 0 in that ability against an opponent with 1 or more. disorientedWinnerTakesDamage: when the Physical winner is Disoriented, the loser deals damage equal to its Physical strength.",
+    "comment": "Change Request 1. psionicLossDisorients: losing the Psionic battle disorients like losing the Cyber battle. zeroStrengthDisorients: these unit types are instantly Disoriented with 0 in that ability against an opponent with 1 or more. disorientedWinnerTakesDamage: false = when the Physical winner is Disoriented nothing is destroyed and nobody takes damage; true = the loser strikes back for its Physical strength.",
     "psionicLossDisorients": true,
     "zeroStrengthDisorients": {
       "psionic": [
@@ -208,6 +208,6 @@
         "Cyborg"
       ]
     },
-    "disorientedWinnerTakesDamage": true
+    "disorientedWinnerTakesDamage": false
   }
 }
