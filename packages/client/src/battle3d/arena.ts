@@ -13,7 +13,8 @@ import { Sound } from './sound';
 import { Stage } from './stage';
 
 export interface ArenaUnit { uid: string; def: CardDef; gear?: CardDef; stats?: LiveStats; lab?: LabLook }
-export interface ArenaBattle { att: ArenaUnit[]; def: ArenaUnit[]; friends: ArenaUnit[]; foes: ArenaUnit[] }
+/** Only the units in this fight: anyone else standing by would look like they were fighting too. */
+export interface ArenaBattle { att: ArenaUnit[]; def: ArenaUnit[] }
 export interface ArenaResult {
   dead: Set<string>;
   hurt: Map<string, number>;
@@ -100,13 +101,12 @@ export class Arena {
     this.discard();
     const load = (async () => {
       const cards = new Map<string, Card3D>();
-      for (const [list, sharp] of [[battle.att, true], [battle.def, true], [battle.friends, false], [battle.foes, false]] as const)
-        for (const u of list) {
-          const card = u.lab ? Card3D.lab(u.lab) : await Card3D.create(u.def, u.stats, sharp);
-          cards.set(u.uid, card);
-          if (u.gear) card.hang(await Card3D.create(u.gear, {}, false));
-          await rest();
-        }
+      for (const u of [...battle.att, ...battle.def]) {
+        const card = u.lab ? Card3D.lab(u.lab) : await Card3D.create(u.def, u.stats, true);
+        cards.set(u.uid, card);
+        if (u.gear) card.hang(await Card3D.create(u.gear, {}, false));
+        await rest();
+      }
       return { battle, cards };
     })();
     load.catch(() => {});
@@ -138,7 +138,7 @@ export class Arena {
     let raf = 0;
     try {
       this.stage.resize();
-      clash = this.clash = new Clash(this.stage, this.fx, { attackers: battle.att.map(fighter), defenders: battle.def.map(fighter), friends: battle.friends.map((u) => cards.get(u.uid)!), foes: battle.foes.map((u) => cards.get(u.uid)!) },
+      clash = this.clash = new Clash(this.stage, this.fx, { attackers: battle.att.map(fighter), defenders: battle.def.map(fighter) },
         { dir: res.dir, totals: res.totals, lab: res.lab, seed: res.seed, shake: o.shake, amount: o.amount });
       clash.seek(START); // first drawing, still invisible: uploads everything
       const units = [...battle.att, ...battle.def];

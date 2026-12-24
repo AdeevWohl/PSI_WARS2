@@ -15,10 +15,10 @@ async function main(): Promise<void> {
   await Promise.allSettled(['800 20px Orbitron', '700 20px Orbitron', '500 20px "Exo 2"'].map((f) => document.fonts.load(f)));
   const card = (id: string) => Card3D.create(baseCards.cards.find((c) => c.id === id)!);
   const stage = new Stage($('host'));
-  const [attacker, defender, f1, f2, e1, e2] = await Promise.all(['BU_AA', 'BU_SH', 'BU_CW', 'BU_ML', 'BU_SM', 'BU_GM'].map(card));
+  const [attacker, defender] = await Promise.all(['BU_AA', 'BU_SH'].map(card));
   await stage.board();
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const attack = new Clash(stage, new Effects(stage), { attackers: [{ card: attacker!, dies: false }], defenders: [{ card: defender!, dies: true }], friends: [f1!, f2!], foes: [e1!, e2!] },
+  const attack = new Clash(stage, new Effects(stage), { attackers: [{ card: attacker!, dies: false }], defenders: [{ card: defender!, dies: true }] },
     { totals: { att: 7, def: 5 }, shake: calm ? 0.15 : 1, linger: true });
   // Warm up every effect on the heaviest moment, so the first play never stutters
   attack.seek(2.22);
@@ -54,7 +54,7 @@ async function main(): Promise<void> {
   $('host').addEventListener('pointermove', (e) => {
     ptr.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     ray.setFromCamera(ptr, stage.camera);
-    const all = [attacker!, f1!, f2!, e1!, e2!];
+    const all = [attacker!];
     const hit = ray.intersectObjects(all.map((c) => c.mesh), false)[0];
     attack.hover = all.find((c) => c.mesh === hit?.object) ?? null;
   });

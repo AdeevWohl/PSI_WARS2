@@ -330,13 +330,10 @@ export class Presenter {
       const st = (ab: Ability) => side?.[ab]?.strength ?? now?.[ab] ?? null;
       return [{ uid, def, gear: this.env.board.gear(uid), stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical') } }];
     };
-    const inFight = new Set([...f.att, ...f.def]);
-    const fighting = new Set((v.battle?.attacks ?? []).flatMap((a) => [...a.units, ...a.blockers]));
-    const beside = (seat: Seat) => (v.players.find((p) => p.seat === seat)?.lab ?? []).filter((u) => !inFight.has(u)).sort((a, b) => Number(fighting.has(b)) - Number(fighting.has(a))).flatMap((u) => unit(u)).slice(0, 2);
     const side = (units: string[], r?: Record<string, any>) => units.flatMap((u) => unit(u, units.length === 1 ? r : undefined));
     const att = side(f.att, res?.att);
     const def = side(f.def, res?.def);
-    if (att.length && def.length) arena.prepare(attackId, { att, def, friends: beside(f.attSeat), foes: beside(f.defSeat) });
+    if (att.length && def.length) arena.prepare(attackId, { att, def });
   }
 
   /** The blow that destroys a Lab is shown on the 3D battlefield; every other hit is a quick lunge. */
@@ -356,11 +353,7 @@ export class Presenter {
     if (!arena || !hit || !amount || !units.length || to > 0) return false;
     const who = v.players.find((p) => p.seat === seat)!;
     const key = `lab:${id}`;
-    const near = (v.players.find((p) => p.seat === e.seat)?.lab ?? []).filter((u) => !units.some((x) => x.uid === u)).slice(0, 2).flatMap((uid): ArenaUnit[] => {
-      const def = v.defs[v.cards[uid]!.cardId];
-      return def?.cardType === 'BattleUnit' ? [{ uid, def, gear: this.env.board.gear(uid), stats: v.unitStats[uid] }] : [];
-    });
-    arena.prepare(key, { att: units, def: [{ uid: 'lab', def: LAB, lab: { color: SEAT_COLORS[seat]!, name: `${whose(who.name)} Lab`.toUpperCase() } }], friends: near, foes: [] });
+    arena.prepare(key, { att: units, def: [{ uid: 'lab', def: LAB, lab: { color: SEAT_COLORS[seat]!, name: `${whose(who.name)} Lab`.toUpperCase() } }] });
     const host = this.temp(h('div', { class: 'battle-stage', 'aria-hidden': 'true' }));
     const s = settings();
     try {

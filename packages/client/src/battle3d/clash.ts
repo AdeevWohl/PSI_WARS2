@@ -138,7 +138,7 @@ export interface Fighter {
   /** Physical lost by a unit that lives. */
   hurt?: number;
 }
-export interface Cast { attackers: Fighter[]; defenders: Fighter[]; friends: Card3D[]; foes: Card3D[] }
+export interface Cast { attackers: Fighter[]; defenders: Fighter[] }
 export interface ClashOpts {
   /** -1: the attacker is the near row (your attack). +1: it comes at you from the far row. */
   dir?: 1 | -1;
@@ -149,7 +149,7 @@ export interface ClashOpts {
   shake?: number;
   /** Debris multiplier, 0-1. */
   amount?: number;
-  /** Matches cut away sooner than the demo, which watches the wreck go cold and the row close up. */
+  /** Matches cut away sooner than the demo, which watches the wreck go cold. */
   linger?: boolean;
 }
 
@@ -209,8 +209,8 @@ export class Clash {
   private dir: 1 | -1;
   private shake: number;
   private amount: number;
-  /** Wreck fades, core shrinks, row closes (action time after the break). */
-  private late: { fade: [number, number]; core: [number, number]; close: [number, number] };
+  /** Wreck fades, core shrinks (action time after the break). */
+  private late: { fade: [number, number]; core: [number, number] };
 
   constructor(readonly stage: Stage, private fx: Effects, readonly cast: Cast, opts: ClashOpts = {}) {
     this.dir = opts.dir ?? -1;
@@ -218,7 +218,7 @@ export class Clash {
     this.amount = opts.amount ?? 1;
     this.r = rng(opts.seed ?? 2026);
     this.seed = opts.seed ?? 2026;
-    this.late = opts.linger ? { fade: [1.45, 2.3], core: [2.7, 3.25], close: [2.35, 2.95] } : { fade: [1.0, 1.75], core: [1.2, 1.75], close: [9, 10] };
+    this.late = opts.linger ? { fade: [1.45, 2.3], core: [2.7, 3.25] } : { fade: [1.0, 1.75], core: [1.2, 1.75] };
     this.att = this.side(cast.attackers, -this.dir * ROW);
     this.def = this.side(cast.defenders, this.dir * ROW);
     this.kill = this.att.dies || this.def.dies;
@@ -226,7 +226,6 @@ export class Clash {
     const lastT = this.kill ? SNAP_T + (opts.linger ? 3.5 : 1.85) : LAND_T + 0.4;
     this.end = realAt(lastT, this.kill);
     this.land = this.att.dies ? null : realAt(LAND_T, this.kill);
-    for (const c of [...cast.friends, ...cast.foes]) stage.scene.add(c.group);
     // The struck side carries the attacker's mark; an attacker that dies carries the defender's
     const fr = rng(this.seed ^ 41);
     for (const [s, by] of [[this.def, this.att], [this.att, this.def]] as const) {
@@ -315,7 +314,6 @@ export class Clash {
       for (const u of s.units) u.card.dispose();
       s.group.removeFromParent();
     }
-    for (const c of [...this.cast.friends, ...this.cast.foes]) c.dispose();
   }
 
   reset(): void {
@@ -484,7 +482,7 @@ export class Clash {
   private pose(): void {
     const { t, rt, att, def, dir, fx } = this;
     const hung = (units: Fighter[]) => (units.some((f) => f.card.gear) ? CLEAR : units.length > 1 ? 0.1 : 0);
-    const farGear = (att.z < 0 ? [...att.units.map((f) => f.card), ...this.cast.friends] : [...def.units.map((f) => f.card), ...this.cast.foes]).some((c) => c.gear);
+    const farGear = (att.z < 0 ? att : def).units.some((f) => f.card.gear);
     const apart = (s: Side) => (farGear && s.z < 0 ? APART : 0);
     const idle = (n: number) => Math.sin(rt * 1.1 + n * 1.9) * 0.012;
     const k = Math.max(0, t - HIT);
@@ -575,31 +573,6 @@ export class Clash {
       this.stage.core.position.copy(out ? fx.bead.position : def.group.position).setY(out ? fx.bead.position.y + 0.8 : 1.2);
       this.stage.core.intensity = out ? 0.7 * alive : k > 0 ? 0.1 + span(k, 0, 0.17) * 0.75 : 0;
     } else this.stage.core.intensity = 0;
-    // Neighbours: flinch away from the blow, then the row closes the gap
-    const close = def.dies ? smooth(span(t, SNAP_T + this.late.close[0], SNAP_T + this.late.close[1])) : 0;
-    const hop = (dly: number, amp: number, from: number): [number, number] => {
-      const s = t - from - dly;
-      return s < 0 ? [0, 0] : [Math.abs(Math.sin(s * 11)) * Math.exp(-5.5 * s) * amp, Math.sin(s * 14) * Math.exp(-5 * s) * amp];
-    };
-    const none: [number, number] = [0, 0];
-    const row = (list: Card3D[], s: Side, wide: boolean, n0: number) =>
-      list.forEach((c, i) => {
-        const sgn = i % 2 === 0 ? -1 : 1;
-        const struck = s === def;
-        const near = struck ? 1 : 0.55;
-        const x = sgn * (3.05 + (wide ? 0.5 : 0) - (struck ? close * 1.5 : 0));
-        const h1 = hop(0.035 / near, 0.34 * near * (this.kill ? 1 : 0.6), HIT);
-        const h2 = this.kill ? hop(0.05, 0.4 * near, SNAP_T) : none;
-        const h3 = att.dies ? none : hop(0.03, struck ? 0.05 : 0.13, LAND_T);
-        const away = (h1[0] + h2[0]) * 0.8;
-        const o = rest(x + sgn * away, s.z - apart(s));
-        o[1] += (c.gear ? CLEAR : 0) + h1[0] + h2[0] + h3[0] + idle(n0 + i) + Math.sin(close * Math.PI) * (struck ? 0.35 : 0);
-        o[4] += sgn * (h1[1] + h2[1]) * 0.55;
-        o[3] += (h1[1] + h2[1]) * 0.3 * dir * (struck ? 1 : -1);
-        place(c.group, o);
-      });
-    row(this.cast.friends, att, att.units.length > 1, 1);
-    row(this.cast.foes, def, def.units.length > 1, 4);
     for (const [g, v] of this.tilt) {
       g.rotateX(-v.y * 0.3);
       g.rotateY(v.x * 0.34);
@@ -662,7 +635,7 @@ export class Clash {
 
   /** Cards lean toward the pointer once the fight is over (or before it starts). */
   settleTilt(dt: number): void {
-    const bodies: [Card3D, THREE.Object3D][] = [[this.cast.attackers[0]!.card, this.att.group], ...[...this.cast.friends, ...this.cast.foes].map((c): [Card3D, THREE.Object3D] => [c, c.group])];
+    const bodies: [Card3D, THREE.Object3D][] = [[this.cast.attackers[0]!.card, this.att.group]];
     for (const [c, g] of bodies) {
       const v = this.tilt.get(g) ?? new THREE.Vector2();
       const on = c === this.hover ? this.mouse : null;
