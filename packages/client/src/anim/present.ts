@@ -9,7 +9,7 @@
  */
 import type { Ability, CUType, GameEvent, Seat } from '@psi-wars/shared';
 import type { CardDef, GameView } from '@psi-wars/engine';
-import { playSfx, sfxVolume, type Sfx } from '../audio';
+import { playSfx, sfxVolume, type Sfx, type Voice } from '../audio';
 import { settings } from '../settings';
 import { createCardEl, updateOverlays } from '../render/card';
 import { BattleStage } from './battle-stage';
@@ -44,6 +44,8 @@ export interface PresentEnv {
   /** Plain-language narration for one event (null = nothing to say). */
   /** Where the caption goes (default: over the board). */
   captionHost?: HTMLElement;
+  /** A waiting card starts to take effect. */
+  resolving?(uid: string): void;
   caption?: (ev: GameEvent) => { text: string; kind?: string } | null;
   /** The 3D battlefield, once it has loaded (null = use the flat animations). */
   arena?: () => Arena | null;
@@ -65,6 +67,8 @@ export interface BatchStart {
 
 /** Small everyday events: several in a row play faster. */
 const ROUTINE = new Set(['CardDrawn', 'CUEntered', 'CUDepleted', 'CUDestroyed', 'CardDiscarded', 'CardMilled', 'StatModified', 'ResourceFortified', 'CUFortified']);
+/** How long the first, second and later fights of a battle take. */
+const PACE = [1, 0.7, 0.55];
 const LASTING = new Set(['mutation', 'permanent', 'reanimated']);
 /** Landing tint and light by unit type. */
 const TYPE_COLOR: Record<string, string> = { Robot: '#4fd1ff', Creature: '#ff8a4c', Cyborg: '#c77dff' };
@@ -95,6 +99,8 @@ export class Presenter {
   private idx = 0;
   /** Events up to here have already been shown together with an earlier one. */
   private grouped = -1;
+  /** The fights of this battle so far: the first takes its time, the later ones hurry up. */
+  private fought = new Set<string>();
   /** Units that have had their grand entrance this game. */
   private entered = new Set<string>();
   /** Strengths lent for this turn only ("uid ability"), to see them go. */
@@ -160,13 +166,23 @@ export class Presenter {
     }
 
     this.grouped = -1;
+    let fight: string | null = null;
     for (let i = 0; i < events.length; i++) {
       if (i <= this.grouped) continue;
       const ev = events[i]!;
+      // A skip covers one moment: a whole fight, or one event
+      const of = ev.attackId === undefined || ev.attackId === null ? null : String(ev.attackId);
+      if ((!of || of !== fight) && this.tl.next()) {
+        this.stage?.dispose();
+        this.stage = null;
+      }
+      fight = of;
+      if (ev.type === 'AttackersDeclared') this.fought.clear();
+      if (ev.type === 'DiceRolled' && of) this.fought.add(of);
       this.batch = events;
       this.idx = i;
       // A queue of routine things hurries up; they still happen one cause after the other
-      this.tl.haste = ROUTINE.has(ev.type) && events.slice(i).filter((x) => ROUTINE.has(x.type)).length >= 3 ? 0.6 : 1;
+      this.tl.haste = ROUTINE.has(ev.type) && events.slice(i).filter((x) => ROUTINE.has(x.type)).length >= 3 ? 0.6 : of ? PACE[Math.min(this.fought.size, PACE.length) - 1] ?? 1 : 1;
       this.env.onEvent(i);
       this.narrate(ev);
       try {
@@ -717,6 +733,158 @@ export class Presenter {
     return true;
   }
 
+  private hide(el: HTMLElement): void {
+    el.style.opacity = '0';
+    this.hidden.add(el);
+  }
+
+  /** One unit takes damage. `swept`: a wave passing over everything did it, so nothing is thrown at it. */
+  private async wound(e: GameEvent, swept = false): Promise<void> {
+    const tl = this.tl;
+    // A unit killed outright is already off the board: aim at its stand-in at the old spot.
+    const el = this.el(e.uid) ?? this.ghosts.get(String(e.uid));
+    this.sfx('damage');
+    if (this.stage && String(e.attackId) === this.stage.attackId) this.stage.damaged(e);
+    if (el) {
+      const r = this.centre(el);
+      const amount = Number(e.amount);
+      if (!swept && e.cause === 'effect' && !this.struck.has(String(e.source))) {
+        await this.hurl(e.source, r);
+        this.env.power.impact({ x: r.cx, y: r.cy }, { x: 0, y: 1 }, { x: r.x, y: r.y, w: r.w, h: r.h }, amount);
+      }
+      if (!tl.instant) this.recoil(el, amount);
+      // Hold on the blow, then everything that follows from it
+      await tl.wait(90);
+      this.floatNumber(r.cx, r.cy, `−${e.amount}`, amount >= 3 ? 'dmg-num crit' : 'dmg-num');
+      this.aura(el, 'danger');
+      this.env.fx.burst(r.cx, r.cy, { color: '#ff4d6d', count: 12 + amount * 3, speed: 2.4 });
+      this.shake(0.3 + amount * 0.15);
+    }
+  }
+
+  /** Everything one source struck, from event `at` on: all of it is hit together, and what that kills falls together. */
+  private async wave(source: unknown, at: number): Promise<void> {
+    const run: GameEvent[] = [];
+    for (let x = this.batch[at]; x && ((x.type === 'UnitDamaged' && x.source === source) || (x.type === 'UnitDestroyed' && (x.attackId ?? null) === null)); x = this.batch[at + run.length]) run.push(x);
+    if (this.tl.instant || !run.length) return;
+    await Promise.all(run.filter((x) => x.type === 'UnitDamaged').map(async (x, k) => {
+      await this.tl.wait(k * 60);
+      await this.wound(x, true);
+    }));
+    await this.tl.wait(160);
+    return this.perish(run.filter((x) => x.type === 'UnitDestroyed'), at + run.length - 1);
+  }
+
+  /** Units die together, and only then turn up in the discard pile. `to`: the last event this covers. */
+  private async perish(all: GameEvent[], to: number): Promise<void> {
+    const tl = this.tl;
+    // Its Equipment goes down with it
+    const dead = all.map((x) => {
+      const real = this.el(String(x.uid));
+      return { uid: String(x.uid), gear: real && gearOn(real) };
+    });
+    // Only now do they turn up in the discard pile
+    const bury = () => {
+      for (const { gear } of dead) if (gear) this.hide(gear);
+      this.grouped = Math.max(this.grouped, to);
+      this.advance(to, this.batch[to]!);
+      for (const { uid, gear } of dead) {
+        this.ghosts.get(uid)?.remove();
+        this.ghosts.delete(uid);
+        for (const el of [this.el(uid), gear]) {
+          if (!el) continue;
+          this.hidden.delete(el);
+          el.style.opacity = '';
+          if (!tl.instant && el.isConnected) tl.animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std, delay: 120, fill: 'backwards' });
+        }
+      }
+    };
+    if (tl.instant || (all[0] && this.seenIn3d(all[0]))) return bury();
+    await Promise.all(dead.map(async ({ uid, gear }, k) => {
+      await tl.wait(k * 80);
+      await this.fall(uid, gear);
+    }));
+    bury();
+    await tl.wait(DUR.std);
+  }
+
+  /** One unit dies where it stands, its Equipment with it. */
+  private async fall(uid: string, gear: HTMLElement | null | undefined): Promise<void> {
+    const tl = this.tl;
+    const real = this.el(uid);
+    const b = real && !this.hidden.has(real) ? snap(real) : null;
+    this.sfx('destroy');
+    let shell = this.ghosts.get(uid);
+    if (!shell && real && b) {
+      shell = this.ghost(real.cloneNode(true) as HTMLElement, b);
+      this.temps.add(shell);
+      if (gear) {
+        const g = this.temp(this.ghost(gear.cloneNode(true) as HTMLElement, snap(gear)));
+        shell.before(g);
+        void tl.done(tl.animate(g, [{ filter: 'brightness(0.9)' }, { filter: 'brightness(4) saturate(0)', offset: 0.35 }, { filter: 'brightness(2)', opacity: 0, transform: `${b.transform} scale(1.08)` }].map((k) => ({ ...k, transformOrigin: HUNG })), { duration: 420, easing: EASE.outQuint, fill: 'forwards' })).then(() => g.remove());
+        this.hide(gear);
+      }
+      this.hide(real);
+    }
+    if (shell) {
+      this.ghosts.delete(uid);
+      const card = this.view.cards[uid];
+      const eaten = this.batch.slice(0, this.idx).find((x) => x.type === 'Cannibalized' && x.uid === uid);
+      const eaterUid = eaten && (this.view.stack.find((x) => x.uid === eaten.source)?.target ?? String(eaten.source));
+      const eater = eaterUid && eaterUid !== uid ? this.el(eaterUid) : undefined;
+      if (eater) await this.swallow(shell, eater);
+      else await this.die(shell, card && this.view.defs[card.cardId]?.unitType);
+      shell.remove();
+      this.temps.delete(shell);
+    }
+  }
+
+  /** The last word: stamped on the table under a burst of light (a defeat just comes down, heavy). */
+  private async finale(text: string, color: string, bright: boolean): Promise<void> {
+    const tl = this.tl;
+    if (tl.instant) return;
+    const dim = this.temp(h('div', { class: 'cmd-dim' }));
+    const word = this.temp(h('div', { class: 'finale', style: { '--glow': color } as any }, text));
+    tl.animate(dim, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, fill: 'forwards' });
+    if (bright) {
+      const light = this.temp(h('div', { class: 'cmd-light', style: { left: '960px', top: '500px', '--glow': color } as any }));
+      tl.animate(light, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(0.3) rotate(0deg)' },
+        { opacity: 0.9, transform: 'translate(-50%, -50%) scale(1.5) rotate(12deg)', offset: 0.3 },
+        { opacity: 0.55, transform: 'translate(-50%, -50%) scale(1.7) rotate(34deg)' },
+      ], { duration: 1700, delay: 240, easing: EASE.outCubic, fill: 'both' });
+    }
+    await tl.done(tl.animate(word, [
+      { transform: `translate(-50%, -50%) scale(${bright ? 2.6 : 1.5})`, opacity: 0 },
+      { transform: 'translate(-50%, -50%) scale(0.94)', opacity: 1, offset: 0.7 },
+      { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+    ], { duration: bright ? 380 : 620, easing: EASE.inQuad, fill: 'forwards' }));
+    if (tl.instant) return;
+    this.sfx('slam', { pitch: bright ? 1 : 0.7 });
+    this.shake(bright ? 1.6 : 0.9);
+    if (bright) for (const [x, c] of [[640, color], [960, '#ffffff'], [1280, color]] as const) this.env.fx.burst(x, 500, { color: c, count: 46, speed: 6.5, size: 4, life: 75 });
+    await tl.wait(1250);
+  }
+
+  /** A Lab falls: its plate cracks three times, each harder, and bursts. */
+  private async breakLab(plate: HTMLElement): Promise<void> {
+    const tl = this.tl;
+    const r = this.centre(plate);
+    for (let k = 1; k <= 3; k++) {
+      this.sfx('crunch', { pitch: 1.3 - k * 0.2 });
+      this.shake(0.5 * k);
+      this.env.fx.burst(r.x + r.w * (0.2 + 0.25 * k), r.cy, { color: '#ffb36b', count: 10 * k, speed: 2 + k });
+      await tl.done(tl.animate(plate, [{ transform: 'none', filter: 'none' }, { transform: `translate(${k % 2 ? -5 : 5}px, 2px) rotate(${k % 2 ? -k : k}deg)`, filter: `brightness(${1 + k})`, offset: 0.25 }, { transform: 'none', filter: 'none' }], { duration: 300 - k * 40 }));
+    }
+    if (tl.instant) return;
+    this.sfx('obliterate');
+    this.shake(2.2);
+    this.env.fx.shards({ x: r.x, y: r.y, w: r.w, h: r.h }, '#8fa6c8');
+    this.env.fx.shards({ x: r.x, y: r.y, w: r.w, h: r.h }, '#ff6a4a');
+    this.env.fx.burst(r.cx, r.cy, { color: '#ff6a4a', count: 60, speed: 6, size: 4, life: 60, ring: true });
+    await tl.done(tl.animate(plate, [{ opacity: 1, filter: 'brightness(6)', transform: 'scale(1.08)' }, { opacity: 0, filter: 'brightness(1)', transform: 'translateY(26px) rotate(-5deg) scale(0.92)' }], { duration: 420, easing: EASE.outCubic }));
+  }
+
   /** A unit dies the way it lived: metal breaks apart, flesh goes to spores, a Cyborg does both. */
   private async die(shell: HTMLElement, kind: string | undefined): Promise<void> {
     const tl = this.tl;
@@ -921,8 +1089,8 @@ export class Presenter {
     return toStage(el.getBoundingClientRect());
   }
 
-  private sfx(name: Sfx): void {
-    if (!this.tl.instant || name === 'victory' || name === 'defeat') playSfx(name);
+  private sfx(name: Sfx, voice?: Voice): void {
+    if (!this.tl.instant || name === 'victory' || name === 'defeat') playSfx(name, voice);
   }
 
   private shake(strength: number): void {
@@ -1118,26 +1286,9 @@ export class Presenter {
       }
       case 'UnitDamaged': {
         if (this.seenIn3d(e)) return;
-        // A unit killed outright is already off the board: aim at its stand-in at the old spot.
-        const el = this.el(e.uid) ?? this.ghosts.get(String(e.uid));
-        this.sfx('damage');
-        if (this.stage && String(e.attackId) === this.stage.attackId) this.stage.damaged(e);
-        if (el) {
-          const r = this.centre(el);
-          const amount = Number(e.amount);
-          if (e.cause === 'effect' && !this.struck.has(String(e.source))) {
-            await this.hurl(e.source, r);
-            this.env.power.impact({ x: r.cx, y: r.cy }, { x: 0, y: 1 }, { x: r.x, y: r.y, w: r.w, h: r.h }, amount);
-          }
-          if (!tl.instant) this.recoil(el, amount);
-          // Hold on the blow, then everything that follows from it
-          await tl.wait(90);
-          this.floatNumber(r.cx, r.cy, `−${e.amount}`, amount >= 3 ? 'dmg-num crit' : 'dmg-num');
-          this.aura(el, 'danger');
-          this.env.fx.burst(r.cx, r.cy, { color: '#ff4d6d', count: 12 + amount * 3, speed: 2.4 });
-          this.shake(0.3 + amount * 0.15);
-        }
-        return;
+        // A Power that has just struck several units at once: they feel it at once
+        if (e.cause === 'effect' && this.struck.has(String(e.source))) return this.wave(e.source, this.idx);
+        return this.wound(e);
       }
       case 'SweepDamage': {
         this.sfx('sweep');
@@ -1145,10 +1296,10 @@ export class Presenter {
           const flash = this.temp(h('div', { class: 'screen-flash', style: { '--flash': '#ff6a5a' } as any }));
           tl.done(tl.animate(flash, [{ opacity: 0 }, { opacity: 0.35, offset: 0.2 }, { opacity: 0 }], { duration: 600, fill: 'forwards' })).then(() => flash.remove());
           const ring = this.temp(h('div', { class: 'shockwave big', style: { left: '960px', top: '540px', '--glow': '#ff6a5a' } as any }));
-          await tl.done(tl.animate(ring, [{ transform: 'translate(-50%, -50%) scale(0.1)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(9)', opacity: 0 }], { duration: 900, easing: EASE.outCubic, fill: 'forwards' }));
+          await tl.done(tl.animate(ring, [{ transform: 'translate(-50%, -50%) scale(0.1)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(9)', opacity: 0 }], { duration: 620, easing: EASE.outCubic, fill: 'forwards' }));
           ring.remove();
         }
-        return;
+        return this.wave(e.source, this.idx + 1);
       }
       case 'UnitRevived': {
         const uid = String(e.uid);
@@ -1268,6 +1419,7 @@ export class Presenter {
         return;
       }
       case 'StackResolving': {
+        this.env.resolving?.(String(e.uid));
         if (tl.instant) return;
         if (e.countered) return void (await tl.wait(DUR.std));
         const targets = (e.targets as string[] | null) ?? (e.target ? [String(e.target)] : []);
@@ -1351,7 +1503,7 @@ export class Presenter {
                 void die.shatter(tl);
               },
             };
-          }, (n) => this.sfx(n));
+          }, (n, voice) => this.sfx(n, voice));
           return;
         }
         const box = stage ? null : this.ensureDiceBox(String(e.attackId));
@@ -1431,7 +1583,7 @@ export class Presenter {
         const stage = this.openStage(String(e.attackId));
         const in3d = !!this.arena();
         if (stage) {
-          await stage.resolved(e, !in3d);
+          await stage.resolved(e, !in3d, (n, voice) => this.sfx(n, voice));
           await tl.wait(500);
           if (in3d && !(await this.playClash(e, stage))) {
             stage.outcome(e);
@@ -1462,55 +1614,12 @@ export class Presenter {
         return;
       }
       case 'UnitDestroyed': {
-        const uid = String(e.uid);
-        const a = anchorsOf(e.seat);
-        const real = this.el(uid);
-        // Its Equipment goes down with it
-        const gear = real && gearOn(real);
-        const hide = (el: HTMLElement) => {
-          el.style.opacity = '0';
-          this.hidden.add(el);
-        };
-        // Only now do they turn up in the discard pile
-        const bury = () => {
-          if (gear) hide(gear);
-          this.advance(this.idx, e);
-          for (const el of [this.el(uid), gear]) {
-            if (!el) continue;
-            this.hidden.delete(el);
-            el.style.opacity = '';
-            if (!tl.instant && el.isConnected) tl.animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std, delay: 120, fill: 'backwards' });
-          }
-        };
-        if (this.seenIn3d(e) || tl.instant) return bury();
-        const b = real && !this.hidden.has(real) ? snap(real) : null;
-        this.sfx('destroy');
-        let shell = this.ghosts.get(uid);
-        if (!shell && real && b) {
-          shell = this.ghost(real.cloneNode(true) as HTMLElement, b);
-          this.temps.add(shell);
-          if (gear) {
-            const g = this.temp(this.ghost(gear.cloneNode(true) as HTMLElement, snap(gear)));
-            shell.before(g);
-            void tl.done(tl.animate(g, [{ filter: 'brightness(0.9)' }, { filter: 'brightness(4) saturate(0)', offset: 0.35 }, { filter: 'brightness(2)', opacity: 0, transform: `${b.transform} scale(1.08)` }].map((k) => ({ ...k, transformOrigin: HUNG })), { duration: 420, easing: EASE.outQuint, fill: 'forwards' })).then(() => g.remove());
-            hide(gear);
-          }
-          hide(real);
+        // What one blow kills falls together
+        const all = [e];
+        if (!tl.instant && !this.seenIn3d(e)) {
+          for (let k = this.idx + 1; this.batch[k]?.type === 'UnitDestroyed' && this.batch[k]!.attackId === e.attackId; k++) all.push(this.batch[k]!);
         }
-        if (shell) {
-          this.ghosts.delete(uid);
-          const card = this.view.cards[uid];
-          const eaten = this.batch.slice(0, this.idx).find((x) => x.type === 'Cannibalized' && x.uid === uid);
-          const eaterUid = eaten && (this.view.stack.find((x) => x.uid === eaten.source)?.target ?? String(eaten.source));
-          const eater = eaterUid && eaterUid !== uid ? this.el(eaterUid) : undefined;
-          if (eater) await this.swallow(shell, eater);
-          else await this.die(shell, card && this.view.defs[card.cardId]?.unitType);
-          shell.remove();
-          this.temps.delete(shell);
-        }
-        bury();
-        await tl.wait(DUR.std);
-        return;
+        return this.perish(all, this.idx + all.length - 1);
       }
       case 'UnblockedHit': {
         const a = anchorsOf(e.target);
@@ -1657,7 +1766,12 @@ export class Presenter {
       }
       case 'PlayerEliminated': {
         const area = this.env.board.areaFor(e.seat as Seat)?.root;
-        if (area && !tl.instant) await tl.done(tl.animate(area, [{ filter: 'none' }, { filter: 'grayscale(1) brightness(0.5)' }], { duration: DUR.drama, fill: 'none' }));
+        if (!area || tl.instant) return;
+        // In full colour until it bursts, then the life goes out of the whole area
+        const alive = area.animate([{ filter: 'none', opacity: 1 }, { filter: 'none', opacity: 1 }], { duration: 60000 });
+        await this.breakLab(area.querySelector<HTMLElement>('.p-id') ?? area);
+        alive.cancel();
+        await tl.done(tl.animate(area, [{ filter: 'grayscale(0)', opacity: 1 }, { filter: 'grayscale(1)', opacity: 0.35 }], { duration: DUR.travel }));
         return;
       }
       case 'GameOver': {
@@ -1677,7 +1791,7 @@ export class Presenter {
           tl.animate(main, [{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }], { duration: 1500, easing: EASE.outQuint, fill: 'forwards' });
         }
         if (lost) tl.animate(main, [{ filter: 'none' }, { filter: 'grayscale(0.85) brightness(0.6)' }], { duration: 1400, fill: 'forwards' });
-        await this.banner(e.draw ? 'DRAW' : won ? 'VICTORY' : lost ? 'DEFEAT' : `${winners.map((w) => this.env.names(w)).join(', ')} WINS`, null, lost ? '#ff4d6d' : '#ffc857');
+        await this.finale(e.draw ? 'DRAW' : won ? 'VICTORY' : lost ? 'DEFEAT' : `${winners.map((w) => this.env.names(w)).join(', ')} WINS`, lost ? '#ff4d6d' : '#ffc857', !lost && !e.draw);
         return;
       }
       default:

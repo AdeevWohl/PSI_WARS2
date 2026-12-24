@@ -54,7 +54,9 @@ export function dieSvg(die: Ability, side: number, opts: DieOpts = {}): string {
   const color = DIE_COLOR[die];
   const variant = opts.variant ?? 'standard';
   let glyph: string;
-  if (variant === 'standard' && side === 6) glyph = obliterateGlyph(color);
+  // Side 0: Calibrated. Not rolled but set, at a plain +2
+  if (side === 0) glyph = `<path d="M22 34 V22 H34 M66 22 H78 V34 M78 66 V78 H66 M34 78 H22 V66" fill="none" stroke="${color}" stroke-width="5"/><text x="50" y="63" text-anchor="middle" font-size="38" font-weight="900" fill="#fff">+2</text>`;
+  else if (variant === 'standard' && side === 6) glyph = obliterateGlyph(color);
   else {
     const n = pipCount(die, side, variant);
     glyph = (PIPS[n] ?? []).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8.5" fill="${color}"/>`).join('');
@@ -62,7 +64,7 @@ export function dieSvg(die: Ability, side: number, opts: DieOpts = {}): string {
     if (variant === 'standard' && die !== 'physical' && side === 5) glyph += `<circle cx="78" cy="78" r="6" fill="${DIE_COLOR.physical}" stroke="#0b1220" stroke-width="2"/>`;
   }
   const strike = opts.obliterated ? `<path d="M14 14 L86 86 M86 14 L14 86" stroke="#ff4d6d" stroke-width="7" stroke-linecap="round" opacity="0.9"/>` : '';
-  const label = opts.title ?? `${die} die, side ${side}${opts.obliterated ? ', destroyed' : ''}`;
+  const label = opts.title ?? `${die} die, ${side ? `side ${side}` : 'Calibrated: set to +2'}${opts.obliterated ? ', destroyed' : ''}`;
   return `<svg class="die die-${die}${opts.obliterated ? ' obliterated' : ''}" width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="${label}">
     <title>${label}</title>
     <rect x="4" y="4" width="92" height="92" rx="18" fill="#141d2e" stroke="${color}" stroke-width="4"/>

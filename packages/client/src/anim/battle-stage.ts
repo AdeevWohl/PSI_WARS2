@@ -10,6 +10,7 @@ import { createCardEl, updateOverlays } from '../render/card';
 import { DIE_COLOR } from '../render/dice';
 import { SEAT_COLORS } from '../render/board';
 import { h, whose } from '../ui/dom';
+import type { Sfx, Voice } from '../audio';
 import { DUR, EASE, type Timeline } from './timeline';
 
 
@@ -20,6 +21,9 @@ interface SideInfo {
   units: string[];
   seat: Seat;
 }
+
+/** Plays a sound, higher or lower than usual if asked. */
+type Hear = (name: Sfx, voice?: Voice) => void;
 
 export class BattleStage {
   readonly el: HTMLElement;
@@ -47,8 +51,8 @@ export class BattleStage {
       const r = {
         attDie: h('div', { class: 'bs-die' }),
         defDie: h('div', { class: 'bs-die' }),
-        att: h('div', { class: 'bs-eq' }),
-        def: h('div', { class: 'bs-eq' }),
+        att: h('div', { class: 'bs-eq att' }),
+        def: h('div', { class: 'bs-eq def' }),
         note: h('div', { class: 'bs-note' }),
         row: h('div', { class: `bs-row r-${ab} pending`, style: { '--ab': DIE_COLOR[ab] } as any }),
         line: () => r.row.querySelector('.bs-line') as HTMLElement,
@@ -125,10 +129,12 @@ export class BattleStage {
    * dice slowly, shows "strength + die = total", and says who won before the next row starts.
    * `ahead` = this battle's events that follow the dice in the same batch.
    */
-  async playDice(dice: GameEvent, ahead: GameEvent[], diceTable: Record<Ability, Record<string, { bonus: number }>>, makeDie: (ab: Ability, side: number, who: 'att' | 'def') => { el: HTMLElement; roll: (delay: number, duration: number, dir: 1 | -1) => Animation | null; shatter: () => void }, sfx: (n: 'dice' | 'obliterate' | 'disorient') => void): Promise<void> {
+  async playDice(dice: GameEvent, ahead: GameEvent[], diceTable: Record<Ability, Record<string, { bonus: number }>>, makeDie: (ab: Ability, side: number, who: 'att' | 'def') => { el: HTMLElement; roll: (delay: number, duration: number, dir: 1 | -1) => Animation | null; shatter: () => void }, sfx: Hear): Promise<void> {
     this.presented = true;
     const att = dice.att as Record<string, any>;
     const def = dice.def as Record<string, any>;
+    // Side 0 is a Calibrated die: a fixed +2
+    const bonusOf = (ab: Ability, face: unknown): number => (face === 0 ? 2 : diceTable[ab][String(face)]?.bonus ?? 0);
     const resolved = ahead.find((x) => x.type === 'BattleResolved') as Record<string, any> | undefined;
     // Battles that don't happen take no room
     const none = (ab: Ability) => (att[ab] ?? null) === null && !ahead.some((x) => x.type === 'Disoriented' && x.auto && x.ability === ab);
@@ -146,7 +152,7 @@ export class BattleStage {
         r.row.classList.add(`won-${loser === 'att' ? 'def' : 'att'}`);
         await this.disoriented(auto);
         sfx('disorient');
-        await this.tl.wait(1100);
+        await this.tl.wait(800);
         continue;
       }
       // Roll this battle's two dice, slowly.
@@ -157,7 +163,7 @@ export class BattleStage {
       sfx('dice');
       const a1 = dA.roll(0, 1900, 1);
       const a2 = dD.roll(160, 1900, -1);
-      await this.tl.done(a2 ?? a1);
+      await Promise.all([this.tl.done(a1), this.tl.done(a2)]);
       // Obliteration
       const obl = ahead.find((x) => x.type === 'Obliterated' && x.die === ab);
       if (obl) {
@@ -182,7 +188,7 @@ export class BattleStage {
         eqA = this.eq(resolved.att[ab]);
         eqD = this.eq(resolved.def[ab]);
       } else if (ab !== 'physical') {
-        const bonus = (side: 'att' | 'def', face: number) => (killed(side) ? 0 : diceTable[ab][String(face)]?.bonus ?? 0);
+        const bonus = (side: 'att' | 'def', face: number) => (killed(side) ? 0 : bonusOf(ab, face));
         ta = strA + bonus('att', att[ab]);
         td = strD + bonus('def', def[ab]);
         eqA = `${strA} + ${ta - strA} = `;
@@ -191,8 +197,8 @@ export class BattleStage {
         // Physical before any re-roll: strength + die + 1 for each surviving Cyber/Psionic side 5.
         const dieKilled = (a: Ability, side: 'att' | 'def') => ahead.some((x) => x.type === 'Obliterated' && x.die === a && (x.by === 'both' || x.by === (side === 'att' ? 'def' : 'att')));
         const plus = (side: 'att' | 'def', d: Record<string, any>) => (['cyber', 'psionic'] as const).reduce((n, a) => n + (d[a] != null && !dieKilled(a, side) ? Number((diceTable[a][String(d[a])] as { physicalPlus?: number } | undefined)?.physicalPlus ?? 0) : 0), 0);
-        const pbA = killed('att') ? 0 : diceTable.physical[String(att.physical)]?.bonus ?? 0;
-        const pbD = killed('def') ? 0 : diceTable.physical[String(def.physical)]?.bonus ?? 0;
+        const pbA = killed('att') ? 0 : bonusOf('physical', att.physical);
+        const pbD = killed('def') ? 0 : bonusOf('physical', def.physical);
         const xA = plus('att', att);
         const xD = plus('def', def);
         const pa = strA + pbA + xA;
@@ -205,19 +211,20 @@ export class BattleStage {
         r.note.classList.add('show');
         continue;
       }
-      r.att.replaceChildren(this.sum('att', ab, resolved?.att?.[ab]?.strength ?? strA, eqA), h('b', null, ta === null ? '?' : String(ta)));
-      r.def.replaceChildren(this.sum('def', ab, resolved?.def?.[ab]?.strength ?? strD, eqD), h('b', null, td === null ? '?' : String(td)));
-      if (!this.tl.instant) await this.tl.done(this.tl.animate(r.line(), [{ transform: 'scale(1.06)', filter: 'brightness(1.6)' }, { transform: 'none', filter: 'none' }], { duration: 420, easing: EASE.outCubic }));
+      const sA = Number(resolved?.att?.[ab]?.strength ?? strA);
+      const sD = Number(resolved?.def?.[ab]?.strength ?? strD);
+      r.att.replaceChildren(this.sum('att', ab, sA, eqA), h('b', null, ta === null ? '?' : String(ta)));
+      r.def.replaceChildren(this.sum('def', ab, sD, eqD), h('b', null, td === null ? '?' : String(td)));
+      if (ta !== null && td !== null) await this.countUp(ab, [sA, sD], [ta, td], sfx);
       if (ta === null || td === null) continue; // Physical waits for re-roll decisions
       if (ab === 'physical') this.physicalShown = true;
       const w = ta > td ? 'att' : td > ta ? 'def' : null;
       if (w) {
-        r.row.classList.add(`won-${w}`);
-        this.flashWinner(ab, w);
+        await this.strike(ab, w, (w === 'att' ? sA : sD) < (w === 'att' ? sD : sA), sfx);
         if (ab !== 'physical') {
           const dis = ahead.find((x) => x.type === 'Disoriented' && x.ability === ab && !x.auto);
           if (dis) {
-            await this.tl.wait(350);
+            await this.tl.wait(200);
             await this.disoriented(dis);
             sfx('disorient');
           }
@@ -226,7 +233,7 @@ export class BattleStage {
         r.note.textContent = ab === 'physical' ? 'Tie on Physical — nothing is destroyed' : 'Tie — nobody is Disoriented';
         r.note.classList.add('show');
       }
-      await this.tl.wait(1100);
+      await this.tl.wait(ab === 'physical' ? 450 : 800); // Physical: the result line follows, and holds
     }
     for (const k of ['cyber', 'psionic', 'physical'] as const) this.rows[k].row.classList.remove('active');
   }
@@ -246,17 +253,66 @@ export class BattleStage {
     return h('span', { class: 'bs-sum' }, h('span', { class: `bs-temp${hurt ? ' hurt' : temp < 0 ? ' loss' : ''}`, 'data-temp': note }, String(strength)), eq.slice(String(strength).length));
   }
 
-  private flashWinner(ab: Ability, w: 'att' | 'def'): void {
+  /** Both totals climb from the strength to the result, a step at a time, each step a little higher. */
+  private async countUp(ab: Ability, from: [number, number], to: [number, number], sfx: Hear): Promise<void> {
+    if (this.tl.instant) return;
     const r = this.rows[ab];
-    const tag = h('div', { class: 'bs-win', style: { '--ab': DIE_COLOR[ab] } as any }, `${w === 'att' ? 'ATTACKER' : 'DEFENDER'} WINS ${NAME[ab].toUpperCase()}`);
+    const nums = [r.att, r.def].map((x) => x.querySelector('b')!);
+    const steps = Math.min(6, Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])));
+    for (let k = 0; k <= steps; k++) {
+      nums.forEach((b, i) => (b.textContent = String(Math.round(from[i]! + ((to[i]! - from[i]!) * k) / (steps || 1)))));
+      if (k) sfx('total', { pitch: 1 + k * 0.09 });
+      if (k < steps) await this.tl.wait(80);
+    }
+    await this.tl.wait(140);
+  }
+
+  /** The higher total strikes the lower: it draws back, hits, stops dead, and the other is knocked aside. */
+  private async strike(ab: Ability, w: 'att' | 'def', upset: boolean, sfx: Hear): Promise<void> {
+    const r = this.rows[ab];
+    const l = w === 'att' ? 'def' : 'att';
+    const dir = w === 'att' ? 1 : -1;
+    const win = r[w].querySelector('b')!;
+    const lose = r[l].querySelector('b')!;
+    if (!this.tl.instant) {
+      const HIT = 0.42;
+      const STOP = 0.58;
+      this.tl.animate(win, [
+        { transform: 'none', easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+        { transform: `translateX(${-dir * 16}px) scale(1.25)`, offset: 0.24, easing: 'cubic-bezier(0.6, 0, 1, 0.4)' },
+        { transform: `translateX(${dir * 46}px) scale(1.7)`, offset: HIT },
+        { transform: `translateX(${dir * 46}px) scale(1.7)`, offset: STOP, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+        { transform: 'scale(1.2)' },
+      ], { duration: 520, fill: 'forwards' });
+      this.tl.animate(lose, [
+        { transform: 'none', opacity: 1, offset: 0 },
+        { transform: 'none', opacity: 1, offset: HIT },
+        { transform: `translateX(${dir * 6}px) scale(0.9)`, opacity: 1, offset: STOP, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+        { transform: `translateX(${l === 'def' ? 10 : 4}px) rotate(${dir * 9}deg) scale(0.82)`, opacity: 0.45 },
+      ], { duration: 520, fill: 'forwards' });
+      await this.tl.wait(520 * HIT);
+      sfx('clank', { pitch: ab === 'physical' ? 0.8 : 1.1 });
+      const cards = this.cols[l].col.querySelector('.bs-cards');
+      if (cards) this.tl.animate(cards, [{ transform: 'none' }, { transform: `translateX(${dir * (ab === 'physical' ? 20 : 9)}px) rotate(${dir * (ab === 'physical' ? 3 : 1)}deg)`, offset: 0.25 }, { transform: 'none' }], { duration: 380, easing: EASE.outCubic });
+      if (upset) sfx('upset');
+    }
+    r.row.classList.add(`won-${w}`);
+    this.flashWinner(ab, w, upset);
+    await this.tl.wait(300);
+  }
+
+  /** `upset`: the weaker side won it on the dice. */
+  private flashWinner(ab: Ability, w: 'att' | 'def', upset: boolean): void {
+    const r = this.rows[ab];
+    const tag = h('div', { class: `bs-win${upset ? ' upset' : ''}`, style: { '--ab': DIE_COLOR[ab] } as any }, `${w === 'att' ? 'ATTACKER' : 'DEFENDER'} WINS ${NAME[ab].toUpperCase()}`, upset ? h('small', null, 'against the odds') : null);
     r.row.appendChild(tag);
     // Pops in, holds, then fades so the sums underneath can be read again.
     if (this.tl.instant) tag.remove();
-    else this.tl.done(this.tl.animate(tag, [{ transform: 'translate(-50%, -50%) scale(1.8)', opacity: 0 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.15 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.7 }, { transform: 'translate(-50%, -50%) scale(0.85)', opacity: 0 }], { duration: 1700, easing: 'ease-out', fill: 'forwards' })).then(() => tag.remove());
+    else this.tl.done(this.tl.animate(tag, [{ transform: 'translate(-50%, -50%) scale(1.8)', opacity: 0 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.15 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.7 }, { transform: 'translate(-50%, -50%) scale(0.85)', opacity: 0 }], { duration: 1500, easing: 'ease-out', fill: 'forwards' })).then(() => tag.remove());
   }
 
   /** Reveal each battle's maths in turn, then say what happened (unless the 3D clash will show it). */
-  async resolved(e: GameEvent, tell = true): Promise<void> {
+  async resolved(e: GameEvent, tell = true, sfx: Hear = () => {}): Promise<void> {
     type Part = { strength: number; die: number; total: number; side5?: number } | null;
     const att = e.att as Record<string, any>;
     const def = e.def as Record<string, any>;
@@ -281,15 +337,13 @@ export class BattleStage {
       r.def.replaceChildren(h('span', { class: 'bs-sum' }, eq(d)), h('b', null, String(d.total)));
       r.row.classList.remove('pending');
       const w = winners[ab];
-      if (w) r.row.classList.add(`won-${w}`);
-      else if (ab !== 'physical') {
+      if (!w && ab !== 'physical') {
         r.note.textContent = 'Tie — nobody is Disoriented';
         r.note.classList.add('show');
       }
-      if (!this.tl.instant) {
-        await this.tl.done(this.tl.animate(r.row, [{ transform: 'scale(1.04)', filter: 'brightness(1.5)' }, { transform: 'none', filter: 'none' }], { duration: DUR.std + 120, easing: EASE.outCubic }));
-        await this.tl.wait(260);
-      }
+      await this.countUp(ab, [a.strength, d.strength], [a.total, d.total], sfx);
+      if (w) await this.strike(ab, w, (w === 'att' ? a : d).strength < (w === 'att' ? d : a).strength, sfx);
+      await this.tl.wait(260);
     }
     if (tell) this.outcome(e);
   }

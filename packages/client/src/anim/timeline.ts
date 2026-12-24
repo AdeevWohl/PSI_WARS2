@@ -75,6 +75,8 @@ export class Timeline {
   private running = new Set<Animation>();
   private waits = new Set<() => void>();
   private skipping = false;
+  /** The skip covers only what is on screen now, not the whole queue. */
+  private moment = false;
 
   constructor() {
     // Nobody is watching a hidden tab, and browsers may stop advancing animation timelines
@@ -198,8 +200,9 @@ export class Timeline {
     return this.running.size > 0 || this.waits.size > 0;
   }
 
-  /** Fast-forward: finish everything now and run the rest of the batch at zero duration. */
-  skip(): void {
+  /** Fast-forward: finish everything now, and run the rest at zero duration: the whole queue, or only this moment of it. */
+  skip(moment = false): void {
+    this.moment = moment && (!this.skipping || this.moment);
     this.skipping = true;
     for (const a of [...this.running]) {
       try {
@@ -214,5 +217,13 @@ export class Timeline {
   /** Called when the presentation queue is empty. */
   settle(): void {
     this.skipping = false;
+    this.moment = false;
+  }
+
+  /** The next moment begins. True if the last one was skipped alone. */
+  next(): boolean {
+    if (!this.moment) return false;
+    this.settle();
+    return true;
   }
 }

@@ -10,8 +10,9 @@ import { h, svg } from '../ui/dom';
 import { EASE, type Timeline } from './timeline';
 
 // Which cube face shows each side, and the cube rotation that brings it to the front.
-const FACE_OF: Record<number, string> = { 1: 'front', 6: 'back', 3: 'right', 4: 'left', 2: 'top', 5: 'bottom' };
-const SHOW: Record<number, [number, number]> = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
+// A Calibrated die (side 0) shows its +2 on the front
+const FACE_OF: Record<number, string> = { 0: 'front', 1: 'front', 6: 'back', 3: 'right', 4: 'left', 2: 'top', 5: 'bottom' };
+const SHOW: Record<number, [number, number]> = { 0: [0, 0], 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
 /** While tumbling the die is turned toward the viewer so its depth shows; it settles almost
  * face-on so the result face clearly dominates. */
 const TILT_MID: [number, number] = [-20, 26];
@@ -32,7 +33,7 @@ export class Die3D {
     for (const f of ['front', 'back', 'right', 'left', 'top', 'bottom']) this.cube.appendChild(h('div', { class: `core3d c-${f}` }));
     for (const s of [1, 2, 3, 4, 5, 6]) {
       const f = h('div', { class: `face3d f-${FACE_OF[s]}` });
-      f.appendChild(svg(dieSvg(die, s, { size, variant })));
+      f.appendChild(svg(dieSvg(die, s === 1 && side === 0 ? 0 : s, { size, variant })));
       this.cube.appendChild(f);
     }
     this.flat = h('div', { class: 'die-flat' });
@@ -65,6 +66,13 @@ export class Die3D {
     if (mode === '2d') {
       return tl.animate(this.el, [{ transform: 'scaleX(0) translateY(-30px)' }, { transform: 'scaleX(-1) translateY(-12px)', offset: 0.4 }, { transform: 'scaleX(1) translateY(0)' }], { duration: 520, easing: EASE.outBack, delay, fill: 'backwards' });
     }
+    if (side === 0) {
+      // Calibrated: nothing rolls, it is pressed into place
+      void tl.wait(delay + 230).then(() => tl.instant || playSfx('clank', { pitch: 1.3 }));
+      const set = tl.animate(this.el, [{ transform: 'scale(2.1)', opacity: 0, filter: 'brightness(2.5)' }, { transform: 'scale(0.92)', opacity: 1, filter: 'brightness(2.5)', offset: 0.5 }, { transform: 'none', filter: 'none' }], { duration: 460, delay, easing: EASE.inQuad, fill: 'backwards' });
+      void set.finished.then(() => this.markResult(), () => this.markResult());
+      return set;
+    }
     const [x, y] = SHOW[side]!;
     const sz = this.size;
     // Rolling to the right turns the cube about its Y axis (and a little about X): ~1.5 turns, decelerating.
@@ -88,8 +96,8 @@ export class Die3D {
     tl.animate(this.el, path.map(([o, d, hgt]) => ({ offset: o, transform: at(d, hgt, o === 0 ? 0.8 : 1), opacity: o === 0 ? 0 : 1 })), { duration, easing: 'linear', delay, fill: 'backwards' });
     const shadow = this.el.querySelector('.die-shadow');
     if (shadow) tl.animate(shadow, path.map(([o, , hgt]) => ({ offset: o, transform: `translateY(${(hgt * sz).toFixed(1)}px) scale(${(1 - Math.min(hgt, 1) * 0.5).toFixed(2)})`, opacity: 1 - Math.min(hgt, 1) * 0.6 })), { duration, easing: 'linear', delay, fill: 'backwards' });
-    // A clack on each impact.
-    if (!tl.instant) for (const o of [0.26, 0.58, 0.82]) setTimeout(() => playSfx('dice'), tl.dur(delay + duration * o));
+    // A clack on each impact, softer each time (none left over after a skip)
+    for (const [o, gain] of [[0.26, 1], [0.58, 0.6], [0.82, 0.35]] as const) void tl.wait(delay + duration * o).then(() => tl.instant || playSfx('dice', { gain }));
     this.el.classList.remove('landed');
     const anim = tl.animate(this.cube, path.map(([o, , , spin]) => ({ offset: o, transform: rot(spin, o > 0.8 && o < 1 ? (o < 0.9 ? 4 : -2) : 0) })), { duration, easing: 'linear', delay, fill: 'backwards' });
     void anim.finished.then(() => this.markResult(), () => this.markResult());

@@ -72,6 +72,9 @@ export class GameScreen {
   private layer = h('div', { class: 'anim-layer', 'aria-hidden': 'true' });
   private tethers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   private aim = new Aim();
+  /** From the card waiting to resolve to what it is aimed at. */
+  private pending = new Aim();
+  private resolving: string | null = null;
   private events: GameEvent[] = [];
   private lastBattle: GameEvent | null = null;
   private lastStruck = 0;
@@ -128,6 +131,8 @@ export class GameScreen {
         if (this.drag.consumeClick()) return;
         // A click while an animation is finishing skips it AND still counts as the choice.
         if (this.playing) {
+          // The press before this click has just skipped one moment: leave it at that
+          if (performance.now() - this.hurried < 800) return;
           this.deferredClick = { ctx, ev };
           this.tl.skip();
           return;
@@ -148,7 +153,7 @@ export class GameScreen {
     });
     this.tethers.classList.add('tether-layer');
     const menuBtn = h('button', { class: 'btn small ghost game-menu-btn', 'aria-label': 'Game menu', onclick: () => this.openMenu() }, '☰ Menu');
-    this.el = h('div', { class: 'game-screen' }, this.board.root, this.dock, h('div', { class: 'corner' }, this.historyBtn, menuBtn), this.history, this.tethers, this.fx.canvas, this.power.canvas, this.layer, this.aim.el, this.preview.el);
+    this.el = h('div', { class: 'game-screen' }, this.board.root, this.dock, h('div', { class: 'corner' }, this.historyBtn, menuBtn), this.history, this.tethers, this.fx.canvas, this.power.canvas, this.layer, this.pending.el, this.aim.el, this.preview.el);
     const bg = artUrl('ui/menu-bg', '1920');
     if (bg) this.el.style.setProperty('--menu-bg', `url(${bg})`);
     this.controller = new Controller(this.el, (cmd) => this.send(cmd), () => this.refreshMoving(), (s) => this.nameOf(s));
@@ -174,6 +179,10 @@ export class GameScreen {
         return eventLine(ev, (s) => this.nameOf(s), this.namer, this.lastView?.viewer ?? null, 'normal');
       },
       captionHost: this.dock,
+      resolving: (uid) => {
+        this.resolving = uid;
+        this.pending.hide();
+      },
       arena: () => this.arena,
     });
     if (opts.aiSeed) this.aiRng = seedRng(opts.aiSeed);
@@ -186,14 +195,15 @@ export class GameScreen {
     this.unsubSettings = onSettings(() => this.applyLocalSettings());
     this.applyLocalSettings();
     document.addEventListener('keydown', this.keyHandler);
-    // Click anywhere fast-forwards the animation queue (capture: the click does nothing else).
+    // A press skips what is showing, twice in a row everything (capture: the press does nothing else).
     this.el.addEventListener('pointerdown', (e) => {
       if (this.playing && this.tl.busy) {
         // Skipping redraws the board, and the browser drops a click whose card moved between
         // press and release; so the press that skips also counts as the click on that card.
         const card = (e.target as Element).closest('.card') as (HTMLElement & { __ctx?: CardCtx }) | null;
-        if (card?.__ctx && !this.drag.active) this.deferredClick = { ctx: card.__ctx, ev: e as unknown as MouseEvent };
-        this.tl.skip();
+        const pick = !!card?.__ctx && !this.drag.active && !this.el.querySelector('.battle-stage');
+        if (pick) this.deferredClick = { ctx: card.__ctx!, ev: e as unknown as MouseEvent };
+        this.hurry(pick);
         e.stopPropagation();
         e.preventDefault();
       }
@@ -358,6 +368,8 @@ export class GameScreen {
     this.playing = true;
     // The table holds still while something is being played out
     this.el.classList.add('busy');
+    this.pending.hide();
+    this.resolving = null;
     // A card being played takes its zoom with it
     if (this.preview.el.classList.contains('from-hand')) {
       clearTimeout(this.hoverTimer);
@@ -752,6 +764,23 @@ export class GameScreen {
 
   /** Commander halos + tethers to the units receiving the bonus; danger rim on likely losers. */
   private decorateExtras(view: GameView): void {
+    // The next card to resolve points at its target
+    const top = [...view.stack].reverse().find((it) => it.target && it.uid !== this.resolving);
+    const from = top && this.board.elementFor(top.uid);
+    const lab = top?.target?.startsWith('lab:') ? this.board.areaFor(Number(top.target.slice(4)))?.root.querySelector('.p-id') : null;
+    const to = top && (lab ?? this.board.elementFor(top.target!));
+    if (from && to) {
+      const a = toStage(from.getBoundingClientRect());
+      const b = toStage(to.getBoundingClientRect());
+      // From edge to edge, so neither card is covered
+      const edge = (r: typeof a, to: typeof a) => {
+        const dx = to.cx - r.cx;
+        const dy = to.cy - r.cy;
+        const k = Math.min(1, r.w / 2 / (Math.abs(dx) || 1e-6), r.h / 2 / (Math.abs(dy) || 1e-6));
+        return { x: r.cx + dx * k, y: r.cy + dy * k };
+      };
+      this.pending.show(edge(a, b), edge(b, a), top.controller === this.viewer ? 'block' : 'attack', true);
+    } else this.pending.hide();
     // Several opponents: mark the area of whoever must decide. With one, the action box says it.
     if (view.players.length > 2) for (const p of view.players) {
       const area = this.board.areaFor(p.seat)?.root;
@@ -1067,10 +1096,18 @@ export class GameScreen {
     this.el.appendChild(bar);
   }
 
+  /** Skip the moment on screen (a whole fight, or one event); pressed again at once, or with `all`, everything queued. */
+  private hurry(all = false): void {
+    const now = performance.now();
+    this.tl.skip(!all && now - this.hurried > 450);
+    this.hurried = now;
+  }
+  private hurried = -1e9;
+
   private onKey(e: KeyboardEvent): void {
     if (this.curtainFor !== null) return;
     if (this.playing && this.tl.busy && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) {
-      this.tl.skip();
+      this.hurry(e.key === 'Escape');
       e.preventDefault();
       return;
     }
