@@ -5,7 +5,7 @@
  * words. Purely presentation: it only displays engine events.
  */
 import type { Ability, GameEvent, Seat } from '@psi-wars/shared';
-import type { GameView } from '@psi-wars/engine';
+import type { CardDef, GameView } from '@psi-wars/engine';
 import { createCardEl, updateOverlays } from '../render/card';
 import { DIE_COLOR } from '../render/dice';
 import { SEAT_COLORS } from '../render/board';
@@ -29,7 +29,7 @@ export class BattleStage {
   private result = h('div', { class: 'bs-result' });
   private closed = false;
 
-  constructor(host: HTMLElement, private tl: Timeline, private view: GameView, attackId: string, att: SideInfo, def: SideInfo, private names: (seat: unknown) => string) {
+  constructor(host: HTMLElement, private tl: Timeline, private view: GameView, attackId: string, att: SideInfo, def: SideInfo, private names: (seat: unknown) => string, private gear: (uid: string) => CardDef | undefined = () => undefined) {
     this.attackId = attackId;
     const column = (side: 'att' | 'def', info: SideInfo) => {
       const tag = h('div', { class: 'bs-tag' });
@@ -75,8 +75,14 @@ export class BattleStage {
     const def = c ? this.view.defs[c.cardId] ?? null : null;
     const el = createCardEl(null, def, { size: 'md' });
     if (def) updateOverlays(el, def, { stats: this.view.unitStats[uid] });
-    el.style.setProperty('--w', '230px');
-    return el;
+    el.classList.add('unit');
+    const eq = this.gear(uid);
+    const hung = eq && createCardEl(null, eq, { size: 'md' });
+    if (hung) {
+      updateOverlays(hung, eq);
+      hung.classList.add('equip');
+    }
+    return h('div', { class: 'bs-unit' }, hung, el);
   }
 
   /** The 3D view goes above the panel and below the result line. */

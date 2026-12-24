@@ -80,7 +80,7 @@ export class Board {
   /** Displayed Lab HP held back until the damage animation plays. */
   hpOverride = new Map<Seat, number>();
   /** A card just let go by the pointer: it is there, not where the layout has it, until something moves it. */
-  dropped: { uid: string; from: Snap } | null = null;
+  dropped: { uid: string; from: Snap; all: Map<string, Snap> } | null = null;
   private lanes = new Map<string, HTMLElement>();
 
   constructor(private hooks: BoardHooks) {
@@ -95,6 +95,13 @@ export class Board {
     return this.cardEls.get(uid);
   }
 
+  /** The Equipment a unit is shown with right now. */
+  gear(uid: string): CardDef | undefined {
+    const eq = this.view?.cards[uid]?.equipment;
+    const c = eq ? this.view.cards[eq] : undefined;
+    return c && this.view.defs[c.cardId];
+  }
+
   areaFor(seat: Seat): Area | undefined {
     return this.areas.get(seat);
   }
@@ -106,7 +113,7 @@ export class Board {
   /** Positions of every visible card (stage coordinates), for FLIP. */
   snapshot(): Map<string, Snap & { zone?: string }> {
     const out = new Map<string, Snap & { zone?: string }>();
-    for (const [uid, el] of this.cardEls) if (el.isConnected) out.set(uid, { ...(this.dropped?.uid === uid ? this.dropped.from : snap(el)), zone: el.dataset.zone });
+    for (const [uid, el] of this.cardEls) if (el.isConnected) out.set(uid, { ...(this.dropped?.all.get(uid) ?? snap(el)), zone: el.dataset.zone });
     return out;
   }
 
@@ -418,7 +425,7 @@ export class Board {
     (el as any).__ctx = ctx;
     el.className = 'card';
     el.dataset.zone = zone;
-    if (this.dropped?.uid === uid) el.classList.add('drag-source');
+    if (this.dropped?.all.has(uid)) el.classList.add('drag-source');
     if (c.depleted && def.cardType === 'CreationUnit') el.classList.add('cu', 'depleted');
     const stats = v.unitStats[uid];
     updateOverlays(el, def, { stats, alwaysChips: this.hooks.alwaysChips() && !!stats });

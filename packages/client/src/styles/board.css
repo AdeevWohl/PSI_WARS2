@@ -89,8 +89,13 @@
 .slot { position: relative; display: grid; place-items: center; transition: transform var(--dur-std) var(--ease-out-cubic); }
 .slot .card { --w: var(--card-w-unit); width: var(--card-w-unit); }
 .slot.has-equip { padding-bottom: calc(var(--card-w-unit) * 0.3); }
-.slot .card.equip { position: absolute; bottom: 0; left: 50%; translate: -50% 0; z-index: 0; --w: calc(var(--card-w-unit) * 0.86); width: calc(var(--card-w-unit) * 0.86); filter: brightness(0.9); }
+.slot .card.equip { position: absolute; bottom: 0; left: 50%; translate: -50% 0; z-index: 0; --w: calc(var(--card-w-unit) * 0.86); width: calc(var(--card-w-unit) * 0.86); filter: brightness(0.9); transform-origin: 50% 16.6%; }
 .slot .card.unit { z-index: 1; }
+/* Equipment does what its unit does (animations: Timeline.animate) */
+.slot .card.equip:has(+ .card.unit.interactive:hover) { transform: translateY(-8px); }
+.slot .card.equip:has(+ .card.unit.selected) { transform: translateY(-14px); }
+.slot .card.equip:has(+ .card.unit.aiming) { transform: translateY(-10px) scale(1.05); }
+.slot .card.equip:has(+ .card.unit.drop-hover) { transform: translateY(-10px) scale(1.06); }
 /* Two cards riveted onto one plate: they fight as one */
 .stack-group { display: flex; gap: 0; padding: 7px; border-radius: 11px; background: var(--plate); box-shadow: var(--plate-edge); }
 .stack-group .slot + .slot { margin-left: 4px; }

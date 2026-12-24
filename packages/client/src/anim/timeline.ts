@@ -25,6 +25,52 @@ export const DUR = { micro: 150, std: 320, travel: 540, drama: 950, flip: 560 } 
 /** Readable pause after each important beat, by the Hold time setting (before the speed multiplier). */
 export const HOLD = { short: 220, normal: 480, long: 900 } as const;
 
+/** Where a unit's centre lies on the Equipment hanging from it: turning about it, the two move as one piece. The stylesheets set it for Equipment in place. */
+export const HUNG = '50% 16.6%';
+
+/** The Equipment hanging from a unit (given the unit's card or the body inside it). */
+export function gearOn(el: Element): HTMLElement | null {
+  const unit = el.classList.contains('card-inner') ? el.parentElement : el;
+  const gear = unit?.classList.contains('unit') ? unit.previousElementSibling : null;
+  return gear?.classList.contains('equip') && gear.parentElement!.matches('.slot, .twin, .bs-unit') ? (gear as HTMLElement) : null;
+}
+
+/** Equipment on its way to a unit moves by itself until it is there. */
+const flying = new WeakMap<Element, Animation[]>();
+
+/** Give `gear` the same motion as `a`, and do to it whatever is done to `a`. Equipment still on its way joins in as it arrives. */
+function yoke(a: Animation, gear: Element, move: () => Animation): void {
+  let b: Animation | null = null;
+  const join = () => {
+    const own = flying.get(gear)?.filter((x) => x.playState === 'running' || x.playState === 'paused');
+    if (own?.length) return void Promise.allSettled(own.map((x) => x.finished)).then(join);
+    if (a.playState === 'idle' || a.playState === 'finished') return;
+    b = move();
+    if (a.currentTime !== null) b.currentTime = a.currentTime;
+    if (a.playState === 'paused') b.pause();
+  };
+  join();
+  for (const k of ['play', 'pause', 'cancel', 'finish'] as const) {
+    const own = a[k].bind(a);
+    a[k] = () => {
+      try {
+        own();
+      } finally {
+        b?.[k]();
+      }
+    };
+  }
+  const time = Object.getOwnPropertyDescriptor(Animation.prototype, 'currentTime')!;
+  Object.defineProperty(a, 'currentTime', {
+    configurable: true,
+    get: () => time.get!.call(a),
+    set: (v) => {
+      time.set!.call(a, v);
+      if (b) b.currentTime = v;
+    },
+  });
+}
+
 export class Timeline {
   private running = new Set<Animation>();
   private waits = new Set<() => void>();
@@ -54,7 +100,17 @@ export class Timeline {
   animate(el: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes, opts: KeyframeAnimationOptions & { duration: number }): Animation {
     const duration = this.dur(opts.duration);
     const delay = opts.delay ? this.dur(Number(opts.delay)) : 0;
-    const anim = el.animate(keyframes, { ...opts, duration: Math.max(duration, 0), delay, fill: opts.fill ?? 'none' });
+    const timing = { ...opts, duration: Math.max(duration, 0), delay, fill: opts.fill ?? 'none' };
+    // Equipment moving by itself turns about its own centre
+    const alone = el.classList.contains('equip');
+    const anim = el.animate(alone && Array.isArray(keyframes) ? keyframes.map((k) => ({ transformOrigin: '50% 50%', ...k })) : keyframes, timing);
+    const gear = gearOn(el);
+    if (gear && Array.isArray(keyframes)) {
+      // The body's own motion comes on top of the card's
+      const top = el !== gear.nextElementSibling && keyframes.every((k) => !('opacity' in k) && !('filter' in k));
+      yoke(anim, gear, () => gear.animate(keyframes, { ...timing, composite: top ? 'add' : 'replace' }));
+    }
+    if (alone) flying.set(el, [...(flying.get(el) ?? []), anim]);
     const he = el as HTMLElement;
     const prevWill = he.style.willChange;
     // will-change: opacity is a "grouping" hint: on a preserve-3d element (dice cubes, card
@@ -65,7 +121,8 @@ export class Timeline {
     if (!is3d) he.style.willChange = 'transform, opacity';
     this.running.add(anim);
     const done = () => {
-      this.running.delete(anim);
+      if (!this.running.delete(anim)) return;
+      if (alone) flying.set(el, flying.get(el)!.filter((x) => x !== anim));
       he.style.willChange = prevWill;
     };
     anim.addEventListener('finish', done);

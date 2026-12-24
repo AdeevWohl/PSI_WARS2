@@ -208,14 +208,14 @@
 .card .lf .lf-img { background-size: 100% 100%; background-repeat: no-repeat; }
 
 /* In play a card says three things: who it is, how strong it is, what state it is in. Cost and rules text wait for the hover view. */
-:is(.slot, .bs-cards) .card .lf { --tp: 0cqw !important; --sh: 22cqw !important; --b-stats: 3.5cqw; --b-name: calc(var(--b-stats) + var(--sh) + 1cqw); --b-art: calc(var(--b-name) + 12.5cqw); }
-:is(.slot, .bs-cards) .card .lf :is(.lf-pips, .lf-type, .lf-text, .lf-move) { display: none; }
-:is(.slot, .bs-cards) .card .lf-name { height: 11.5cqw; font-size: min(8.4cqw, calc(118cqw / var(--nl, 20))); }
-:is(.slot, .bs-cards) .card .lf-box { height: 20cqw; width: 27cqw; font-size: 15.5cqw; }
-:is(.slot, .bs-cards) .card .lf-stats.n2 .lf-box { width: 41cqw; }
-:is(.slot, .bs-cards) .card .lf-box.wide { width: auto; flex: 1; font-size: 11cqw; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf { --tp: 0cqw !important; --sh: 22cqw !important; --b-stats: 3.5cqw; --b-name: calc(var(--b-stats) + var(--sh) + 1cqw); --b-art: calc(var(--b-name) + 12.5cqw); }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf :is(.lf-pips, .lf-type, .lf-text, .lf-move) { display: none; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-name { height: 11.5cqw; font-size: min(8.4cqw, calc(118cqw / var(--nl, 20))); }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box { height: 20cqw; width: 27cqw; font-size: 15.5cqw; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-stats.n2 .lf-box { width: 41cqw; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box.wide { width: auto; flex: 1; font-size: 11cqw; }
 /* The old scans carry a printed cost column at the left edge; the cost lights normally cover it. */
-:is(.slot, .bs-cards) .card .lf .lf-img:not(.lf-full) { --img-h: calc(var(--z) * 111cqw * 1.3807); width: calc(var(--z) * 115.6%); }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf .lf-img:not(.lf-full) { --img-h: calc(var(--z) * 111cqw * 1.3807); width: calc(var(--z) * 115.6%); }
 /* The preview writes long text out beside the card, so the card there needs no tab for it. */
 .preview .lf.txt-l { --tp: 0cqw !important; }
 .preview .lf-desc { display: none; }

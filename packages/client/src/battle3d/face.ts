@@ -6,7 +6,7 @@ import { costText, drawSymbol, symbolWidth, type TextPart } from '../render/symb
 import { cropFor } from '../render/crops';
 
 export const CARD_H = 138.07; // card height when the width is 100
-const TINT: Record<string, string> = { Creature: '#ff8a4c', Robot: '#4fd1ff', Cyborg: '#c77dff' };
+const TINT: Record<string, string> = { Creature: '#ff8a4c', Robot: '#4fd1ff', Cyborg: '#c77dff', Equipment: '#b867ff' };
 const CU: Record<string, string> = { G: '#3ddc5c', B: '#3aa0ff', R: '#ff4a4a', P: '#b867ff' };
 const BOX: Record<string, string> = { cyber: '#2fae49', psionic: '#2f86dc', physical: '#d63b3b' };
 
@@ -19,6 +19,8 @@ export interface Face {
   /** Window (0-1) to art image (0-1): scale x, scale y, offset x, offset y (y from the top). */
   map: [number, number, number, number];
 }
+
+const ABILITY: Record<string, string> = { cyber: 'Cyber', psionic: 'Psionic', physical: 'Physical' };
 
 /** Strengths to print instead of the card's own (already resolved X, bonuses, damage). */
 export type LiveStats = Partial<Record<Ability, number | string | null>>;
@@ -33,11 +35,13 @@ function canvas(px: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
 }
 
 export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px = 10.24): Face {
-  const tint = TINT[def.unitType ?? ''] ?? '#4fd1ff';
-  const mode = textMode(def.text ?? '');
+  const tint = TINT[def.unitType ?? def.cardType] ?? '#4fd1ff';
+  // Equipment only peeks out under its unit: what it gives goes at the very bottom, as on the table
+  const gear = def.equip;
+  const mode = gear ? 'none' : textMode(def.text ?? '');
   const tp = { none: 0, s: 18, m: 31, l: 8.5 }[mode];
   const bType = mode === 'none' ? 3 : 3 + tp + 1;
-  const bStats = bType + 6.5;
+  const bStats = gear ? 3.5 : bType + 6.5;
   const bName = bStats + 14.6;
   const artH = CARD_H - 2 - (bName + 9.3);
   const fromBottom = (b: number, h: number) => CARD_H - b - h;
@@ -99,8 +103,8 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
   g.font = '800 5.7px Orbitron';
   g.fillText(def.name, 50, ny + 4.6, 88);
   // Strength boxes
-  const boxes = boxesFor(def);
-  const bw = boxes.length === 2 ? 28 : 22;
+  const boxes = gear ? [gear.ability] : boxesFor(def);
+  const bw = gear ? 74 : boxes.length === 2 ? 28 : 22;
   const sy = fromBottom(bStats, 14) + 0.75;
   boxes.forEach((ab, i) => {
     const x = 4 + (92 / (boxes.length * 2)) * (2 * i + 1) - bw / 2;
@@ -119,6 +123,12 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
     m.fillStyle = 'rgb(120,80,0)';
     round(m, x, sy, bw, 12.5, 2);
     m.fill();
+    if (gear) {
+      g.fillStyle = '#fff';
+      g.font = '800 8.4px Orbitron';
+      g.fillText(`+${gear.bonus} ${ABILITY[ab]}`, x + bw / 2, sy + 6.9, bw - 4);
+      return;
+    }
     const base = def.stats![ab];
     const now = live[ab] ?? base;
     const up = Number(now) - Number(base);
@@ -129,7 +139,7 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
   // Type line
   g.fillStyle = tint;
   g.font = '700 4.1px Orbitron';
-  g.fillText((def.unitType ?? '').toUpperCase(), 50, fromBottom(bType, 6.5) + 3.6);
+  if (!gear) g.fillText((def.unitType ?? '').toUpperCase(), 50, fromBottom(bType, 6.5) + 3.6);
   // Rules text
   if (mode === 's' || mode === 'm') {
     const top = fromBottom(3, tp);

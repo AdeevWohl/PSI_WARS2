@@ -34,6 +34,8 @@ export class DragManager {
   private hoverTarget: HTMLElement | null = null;
   /** Dropped and waiting for the game to take it. */
   private held: { uid: string; proxy: HTMLElement; from: Snap } | null = null;
+  /** The cards in hand: one, or both of a Stack. */
+  private carried: HTMLElement[] = [];
   /** Follow-through: where the card is, where it is going, and the grab offset that eases away. */
   private at = { x: 0, y: 0, vx: 0, k: 1 };
   private to = { x: 0, y: 0 };
@@ -146,7 +148,8 @@ export class DragManager {
       this.host.classList.add('aim-units');
       return;
     }
-    const src = (unit && (st.el.closest('.stack-group') as HTMLElement | null)) || st.el;
+    // A Stack is carried whole, a unit with its Equipment
+    const src = (unit && (st.el.closest('.stack-group') ?? st.el.closest('.slot.has-equip')) as HTMLElement | null) || st.el;
     const r = snap(st.el);
     const c = src === st.el ? r : toStage(src.getBoundingClientRect());
     const proxy = h('div', { class: `drag-proxy${unit ? ' slot' : ''}` });
@@ -158,7 +161,8 @@ export class DragManager {
     proxy.append(copy);
     this.host.appendChild(proxy);
     this.proxy = proxy;
-    st.el.classList.add('drag-source');
+    this.carried = src === st.el ? [st.el] : [...src.querySelectorAll<HTMLElement>('.card.unit')];
+    for (const el of this.carried) el.classList.add('drag-source');
     if (st.spec.zone === 'battlefield') {
       this.host.querySelector('.battlefield')?.classList.add('drop-zone');
       st.el.closest('.bf-col')?.classList.add('lifted');
@@ -230,16 +234,23 @@ export class DragManager {
 
   /** Leave the card where it was let go; whatever moves it next starts from there. */
   private hold(uid: string, proxy: HTMLElement, el: HTMLElement): void {
-    const card = (proxy.querySelector(`.card[data-uid="${CSS.escape(uid)}"]`) ?? proxy.querySelector('.card')) as HTMLElement;
-    const r = toStage(card.getBoundingClientRect());
-    const from: Snap = { cx: r.cx, cy: r.cy, w: el.offsetWidth * this.at.k, transform: '', faceUp: true };
+    const all = new Map(this.copies(proxy).map((c): [string, Snap] => {
+      const r = toStage(c.getBoundingClientRect());
+      return [c.dataset.uid ?? uid, { cx: r.cx, cy: r.cy, w: el.offsetWidth * this.at.k, transform: '', faceUp: true }];
+    }));
+    const from = all.get(uid) ?? [...all.values()][0]!;
     this.held = { uid, proxy, from };
-    this.board.dropped = { uid, from };
+    this.board.dropped = { uid, from, all };
+  }
+
+  /** The units of a stand-in (their Equipment goes along by itself). */
+  private copies(proxy: HTMLElement): HTMLElement[] {
+    return [...proxy.querySelectorAll<HTMLElement>('.card:not(.equip)')];
   }
 
   /** The dropped card now stands somewhere else (or is being shown large): the stand-in has done its job. */
   release(): void {
-    if (this.held) this.board.elements().get(this.held.uid)?.classList.remove('drag-source');
+    for (const uid of this.board.dropped?.all.keys() ?? []) this.board.elements().get(uid)?.classList.remove('drag-source');
     this.held?.proxy.remove();
     this.held = null;
     this.board.dropped = null;
@@ -258,19 +269,21 @@ export class DragManager {
   }
 
   private flyHome(uid: string, proxy: HTMLElement): void {
-    const card = (proxy.querySelector(`.card[data-uid="${CSS.escape(uid)}"]`) ?? proxy.firstElementChild) as HTMLElement;
-    const r = toStage(card.getBoundingClientRect());
+    const at = this.copies(proxy).map((c) => [c.dataset.uid ?? uid, toStage(c.getBoundingClientRect())] as const);
     proxy.remove();
-    const el = this.board.elements().get(uid);
-    if (!el) return;
-    el.classList.remove('drag-source');
-    flipFrom(this.tl, el, { cx: r.cx, cy: r.cy, w: el.offsetWidth * 1.08, transform: '' }, { duration: 320, easing: EASE.outQuint });
+    const els = at.map(([u]) => this.board.elements().get(u));
+    for (const el of els) el?.classList.remove('drag-source');
+    at.forEach(([, r], i) => {
+      const el = els[i];
+      if (el) flipFrom(this.tl, el, { cx: r.cx, cy: r.cy, w: el.offsetWidth * 1.08, transform: '' }, { duration: 320, easing: EASE.outQuint });
+    });
   }
 
   private cleanupVisuals(): void {
     this.hoverTarget?.classList.remove('drop-hover');
     this.hoverTarget = null;
-    if (!this.held) this.start?.el.classList.remove('drag-source');
+    if (!this.held) for (const el of this.carried) el.classList.remove('drag-source');
+    this.carried = [];
     this.start?.el.classList.remove('aiming');
     this.host.classList.remove('dragging', 'aim-units');
     if (this.arrow) this.aims.done();

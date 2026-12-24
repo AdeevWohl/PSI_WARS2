@@ -12,7 +12,7 @@ import type { LiveStats } from './face';
 import { Sound } from './sound';
 import { Stage } from './stage';
 
-export interface ArenaUnit { uid: string; def: CardDef; stats?: LiveStats; lab?: LabLook }
+export interface ArenaUnit { uid: string; def: CardDef; gear?: CardDef; stats?: LiveStats; lab?: LabLook }
 export interface ArenaBattle { att: ArenaUnit[]; def: ArenaUnit[]; friends: ArenaUnit[]; foes: ArenaUnit[] }
 export interface ArenaResult {
   dead: Set<string>;
@@ -102,7 +102,9 @@ export class Arena {
       const cards = new Map<string, Card3D>();
       for (const [list, sharp] of [[battle.att, true], [battle.def, true], [battle.friends, false], [battle.foes, false]] as const)
         for (const u of list) {
-          cards.set(u.uid, u.lab ? Card3D.lab(u.lab) : await Card3D.create(u.def, u.stats, sharp));
+          const card = u.lab ? Card3D.lab(u.lab) : await Card3D.create(u.def, u.stats, sharp);
+          cards.set(u.uid, card);
+          if (u.gear) card.hang(await Card3D.create(u.gear, {}, false));
           await rest();
         }
       return { battle, cards };

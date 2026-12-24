@@ -154,6 +154,10 @@ export interface ClashOpts {
 }
 
 interface Piece { mesh: THREE.Mesh; s: Shard; v: THREE.Vector3; w: THREE.Vector3; r: number; of: Fighter; heart: Pt; blow: number }
+/** Extra height so that hanging Equipment clears the table. */
+const CLEAR = 0.2;
+/** Room between the rows for Equipment hanging from the far one. */
+const APART = 0.42;
 interface Side { group: THREE.Group; units: Fighter[]; kind: Kind; dies: boolean; z: number }
 
 /** Particles and ground marks, created once and reused by every clash on a stage. */
@@ -193,6 +197,8 @@ export class Clash {
   private def: Side;
   private path: Key[];
   private pieces: Piece[] = [];
+  /** Equipment of the fighters; it breaks with its unit. */
+  private gear = new Map<Fighter, Fighter>();
   private marks: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private bead: Fighter | null;
   private beadV = new THREE.Vector3();
@@ -228,6 +234,8 @@ export class Clash {
       s.units.forEach((f, i) => {
         if (!f.dies && !f.hurt && s === this.att) return;
         this.wound(f, m, fr, s === this.def ? this.dir : (-this.dir as 1 | -1));
+        const gear = this.gear.get(f);
+        if (gear?.dies) this.wound(gear, { cuts: [] }, fr, s === this.def ? this.dir : (-this.dir as 1 | -1));
         if (i || (s === this.att && !s.dies)) return;
         for (const c of m.cuts) {
           const x = ribbon(c);
@@ -264,8 +272,9 @@ export class Clash {
     const group = new THREE.Group();
     // A Stack fights as one: its partner rides just behind the lead card
     units.forEach((f, i) => {
+      if (f.card.gear) this.gear.set(f, { card: f.card.gear, dies: f.dies });
       if (units.length > 1) {
-        f.card.group.position.set(i ? 0.23 : -0.17, i ? 0.09 : -0.02, i ? -0.03 : 0.035);
+        f.card.group.position.set(i ? 0.23 : -0.17, i ? 0.09 : -0.02, i ? -0.03 : f.card.gear ? 0.075 : 0.035);
         f.card.group.rotation.z = i ? -0.05 : 0.02;
       }
       group.add(f.card.group);
@@ -316,6 +325,7 @@ export class Clash {
     for (const p of this.fx.pools) p.reset();
     for (const p of this.pieces) p.mesh.visible = false;
     for (const s of [this.att, this.def]) for (const u of s.units) u.card.group.visible = true;
+    for (const g of this.gear.values()) g.card.group.visible = true;
     this.fx.scar.position.set(0, 0.006, this.def.dies || !this.att.dies ? this.def.z : 0);
     this.fx.bead.visible = false;
     this.pose();
@@ -365,7 +375,11 @@ export class Clash {
     });
     // The plates let go
     this.once('snap', this.kill && t >= SNAP_T, () => {
-      for (const s of [this.att, this.def]) for (const f of s.units) if (f.dies) this.breakApart(f, s);
+      for (const s of [this.att, this.def]) for (const f of s.units) if (f.dies) {
+        const gear = this.gear.get(f);
+        if (gear) this.breakApart(gear, s, true);
+        this.breakApart(f, s);
+      }
     });
     this.once('land', !this.att.dies && t >= LAND_T, () => {
       fx.dust.puff(r, this.n(34), (i) => { const a = (i / 34) * 6.283; const s = 3 + r() * 2.6; return { p: [Math.cos(a) * 1.25, 0.1, home + Math.sin(a) * 1.7], v: [Math.cos(a) * s, 0.25 + r() * 0.5, Math.sin(a) * s] }; }, 0.6, 1.1, 0.34);
@@ -377,7 +391,7 @@ export class Clash {
     if (this.rt > this.end) this.settleTilt(dt);
   }
 
-  private breakApart(f: Fighter, s: Side): void {
+  private breakApart(f: Fighter, s: Side, bare = false): void {
     const { r, fx } = this;
     const g = f.card.group;
     const kind = kindOf(f.card.def);
@@ -402,6 +416,7 @@ export class Clash {
       p.v.set((dx / d) * k * 1.7 - 0.25 + (r() - 0.5) * 1.1, 2.6 + k * 2.5 * (0.5 + r()), -(dy / d) * k * 2.0 + p.blow * back + (r() - 0.5) * 1.6);
       p.w.set((r() - 0.5) * 13, (r() - 0.5) * 8, (r() - 0.5) * 13).multiplyScalar(0.5 + k * 0.35);
     }
+    if (bare) return;
     const blow = s === this.att ? -this.dir : this.dir;
     const c = g.localToWorld(V.set(heart[0], heart[1], 0.05)).clone();
     if (f === this.bead) {
@@ -468,6 +483,9 @@ export class Clash {
   /** Every pose is a pure function of the two clocks. */
   private pose(): void {
     const { t, rt, att, def, dir, fx } = this;
+    const hung = (units: Fighter[]) => (units.some((f) => f.card.gear) ? CLEAR : units.length > 1 ? 0.1 : 0);
+    const farGear = (att.z < 0 ? [...att.units.map((f) => f.card), ...this.cast.friends] : [...def.units.map((f) => f.card), ...this.cast.foes]).some((c) => c.gear);
+    const apart = (s: Side) => (farGear && s.z < 0 ? APART : 0);
     const idle = (n: number) => Math.sin(rt * 1.1 + n * 1.9) * 0.012;
     const k = Math.max(0, t - HIT);
     const broken = t >= SNAP_T;
@@ -487,7 +505,8 @@ export class Clash {
       p[3] += 0.18 * (1 - Math.exp(-26 * k));
     }
     if (t < 0.3 || t > LAND_T + 0.3) p[1] += idle(0);
-    if (att.units.length > 1) p[1] += 0.1;
+    p[1] += hung(att.units);
+    p[2] -= apart(att) * (1 - smooth(span(t, 0.3, 0.82)) + smooth(span(t, HIT + 0.86, LAND_T)));
     place(att.group, p);
     // Defender: braces, then is driven back to breaking point, or holds its ground
     const br = smooth(span(t, 0.45, 1.1));
@@ -524,16 +543,17 @@ export class Clash {
         q[2] -= dir * 0.16 * calm;
       }
     }
-    if (def.units.length > 1) q[1] += 0.1;
+    q[1] += hung(def.units);
+    q[2] -= apart(def) * (1 - br + (def.dies ? 0 : smooth(span(k, 0.5, 1))));
     place(def.group, q);
     // Damage on the cards themselves
     const flash = Math.max(0, 0.3 - (rt - HIT) * 9) * (rt >= HIT ? 1 : 0);
     const glow: Record<Kind, number> = { Robot: 0.7, Creature: 0.45, Cyborg: 0.75 };
     for (const s of [att, def])
-      for (const f of s.units) {
+      for (const f of s.units.flatMap((x) => [x, this.gear.get(x) ?? []].flat())) {
         const u = f.card.u;
         const g = f === this.bead ? 1 : glow[kindOf(f.card.def)];
-        u.uGouge!.value = k <= 0 ? 0 : f.dies || f.hurt ? 1 : 0.55 * (1 - 0.6 * smooth(span(k, 0.4, 1.4)));
+        u.uGouge!.value = k <= 0 || f.card.def.equip ? 0 : f.dies || f.hurt ? 1 : 0.55 * (1 - 0.6 * smooth(span(k, 0.4, 1.4)));
         u.uCrackT!.value = f.dies && k > 0 ? span(k, 0.004, 0.155) * 1.1 : -1;
         u.uCore!.value = !f.dies || k <= 0 ? 0 : g * (broken ? 0.9 * (1 - span(t, SNAP_T, SNAP_T + 0.4)) : 0.2 + span(k, 0, 0.17) * 1.5);
         u.uDead!.value = f.dies ? 0.85 * smooth(span(t, SNAP_T + 0.35, SNAP_T + this.late.fade[0])) : 0;
@@ -562,24 +582,24 @@ export class Clash {
       return s < 0 ? [0, 0] : [Math.abs(Math.sin(s * 11)) * Math.exp(-5.5 * s) * amp, Math.sin(s * 14) * Math.exp(-5 * s) * amp];
     };
     const none: [number, number] = [0, 0];
-    const row = (list: Card3D[], z: number, wide: boolean, n0: number) =>
+    const row = (list: Card3D[], s: Side, wide: boolean, n0: number) =>
       list.forEach((c, i) => {
         const sgn = i % 2 === 0 ? -1 : 1;
-        const struck = z === def.z;
+        const struck = s === def;
         const near = struck ? 1 : 0.55;
         const x = sgn * (3.05 + (wide ? 0.5 : 0) - (struck ? close * 1.5 : 0));
         const h1 = hop(0.035 / near, 0.34 * near * (this.kill ? 1 : 0.6), HIT);
         const h2 = this.kill ? hop(0.05, 0.4 * near, SNAP_T) : none;
         const h3 = att.dies ? none : hop(0.03, struck ? 0.05 : 0.13, LAND_T);
         const away = (h1[0] + h2[0]) * 0.8;
-        const o = rest(x + sgn * away, z);
-        o[1] += h1[0] + h2[0] + h3[0] + idle(n0 + i) + Math.sin(close * Math.PI) * (struck ? 0.35 : 0);
+        const o = rest(x + sgn * away, s.z - apart(s));
+        o[1] += (c.gear ? CLEAR : 0) + h1[0] + h2[0] + h3[0] + idle(n0 + i) + Math.sin(close * Math.PI) * (struck ? 0.35 : 0);
         o[4] += sgn * (h1[1] + h2[1]) * 0.55;
         o[3] += (h1[1] + h2[1]) * 0.3 * dir * (struck ? 1 : -1);
         place(c.group, o);
       });
-    row(this.cast.friends, att.z, att.units.length > 1, 1);
-    row(this.cast.foes, def.z, def.units.length > 1, 4);
+    row(this.cast.friends, att, att.units.length > 1, 1);
+    row(this.cast.foes, def, def.units.length > 1, 4);
     for (const [g, v] of this.tilt) {
       g.rotateX(-v.y * 0.3);
       g.rotateY(v.x * 0.34);

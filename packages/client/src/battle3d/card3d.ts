@@ -147,7 +147,7 @@ diffuseColor.rgb = base;
 `;
 
 export type Kind = 'Creature' | 'Robot' | 'Cyborg';
-export const kindOf = (d: CardDef): Kind => (d.unitType as Kind) ?? 'Creature';
+export const kindOf = (d: CardDef): Kind => (d.unitType as Kind) ?? (d.equip ? 'Robot' : 'Creature');
 /** What a unit is made of: the light in its cracks, how it looks when it dies, and the plate behind the paint. */
 const KIND: Record<Kind, { core: string; dead: [number, number, number]; side: string }> = {
   Robot: { core: '#2fd58a', dead: [0.6, 0.4, 0.27], side: '#4a4745' }, // green filigree; rusts
@@ -193,7 +193,7 @@ export class Card3D {
   /** `sharp` cards carry readable text; bystanders use smaller pictures. */
   static async create(def: CardDef, live: LiveStats = {}, sharp = true): Promise<Card3D> {
     const url = artUrl(def.art, sharp ? 'lg' : 'md');
-    const [art, depth] = await Promise.all([url ? load(url, true).catch(() => pixel(30)) : pixel(30), load(`battle/depth-${def.id}.webp`, false).catch(() => pixel(180))]);
+    const [art, depth] = await Promise.all([url ? load(url, true).catch(() => pixel(30)) : pixel(30), def.equip ? pixel(180) : load(`battle/depth-${def.id}.webp`, false).catch(() => pixel(180))]);
     return new Card3D(def, drawFace(def, artAspect(def.art), live, sharp ? 10.24 : 6), art, depth);
   }
 
@@ -206,6 +206,15 @@ export class Card3D {
     c.owned = true;
     return c;
   }
+  /** Its Equipment: hangs behind it as on the table, and goes wherever it goes. */
+  gear: Card3D | null = null;
+  hang(gear: Card3D): void {
+    this.gear = gear;
+    gear.group.position.set(0, -0.3965, -0.042);
+    gear.group.scale.setScalar(0.86);
+    this.group.add(gear.group);
+  }
+
   /** The painting was made for this card alone. */
   private owned = false;
 
@@ -219,6 +228,7 @@ export class Card3D {
 
   /** Free what belongs to this card alone (paintings are shared). */
   dispose(): void {
+    this.gear?.dispose();
     this.group.removeFromParent();
     for (const k of ['uFrame', 'uSurface', 'uCrack', ...(this.owned ? ['uArt', 'uDepth'] : [])]) (this.u[k]!.value as THREE.Texture).dispose();
     this.front.dispose();

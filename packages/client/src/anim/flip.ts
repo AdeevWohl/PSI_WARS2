@@ -14,6 +14,8 @@ export interface Snap {
   /** Its turn and scale; where it is, is in cx/cy. */
   transform: string;
   faceUp: boolean;
+  /** Equipment: the unit it hangs from. */
+  on?: string;
 }
 
 export function stageScale(): number {
@@ -38,9 +40,12 @@ export function toStage(r: DOMRect): { x: number; y: number; w: number; h: numbe
   return { x, y, w, h, cx: x + w / 2, cy: y + h / 2 };
 }
 
+/** The unit a piece of Equipment hangs from. */
+const hostOf = (el: HTMLElement) => (el.classList.contains('equip') && el.nextElementSibling?.classList.contains('unit') ? (el.nextElementSibling as HTMLElement).dataset.uid : undefined);
+
 export function snap(el: HTMLElement): Snap {
   const r = toStage(el.getBoundingClientRect());
-  return { cx: r.cx, cy: r.cy, w: el.offsetWidth || 1, transform: turnOf(el).turn, faceUp: !el.classList.contains('face-down') };
+  return { cx: r.cx, cy: r.cy, w: el.offsetWidth || 1, transform: turnOf(el).turn, faceUp: !el.classList.contains('face-down'), on: hostOf(el) };
 }
 
 /** An element's own transform, its shift apart from its turn and scale (cx/cy already include the shift). */
@@ -68,8 +73,9 @@ export interface FlipOpts {
   land?: boolean;
 }
 
-/** Animate `el` from a previous snapshot to where it is now. */
-export function flipFrom(tl: Timeline, el: HTMLElement, first: Pick<Snap, 'cx' | 'cy' | 'w' | 'transform'>, opts: FlipOpts = {}): Animation | null {
+/** Animate `el` from a previous snapshot to where it is now. Equipment still on the same unit goes where that unit goes (Timeline.animate). */
+export function flipFrom(tl: Timeline, el: HTMLElement, first: Pick<Snap, 'cx' | 'cy' | 'w' | 'transform' | 'on'>, opts: FlipOpts = {}): Animation | null {
+  if (first.on && first.on === hostOf(el)) return null;
   const last = { ...snap(el), ...turnOf(el) };
   const dx = first.cx - last.cx;
   const dy = first.cy - last.cy;

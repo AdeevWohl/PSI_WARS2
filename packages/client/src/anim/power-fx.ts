@@ -8,7 +8,7 @@ import type { GameEvent, Seat } from '@psi-wars/shared';
 import type { GameView } from '@psi-wars/engine';
 import type { Sfx } from '../audio';
 import { h } from '../ui/dom';
-import { EASE, type Timeline } from './timeline';
+import { EASE, gearOn, type Timeline } from './timeline';
 
 export type Pt = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
@@ -486,6 +486,11 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
     if (!el || !b) return null;
     const w = h('div', { class: 'twin slot', style: { left: `${b.x + b.w / 2}px`, top: `${b.y + b.h / 2}px`, '--card-w-unit': `${b.w}px` } as any }, el.cloneNode(true));
     w.firstElementChild!.className = 'card unit';
+    const gear = gearOn(el)?.cloneNode(true) as HTMLElement | undefined;
+    if (gear) {
+      gear.className = 'card equip';
+      w.prepend(gear);
+    }
     return env.temp(w);
   };
   const copyAnim = (el: HTMLElement | null, frames: Keyframe[], ms: number, easing: string = EASE.outCubic) => {
@@ -668,7 +673,7 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
         const el = env.el(x.uid)?.querySelector('.card-inner');
         if (el) tl.animate(el, [{ opacity: 0 }, { opacity: 0, offset: 0.98 }, { opacity: 1 }], { duration: 430, easing: 'linear' });
         await Promise.all(strips.map((s, k) => {
-          if (s) s.style.clipPath = `inset(${(k / N) * 100}% -40% ${((N - 1 - k) / N) * 100}% -40%)`;
+          if (s) s.style.clipPath = `inset(${(k / N) * 100}% -40% ${k === N - 1 ? -40 : ((N - 1 - k) / N) * 100}% -40%)`;
           return copyAnim(s, Array.from({ length: 7 }, (_, q) => ({ transform: `translateX(${q === 6 ? 0 : (r() - 0.5) * 78 * (1 - q / 7)}px)`, easing: 'steps(1)' })), 430, 'linear');
         }));
         env.sfx('down');
@@ -988,8 +993,8 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
       if (el) tl.animate(el, [{ opacity: 0 }, { opacity: 0 }], { duration: 900 });
       const L = copy(x.uid);
       const R = copy(x.uid);
-      if (L) L.style.clipPath = 'polygon(0 0, 70% 0, 30% 100%, 0 100%)';
-      if (R) R.style.clipPath = 'polygon(70% 0, 100% 0, 100% 100%, 30% 100%)';
+      if (L) L.style.clipPath = 'polygon(0 0, 70% 0, 18% 130%, 0 130%)';
+      if (R) R.style.clipPath = 'polygon(70% 0, 100% 0, 100% 130%, 18% 130%)';
       void run(260, (g, t) => line(g, upTo([{ x: x.p.x + x.box.w * 0.55, y: x.box.y - 60 }, { x: x.p.x - x.box.w * 0.55, y: x.box.y + x.box.h + 60 }], out(t * 1.6)), '#ffffff', 13 * (1 - t), 'butt'));
       await Promise.all([
         copyAnim(L, [{ transform: 'none', opacity: 1 }, { transform: 'translate(-14px, 4px) rotate(-3deg)', opacity: 1, offset: 0.35 }, { transform: 'translate(-70px, 90px) rotate(-19deg)', opacity: 0 }], 880, EASE.inQuad),
@@ -1146,8 +1151,8 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
       const L = copy(first.uid);
       const R = copy(first.uid);
       for (const s of [L, R]) if (s) s.style.filter = 'sepia(0.9) saturate(0.5) brightness(0.72)';
-      if (L) L.style.clipPath = `polygon(0% 0%, ${pct.join(', ')}, 0% 100%)`;
-      if (R) R.style.clipPath = `polygon(100% 0%, ${pct.join(', ')}, 100% 100%)`;
+      if (L) L.style.clipPath = `polygon(0% 0%, ${pct.join(', ')}, ${pct[pct.length - 1]!.split(' ')[0]} 130%, 0% 130%)`;
+      if (R) R.style.clipPath = `polygon(100% 0%, ${pct.join(', ')}, ${pct[pct.length - 1]!.split(' ')[0]} 130%, 100% 130%)`;
       const flakes = chips(seed, 24, () => seam[Math.floor(rng(seed + 3)() * seam.length)]!, -Math.PI / 2, 5, 330, 12, 900);
       void run(900, (g, t, ms) => drawChips(g, flakes, ms, t, '#8c7048', BONE));
       void anim(first.uid, [{ transform: 'scale(0.94)', filter: 'brightness(1.7)' }, { transform: 'scale(1.05)', filter: 'brightness(1.25)', offset: 0.35 }, { transform: 'none', filter: 'none' }], 760);

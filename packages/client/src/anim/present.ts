@@ -23,7 +23,7 @@ import { h, whose } from '../ui/dom';
 import { Die3D } from './dice3d';
 import { flipFace, flipFrom, snap, toStage, type Snap } from './flip';
 import type { Fx } from './fx';
-import { DUR, EASE, HOLD, type Timeline } from './timeline';
+import { DUR, EASE, gearOn, HOLD, HUNG, type Timeline } from './timeline';
 
 type Anchors = NonNullable<ReturnType<Board['anchors']>>;
 
@@ -296,7 +296,7 @@ export class Presenter {
     const f = this.sidesOf(attackId);
     if (!f) return null;
     const host = this.env.layer.parentElement ?? this.env.layer;
-    this.stage = new BattleStage(host, this.tl, this.view, attackId, { units: f.att, seat: f.attSeat }, { units: f.def, seat: f.defSeat }, this.env.names);
+    this.stage = new BattleStage(host, this.tl, this.view, attackId, { units: f.att, seat: f.attSeat }, { units: f.def, seat: f.defSeat }, this.env.names, (u) => this.env.board.gear(u));
     this.stage.setUnits(f.att, f.def);
     return this.stage;
   }
@@ -328,7 +328,7 @@ export class Presenter {
       const now = v.unitStats[uid];
       // A lone fighter's exact strengths come with the result (a destroyed unit has none left on the board).
       const st = (ab: Ability) => side?.[ab]?.strength ?? now?.[ab] ?? null;
-      return [{ uid, def, stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical') } }];
+      return [{ uid, def, gear: this.env.board.gear(uid), stats: { cyber: st('cyber'), psionic: st('psionic'), physical: st('physical') } }];
     };
     const inFight = new Set([...f.att, ...f.def]);
     const fighting = new Set((v.battle?.attacks ?? []).flatMap((a) => [...a.units, ...a.blockers]));
@@ -351,14 +351,14 @@ export class Presenter {
     const units = ((e.units as string[]) ?? []).flatMap((uid): ArenaUnit[] => {
       const c = v.cards[uid];
       const def = c && v.defs[c.cardId];
-      return def?.cardType === 'BattleUnit' ? [{ uid, def, stats: v.unitStats[uid] }] : [];
+      return def?.cardType === 'BattleUnit' ? [{ uid, def, gear: this.env.board.gear(uid), stats: v.unitStats[uid] }] : [];
     });
     if (!arena || !hit || !amount || !units.length || to > 0) return false;
     const who = v.players.find((p) => p.seat === seat)!;
     const key = `lab:${id}`;
     const near = (v.players.find((p) => p.seat === e.seat)?.lab ?? []).filter((u) => !units.some((x) => x.uid === u)).slice(0, 2).flatMap((uid): ArenaUnit[] => {
       const def = v.defs[v.cards[uid]!.cardId];
-      return def?.cardType === 'BattleUnit' ? [{ uid, def, stats: v.unitStats[uid] }] : [];
+      return def?.cardType === 'BattleUnit' ? [{ uid, def, gear: this.env.board.gear(uid), stats: v.unitStats[uid] }] : [];
     });
     arena.prepare(key, { att: units, def: [{ uid: 'lab', def: LAB, lab: { color: SEAT_COLORS[seat]!, name: `${whose(who.name)} Lab`.toUpperCase() } }], friends: near, foes: [] });
     const host = this.temp(h('div', { class: 'battle-stage', 'aria-hidden': 'true' }));
@@ -1188,14 +1188,22 @@ export class Presenter {
         const uid = String(e.uid);
         const a = anchorsOf(e.seat);
         const real = this.el(uid);
-        // Only now does it turn up in the discard pile
+        // Its Equipment goes down with it
+        const gear = real && gearOn(real);
+        const hide = (el: HTMLElement) => {
+          el.style.opacity = '0';
+          this.hidden.add(el);
+        };
+        // Only now do they turn up in the discard pile
         const bury = () => {
+          if (gear) hide(gear);
           this.advance(this.idx, e);
-          const el = this.el(uid);
-          if (!el) return;
-          this.hidden.delete(el);
-          el.style.opacity = '';
-          if (!tl.instant) tl.animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std, delay: 120, fill: 'backwards' });
+          for (const el of [this.el(uid), gear]) {
+            if (!el) continue;
+            this.hidden.delete(el);
+            el.style.opacity = '';
+            if (!tl.instant && el.isConnected) tl.animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.std, delay: 120, fill: 'backwards' });
+          }
         };
         if (this.seenIn3d(e) || tl.instant) return bury();
         const b = real && !this.hidden.has(real) ? snap(real) : null;
@@ -1204,8 +1212,13 @@ export class Presenter {
         if (!shell && real && b) {
           shell = this.ghost(real.cloneNode(true) as HTMLElement, b);
           this.temps.add(shell);
-          real.style.opacity = '0';
-          this.hidden.add(real);
+          if (gear) {
+            const g = this.temp(this.ghost(gear.cloneNode(true) as HTMLElement, snap(gear)));
+            shell.before(g);
+            void tl.done(tl.animate(g, [{ filter: 'brightness(0.9)' }, { filter: 'brightness(4) saturate(0)', offset: 0.35 }, { filter: 'brightness(2)', opacity: 0, transform: `${b.transform} scale(1.08)` }].map((k) => ({ ...k, transformOrigin: HUNG })), { duration: 420, easing: EASE.outQuint, fill: 'forwards' })).then(() => g.remove());
+            hide(gear);
+          }
+          hide(real);
         }
         if (shell) {
           this.ghosts.delete(uid);
