@@ -409,7 +409,7 @@ export class Controller {
       const play = la.plays.find((p) => p.uid === ctx.uid);
       const price = (c: Parameters<typeof costPips>[0]) => costPips(c).reduce((n, p) => n + p.n, 0);
       const less = play?.cost ? price(ctx.def.cost) - price(play.cost) : 0;
-      if (less > 0) el.append(h('span', { class: 'pick-chip gain cheaper' }, `Costs ${less} less`));
+      if (less > 0) el.append(h('span', { class: 'pick-chip gain cheaper' }, price(play!.cost) ? `Costs ${less} less` : 'Free'));
       if (m.k === 'target' && m.play.uid === ctx.uid) el.classList.add('selected', 'interactive');
       else if (play && m.k === 'none') el.classList.add('interactive', 'selectable');
       else {

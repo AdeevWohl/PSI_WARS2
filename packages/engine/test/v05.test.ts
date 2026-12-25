@@ -1,6 +1,7 @@
 // v0.5 rebalance: the reworked abilities.
 import { describe, expect, it } from 'vitest';
-import { getLegalActions, viewFor } from '../src/index';
+import { getLegalActions, viewFor, waveBonuses } from '../src/index';
+import { lessOne } from '../src/payment';
 import { defsV04, drive, scenario } from './helpers';
 
 const sc5 = (o: Parameters<typeof scenario>[0]) => scenario({ ...o, defs: defsV04 });
@@ -62,15 +63,81 @@ describe('Creatures', () => {
     d.do({ type: 'ChooseFromList', choice: 'roll' });
     expect(d.ofType('StatModified').at(-1)).toMatchObject({ stat: 'physical', amount: -1, kind: 'temp' });
   });
-  it('Trangarey Scythe counts pairs of other attackers', () => {
-    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_TS', 'BU_SL', 'BU_SL', 'BU_ML', 'BU_ML'] }, { hp: 20 }] });
+  it('Trangarey Scythe gains +1 for each other attacker, without a maximum', () => {
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_TS', ...Array.from({ length: 9 }, () => 'BU_SL')] }, { hp: 40 }] });
+    const lab = sc.ids[0]!.lab;
+    // The plan shown while picking attackers is what the attack then gives
+    expect(waveBonuses(viewFor(sc.state, 0), 0, lab.slice(0, 4))).toEqual({ [lab[0]!]: 3 });
     const d = drive(sc);
-    d.do({ type: 'DeclareAttackers', attacks: sc.ids[0]!.lab.map((uid) => ({ uid, target: 1 as const })) });
-    expect(d.ofType('StatModified').find((e) => e.uid === sc.ids[0]!.lab[0])).toMatchObject({ amount: 2, kind: 'battle' });
+    d.do({ type: 'DeclareAttackers', attacks: lab.map((uid) => ({ uid, target: 1 as const })) });
+    expect(d.ofType('StatModified').find((e) => e.uid === lab[0])).toMatchObject({ amount: 9, kind: 'battle' });
+  });
+  it('Hive Regent strengthens every attacking Creature, from three attackers on', () => {
+    const boosted = (n: number) => {
+      const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_HR', 'BU_SL', 'BU_ML', 'BU_BB', 'BU_SH2'] }, { hp: 40 }] });
+      const lab = sc.ids[0]!.lab;
+      const picks = lab.slice(5 - n);
+      const plan = waveBonuses(viewFor(sc.state, 0), 0, picks);
+      const d = drive(sc);
+      d.do({ type: 'DeclareAttackers', attacks: picks.map((uid) => ({ uid, target: 1 as const })) });
+      const got = d.ofType('StatModified').map((e) => e.uid);
+      expect(Object.keys(plan).sort()).toEqual([...got].sort());
+      return got.length;
+    };
+    expect(boosted(5)).toBe(4); // four Creatures, not the Robot
+    expect(boosted(3)).toBe(0); // two Creatures and a Robot
+  });
+  it('Spore Larvae can all feed the same Creature', () => {
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_SL', 'BU_SL', 'BU_WR'] }, { lab: ['BU_XP', 'BU_XP'] }], dice: Array.from({ length: 12 }, () => 2) });
+    const [a, b, reaper] = sc.ids[0]!.lab as [string, string, string];
+    const d = drive(sc);
+    d.do({ type: 'DeclareAttackers', attacks: [a, b].map((uid) => ({ uid, target: 1 as const })) });
+    d.do({ type: 'AssignBlockers', blocks: [a, b].map((attacker, i) => ({ attacker, blocker: sc.ids[1]!.lab[i]! })) });
+    for (let i = 0; i < 12 && d.prompt; i++) {
+      if (d.prompt.kind === 'decide' && d.prompt.options?.includes(reaper)) d.do({ type: 'ChooseFromList', choice: reaper });
+      else if (d.prompt.kind === 'battleOrder') d.do({ type: 'ChooseFromList', choice: d.prompt.options![0]! });
+      else if (d.prompt.kind === 'main') break;
+      else d.passUntil(['decide', 'battleOrder', 'main']);
+    }
+    expect(d.ofType('StatModified').filter((e) => e.uid === reaper)).toHaveLength(2);
+  });
+  it('Carrion Sprinter grows for every Creature that dies', () => {
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_CS', 'BU_ML', 'BU_ML', 'BU_ML'] }, { lab: ['BU_XP', 'BU_XP', 'BU_XP'] }], dice: Array.from({ length: 20 }, () => 2) });
+    const [cs, ...leeches] = sc.ids[0]!.lab as [string, ...string[]];
+    const d = drive(sc);
+    d.do({ type: 'DeclareAttackers', attacks: leeches.map((uid) => ({ uid, target: 1 as const })) });
+    d.do({ type: 'AssignBlockers', blocks: leeches.map((attacker, i) => ({ attacker, blocker: sc.ids[1]!.lab[i]! })) });
+    for (let i = 0; i < 20 && d.prompt; i++) {
+      if (d.prompt.kind === 'main') break;
+      if (d.prompt.kind === 'battleOrder') d.do({ type: 'ChooseFromList', choice: d.prompt.options![0]! });
+      else if (d.prompt.kind === 'decide') d.do({ type: 'ChooseFromList', choice: null });
+      else d.passUntil(['decide', 'battleOrder', 'main']);
+    }
+    expect(d.ofType('StatModified').filter((e) => e.uid === cs)).toHaveLength(3);
+  });
+  it('Apex Aberration has no maximum', () => {
+    const sc = sc5({ at: 'creation', seats: [{ lab: Array.from({ length: 5 }, () => 'BU_CW'), hand: ['BU_AA'], cus: { B: 3, R: 3 } }, {}] });
+    for (const u of sc.ids[0]!.lab) sc.state.cards[u]!.modLog = [{ stat: 'physical', amount: 1, kind: 'mutation', source: u, label: 'test' }] as never;
+    const d = drive(sc);
+    d.do({ type: 'PlayCard', uid: sc.ids[0]!.hand[0]! });
+    d.passUntil(['main', 'decide']);
+    expect(d.ofType('StatModified').find((e) => e.kind === 'mutation')).toMatchObject({ amount: 5 });
   });
 });
 
 describe('Robots', () => {
+  it('Fabricator Drone makes a one-light Equipment free, and takes any light off a dearer one', () => {
+    const c = { G: 0, B: 0, R: 0, P: 0, W: 0 };
+    expect(lessOne({ ...c, G: 1 })).toMatchObject(c); // Cyber Onslaught
+    expect(lessOne({ ...c, G: 1, P: 1 })).toMatchObject({ ...c, choice: [['G', 'P']] }); // Vegian Cyber Shield: pay either
+    expect(lessOne({ ...c, W: 1, choice: [['R', 'P'], ['R', 'P']] })).toMatchObject({ ...c, W: 1, choice: [['R', 'P']] }); // Kranthard Armour keeps its burn
+    const sc = sc5({ at: 'creation', seats: [{ lab: ['BU_FD', 'BU_HB'], hand: ['EQ_SH'], cus: { P: 1 } }, {}] });
+    const d = drive(sc);
+    d.do({ type: 'Activate', uid: sc.ids[0]!.lab[0]!, ability: 'FabricatorDiscount' });
+    d.do({ type: 'PlayCard', uid: sc.ids[0]!.hand[0]!, target: sc.ids[0]!.lab[1]! });
+    expect(d.state.cards[sc.ids[0]!.lab[1]!]!.equipment).toBe(sc.ids[0]!.hand[0]);
+    expect(d.ofType('CUDepleted')).toHaveLength(0);
+  });
   it('Scrap Hulk needs an engine to attack', () => {
     const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_SH', { id: 'BU_SH', equip: 'EQ_SH' }] }, {}] });
     expect(getLegalActions(sc.state, 0)!.attack!.eligible).toEqual([sc.ids[0]!.lab[1]]);

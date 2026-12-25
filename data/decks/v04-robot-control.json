@@ -14,10 +14,10 @@
   "BU_GM": 2,
   "BU_DC": 1,
   "BU_TG": 1,
-  "PW_SJ": 2,
+  "PW_SJ": 1,
   "PW_IN": 2,
   "TR_GSF": 1,
-  "EQ_PA": 2, "BU_CA": 2
+  "EQ_PA": 2, "BU_CA": 3
  },
  "resource": {
   "CU_DS": 8,

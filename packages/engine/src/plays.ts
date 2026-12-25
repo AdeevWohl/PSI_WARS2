@@ -6,7 +6,7 @@ import { card, defOf, emit, moveCard, player, turnOrderFrom } from './state';
 import { push } from './tasks';
 import type { CardDef, Cost, Ctx, GameState, Prompt, Seat, Task } from './types';
 import { consumeEquipmentDiscount, equipmentDiscount, EXTRA, onCreate } from './v04';
-import { lessOneP } from './payment';
+import { lessOne } from './payment';
 import { isRestricted } from './mods';
 import { openWindow } from './windows';
 
@@ -80,7 +80,7 @@ function timingOk(s: GameState, p: Prompt, d: CardDef): boolean {
 /** The cost actually charged: Fabricator Drone's discount applies to the next Equipment. */
 export function costFor(s: GameState, seat: Seat, d: CardDef): Cost {
   const c = d.cost ?? ZERO_COST;
-  return d.cardType === 'Equipment' && equipmentDiscount(s, seat) ? lessOneP(c) : c;
+  return d.cardType === 'Equipment' && equipmentDiscount(s, seat) ? lessOne(c) : c;
 }
 
 /** Cards whose cost is paid together with a later choice (Equipment Mechanic). */

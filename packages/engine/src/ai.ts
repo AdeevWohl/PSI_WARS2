@@ -20,6 +20,7 @@ import { ABILITIES, CU_TYPES, type Command, type CUType, type Payment, type Seat
 import type { LegalView } from './legal';
 import { battleOdds, type SideStrength } from './odds';
 import { randInt, type RngState } from './rng';
+import { waveBonuses } from './wave';
 import type { CardDef, RulesData } from './types';
 import type { GameView } from './view';
 
@@ -63,7 +64,13 @@ class Brain {
 
   // ---------- strength & value ----------
 
-  /** Unit strength; X not yet rolled counts as its average (3). Attacking adds Commander auras. */
+  /** What the attack being weighed adds to its own units (Trangarey Scythe, Hive Regent). */
+  private wave: Record<string, number> = {};
+  private weigh(attackers: string[]): void {
+    this.wave = waveBonuses(this.v, this.me, attackers.flatMap((u) => this.fighter(u)));
+  }
+
+  /** Unit strength; X not yet rolled counts as its average (3). Attacking adds Commander auras and wide-attack bonuses. */
   strength(uid: string, attacking: boolean): Omit<Str, 'types'> {
     const st = this.v.unitStats[uid];
     const out: Omit<Str, 'types'> = { cyber: 0, psionic: 0, physical: 0 };
@@ -77,6 +84,7 @@ class Brain {
           if (e.trigger === 'StaticAura' && e.params.unitType === d.unitType) for (const ab of ABILITIES) out[ab] += e.params.bonus?.[ab] ?? 0;
         }
       }
+      out.physical += this.wave[uid] ?? 0;
     }
     return out;
   }
@@ -600,6 +608,7 @@ class Brain {
     }
 
     // Lethal: they can block at most |blockers| attackers; if the rest still kill, go all-in.
+    this.weigh(att.eligible);
     const dmg = att.eligible.map((u) => this.fighterStrength(this.fighter(u), true).physical).sort((a, b) => b - a);
     const unblockedDmg = dmg.slice(blockers.length).reduce((s, x) => s + x, 0);
     if (dmg.length > 0 && unblockedDmg >= this.v.players[target]!.labHP) {
@@ -614,10 +623,12 @@ class Brain {
     let set = [...att.eligible];
     while (set.length) {
       const { evs } = this.evaluateAttack(set, target, blockers);
+      // A small body is worth more than its own fight when it feeds a pack hunter
+      const hunters = set.filter((u) => this.def(u).effects.some((e) => e.effect === 'WidthBonus'));
       let worst: string | null = null;
       let worstEv = -0.3;
       for (const [u, ev0] of evs) {
-        const ev = ev0 + (blockers.length ? this.growthBonus(u) : 0);
+        const ev = ev0 + (blockers.length ? this.growthBonus(u) : 0) + hunters.filter((x) => x !== u).length * 0.8;
         if (ev < worstEv) { worstEv = ev; worst = u; }
       }
       if (!worst) break;
@@ -628,6 +639,7 @@ class Brain {
 
   /** Defender replies one-to-one, punishing the biggest threats first. */
   private evaluateAttack(set: string[], target: Seat, blockers: string[]): { score: number; evs: Map<string, number> } {
+    this.weigh(set);
     const free = new Set(blockers);
     const evs = new Map<string, number>();
     let score = 0;

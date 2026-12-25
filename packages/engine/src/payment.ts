@@ -304,15 +304,23 @@ export function burnOnly(cost: Cost): Cost {
   return { G: 0, B: 0, R: 0, P: 0, W: cost.W, burnPool: pool };
 }
 
-/** Cost with one fewer P (Fabricator Drone): a fixed P first, else a mixed light that allows P. */
-export function lessOneP(cost: Cost): Cost {
-  const c: Cost = { ...cost, choice: cost.choice ? cost.choice.map((x) => [...x]) : undefined };
-  if (totalCost(c) <= 1) return c;
-  if (c.P > 0) c.P--;
-  else if (c.choice) {
-    const i = c.choice.findIndex((x) => x.includes('P'));
-    if (i >= 0) c.choice.splice(i, 1);
+/**
+ * Cost with one light fewer (Fabricator Drone): the player pays any of the lights but one, so two lights
+ * leave one that either could pay, and a single light leaves nothing. Burns are never reduced.
+ */
+export function lessOne(cost: Cost): Cost {
+  const c: Cost = { ...cost, choice: cost.choice?.map((x) => [...x]) };
+  if (c.A) return { ...c, A: c.A - 1 };
+  const lights: CUType[][] = [...CU_TYPES.flatMap((t) => Array.from({ length: c[t] }, () => [t])), ...(c.choice ?? [])];
+  if (!lights.length) return c;
+  if (lights.length === 2) {
+    const either = CU_TYPES.filter((t) => lights.some((l) => l.includes(t)));
+    return either.length === 1 ? { ...c, G: 0, B: 0, R: 0, P: 0, choice: undefined, [either[0]!]: 1 } : { ...c, G: 0, B: 0, R: 0, P: 0, choice: [either] };
   }
+  const fixed = (['P', 'R', 'B', 'G'] as const).find((t) => c[t] > 0);
+  if (fixed) c[fixed]--;
+  else c.choice!.pop();
+  if (!c.choice?.length) delete c.choice;
   return c;
 }
 

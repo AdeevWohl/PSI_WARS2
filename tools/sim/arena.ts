@@ -2,7 +2,9 @@
  * Fast balance arena: every pairing of the chosen decks, spread over all processor cores.
  *
  *   npx esbuild tools/sim/arena.ts --bundle --platform=node --format=esm --outfile=<tmp>/arena.mjs
- *   node <tmp>/arena.mjs --games 200 [--ai normal|hard] [--decks a,b,c] [--data path] [--seed s] [--json out.json]
+ *   node <tmp>/arena.mjs --games 200 [--ai normal|hard] [--decks a,b,c] [--focus deck] [--data path] [--seed s] [--json out.json]
+ *
+ * --focus plays only the pairings of one deck, for testing a change to its cards.
  *
  * Seats alternate, so going first is shared evenly. Seeds are fixed, so a run can be repeated exactly.
  */
@@ -81,8 +83,9 @@ if (!isMainThread) {
   const N = Number(arg('games', '100'));
   const names = arg('decks', 'v04-robot-control,v04-robot-industrial,v04-creature-swarm,v04-creature-evolution,v04-mixed-integration').split(',');
   const seed = arg('seed', 'arena');
+  const focus = arg('focus', '');
   const jobs: Job[] = [];
-  for (let g = 0; g < N; g++) for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) jobs.push(g % 2 ? { a: j, b: i, seed: `${seed}:${i}-${j}:${g}` } : { a: i, b: j, seed: `${seed}:${i}-${j}:${g}` });
+  for (let g = 0; g < N; g++) for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (!focus || names[i] === focus || names[j] === focus) jobs.push(g % 2 ? { a: j, b: i, seed: `${seed}:${i}-${j}:${g}` } : { a: i, b: j, seed: `${seed}:${i}-${j}:${g}` });
   const cores = Math.max(1, Math.min(Number(arg('cores', '0')) || cpus().length - 4, jobs.length));
   const t0 = Date.now();
   const parts = await Promise.all(Array.from({ length: cores }, (_, k) => new Promise<Out>((ok, no) => {

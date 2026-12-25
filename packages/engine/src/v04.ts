@@ -23,6 +23,7 @@ import { card, defOf, emit, markRevealed, matchesFilter, moveCard, opponentsOf, 
 import { ask, push, pushSeq, register } from './tasks';
 import { checkVictory, damageLab } from './victory';
 import type { Ability, Attack, CardDef, Cost, Ctx, GameState, Prompt, Resolution, Restriction, Seat, Task } from './types';
+import { packBonus } from './wave';
 
 const ZERO: Cost = { G: 0, B: 0, R: 0, P: 0, W: 0 };
 const cost = (c: Partial<Cost>): Cost => ({ ...ZERO, ...c });
@@ -566,8 +567,7 @@ export function afterAttackDeclared(ctx: Ctx): void {
   const attackingUnits = b.attacks.flatMap((a) => a.units);
   const tasks: Task[] = [];
   for (const u of attackingUnits) {
-    const e = effectOf(s, u, 'WidthBonus');
-    const pack = e ? Math.min(Number(e.params.max ?? 1), Math.floor((attackingUnits.length - 1) / Number(e.params.others ?? 2))) : 0;
+    const pack = packBonus(effectOf(s, u, 'WidthBonus'), attackingUnits.length);
     if (pack > 0) addMod(ctx, u, 'physical', pack, 'battle', u, name(s, u));
   }
   for (const u of player(s, seat).lab) {
@@ -576,7 +576,7 @@ export function afterAttackDeclared(ctx: Ctx): void {
     const creatures = attackingUnits.filter((x) => defOf(s, x).unitType === 'Creature');
     if (hr && creatures.length >= Number(hr.params.min ?? 3) && !usedThisTurn(s, `swarm:${u}`)) {
       markUsed(s, `swarm:${u}`, u);
-      tasks.push({ k: 'chooseBoost', seat, source: u, candidates: creatures, left: 2, kind: 'temp' });
+      for (const c of creatures) addMod(ctx, c, 'physical', 1, 'temp', u, name(s, u));
     }
     const pa = defOf(s, u).effects.find((x) => x.effect === 'ProtocolBoost' && x.params.when === 'attack');
     if (pa && card(s, u).protocol === pa.params.mode && !usedThisTurn(s, `assault:${seat}`)) {
@@ -892,9 +892,6 @@ hooks.destroyed = (ctx, uid, cause) => {
   if (d.unitType === 'Creature' && s.phase === 'battle') {
     for (const pl of s.players) for (const w of pl.lab) {
       if (w === uid || !hasEffect(s, w, 'SprinterHunger') || !canUseAbilities(s, w)) continue;
-      const key = [1, 2].map((n) => `sprint:${w}:${n}`).find((k) => !usedThisTurn(s, k));
-      if (!key) continue;
-      markUsed(s, key, w);
       addMod(ctx, w, 'physical', 1, 'temp', uid, name(s, w));
     }
   }
@@ -937,14 +934,13 @@ register('brood', (ctx, t) => {
 
 register('larva', (ctx, t) => {
   const s = ctx.s;
-  const opts = player(s, t.seat).lab.filter((u) => defOf(s, u).unitType === 'Creature' && !usedThisTurn(s, `larva:${u}`) && selectable(s, u));
+  const opts = player(s, t.seat).lab.filter((u) => defOf(s, u).unitType === 'Creature' && selectable(s, u));
   if (!opts.length) return;
   const ans = answerOf(t);
   if (ans === undefined && opts.length > 1) {
     return decide(ctx, t.seat, 'Spore Larva', 'Choose another Creature under your control: it gains +1 Physical until end of turn.', opts.map((u) => ({ token: u, label: name(s, u), score: inEngagementValue(s, u) })), t);
   }
   const pick = ans && opts.includes(ans) ? ans : opts[0]!;
-  markUsed(s, `larva:${pick}`, t.source);
   addMod(ctx, pick, 'physical', 1, 'temp', t.source, 'Spore Larva');
 });
 
@@ -1138,7 +1134,7 @@ export function activations(s: GameState, seat: Seat, p: Prompt): Activation[] {
     for (const u of lab) {
       if (!canUseAbilities(s, u) || isJammed(s, u)) continue;
       const c = card(s, u);
-      if (hasEffect(s, u, 'FabricatorDiscount') && !c.depleted && !usedThisTurn(s, `fab:${u}`)) out.push({ uid: u, ability: 'FabricatorDiscount', label: 'Deplete: next Equipment this turn costs 1 fewer P', cost: null });
+      if (hasEffect(s, u, 'FabricatorDiscount') && !c.depleted && !usedThisTurn(s, `fab:${u}`)) out.push({ uid: u, ability: 'FabricatorDiscount', label: 'Deplete: next Equipment this turn costs 1 less', cost: null });
       if (hasEffect(s, u, 'HarvestScrap') && !usedThisTurn(s, `harvest:${u}`) && player(s, seat).discard.some((x) => defOf(s, x).cardType === 'Equipment') && canAfford(s, seat, cost({ P: 1 }))) out.push({ uid: u, ability: 'HarvestScrap', label: 'Pay P1, remove an Equipment in your discard from the game: draw a Battle card', cost: cost({ P: 1 }) });
       if (hasEffect(s, u, 'SutureRelocate') && !usedThisTurn(s, `suture:${u}`) && relocations(s, seat, u).length) out.push({ uid: u, ability: 'SutureRelocate', label: 'Relocate an Equipment between this and another unit (pay its move cost): +1 Psionic', cost: null });
     }
@@ -1532,7 +1528,7 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       const e = t as EffectTask;
       const s = ctx.s;
       const n = player(s, e.controller).lab.filter((u) => u !== e.source && defOf(s, u).unitType === 'Creature' && card(s, u).modLog?.some((m) => m.kind === 'mutation')).length;
-      addMod(ctx, e.source, 'physical', Math.min(n, Number(e.params.max ?? 3)), 'mutation', e.source, `${name(s, e.source)} Mutation`);
+      addMod(ctx, e.source, 'physical', n, 'mutation', e.source, `${name(s, e.source)} Mutation`);
     },
   },
 

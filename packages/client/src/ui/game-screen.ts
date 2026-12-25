@@ -1,5 +1,5 @@
 import type { Command, GameEvent, Seat } from '@psi-wars/shared';
-import { battleOdds, chooseCommand, seedRng, type GameView, type LegalView, type RngState } from '@psi-wars/engine';
+import { battleOdds, chooseCommand, seedRng, waveBonuses, type GameView, type LegalView, type RngState } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { Fx } from '../anim/fx';
 import { PowerFx } from '../anim/power-fx';
@@ -579,7 +579,20 @@ export class GameScreen {
 
   /** The game as the table shows it right now: never ahead of what is still being played out. */
   private tableView(): GameView {
-    return this.reel ? this.reel.at(this.shown) : this.lastView ?? this.source.view(this.viewer);
+    return this.reel ? this.reel.at(this.shown) : this.planned(this.lastView ?? this.source.view(this.viewer));
+  }
+
+  /** While attackers are being picked, each shows the strength it will have if exactly these attack. */
+  private planned(view: GameView): GameView {
+    const picked = [...this.controller.tentativeAttacks().keys()].flatMap((u) => [u, view.cards[u]?.stackPartner ?? u]);
+    const seat = view.cards[picked[0] ?? '']?.owner;
+    if (seat === undefined) return view;
+    const unitStats = { ...view.unitStats };
+    for (const [u, n] of Object.entries(waveBonuses(view, seat, [...new Set(picked)]))) {
+      const st = unitStats[u];
+      if (st && st.physical !== 'X') unitStats[u] = { ...st, physical: st.physical + n, temp: { ...st.temp, physical: (st.temp?.physical ?? 0) + n } };
+    }
+    return { ...view, unitStats };
   }
 
   /** The table after the update now playing, or the newest one. */
@@ -597,7 +610,7 @@ export class GameScreen {
     // prompt must not cover the dice it is about).
     const legal: LegalView | null = !curtained && !this.playing && viewer !== null && view.prompt?.seat === viewer ? this.inOrder(view, this.source.legal(viewer)) : null;
     this.controller.sync(view, curtained ? null : legal);
-    const shown = this.reel ? this.reel.at(this.shown) : view;
+    const shown = this.reel ? this.reel.at(this.shown) : this.planned(view);
     this.board.render(shown);
     this.decorateExtras(shown);
     this.renderSpellStage(view);

@@ -365,19 +365,18 @@
    "stats": {
     "cyber": 0,
     "psionic": 1,
-    "physical": 2
+    "physical": 1
    },
    "effects": [
     {
      "trigger": "AttackDeclared",
      "effect": "WidthBonus",
      "params": {
-      "others": 2,
-      "max": 3
+      "others": 1
      }
     }
    ],
-   "text": "Pack hunter: when attacking, gain +1 Physical for every two other attacking units you declared (maximum +3) for that battle phase.",
+   "text": "Pack hunter: when attacking, gain +1 Physical for each other attacking unit you declared, for that battle phase.",
    "implementation": "v0.5: AttackDeclared → WidthBonus",
    "art": "cards/BU_TS",
    "artSource": "04_Trangarey Scythe.psd",
@@ -399,7 +398,7 @@
    "enabled": true,
    "origin": "partB",
    "role": "Swarm",
-   "designNote": "Six attackers make it a monster; alone it is ordinary."
+   "designNote": "Every body beside it feeds it: a wide attack makes it a monster, alone it is ordinary. The counter is thinning the pack before it attacks."
   },
   {
    "id": "BU_AD",
@@ -2884,7 +2883,7 @@
      "params": {}
     }
    ],
-   "text": "When destroyed, choose another Creature under your control: it gains +1 Physical until end of turn (maximum +1 from Spore Larva per unit per turn).",
+   "text": "When destroyed, choose another Creature under your control: it gains +1 Physical until end of turn.",
    "implementation": "v0.4: OnDestroyed → LarvaBurst",
    "enabled": true,
    "origin": "v0.4",
@@ -3047,12 +3046,12 @@
      "params": {}
     }
    ],
-   "text": "Once during your Creation, deplete this ready unit: the next Equipment you create this turn costs 1 fewer P (minimum total cost 1).",
+   "text": "Once during your Creation, deplete this ready unit: the next Equipment you create this turn costs 1 less, even if that makes it free. Burns are still paid.",
    "implementation": "v0.4: Activated → FabricatorDiscount",
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Trade attack for discount; one discount per Equipment.",
+   "designNote": "Trade an attacker for a free or cheaper Equipment; one discount per Equipment.",
    "art": "cards/BU_FD",
    "artSource": "painting: 24_Fabricator_Drone_The_Fitting_Paint.png"
   },
@@ -3147,7 +3146,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 2,
+    "cyber": 1,
     "psionic": 0,
     "physical": 2
    },
@@ -3372,8 +3371,8 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 1,
-    "physical": 3
+    "psionic": 2,
+    "physical": 1
    },
    "effects": [
     {
@@ -3382,7 +3381,7 @@
      "params": {}
     }
    ],
-   "text": "Whenever another Creature is destroyed during a Battle phase, on either side, this smells blood: +1 Physical until end of turn (maximum +2 each turn).",
+   "text": "Whenever another Creature is destroyed during a Battle phase, on either side, this smells blood: +1 Physical until end of turn.",
    "implementation": "v0.4: Static → SprinterHunger",
    "enabled": true,
    "origin": "v0.4",
@@ -3417,8 +3416,8 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 2,
-    "physical": 1
+    "psionic": 1,
+    "physical": 2
    },
    "effects": [
     {
@@ -3491,7 +3490,7 @@
    "stats": {
     "cyber": 0,
     "psionic": 2,
-    "physical": 3
+    "physical": 2
    },
    "effects": [
     {
@@ -3502,12 +3501,12 @@
      }
     }
    ],
-   "text": "Once per your Battle phase, when at least three Creatures under your control attack, choose up to two of them to gain +1 Physical until end of turn.",
+   "text": "Once per your Battle phase, when at least three Creatures under your control attack, each of them gains +1 Physical until end of turn.",
    "implementation": "v0.4: AttackDeclared → SwarmBoost",
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
-   "designNote": "Wide attack payoff capped at two bonus damage.",
+   "designNote": "The queen commands the whole swarm: every attacking Creature is stronger.",
    "art": "cards/BU_HR",
    "artSource": "painting: 10_Hive_Regent_Paint_v3.png"
   },
@@ -3542,12 +3541,10 @@
     {
      "trigger": "OnCreate",
      "effect": "ApexHarvest",
-     "params": {
-      "max": 3
-     }
+     "params": {}
     }
    ],
-   "text": "Psionic X. Mutation — When created, gain +1 permanent Physical for each other Creature under your control that has a Mutation (maximum +3).",
+   "text": "Psionic X. Mutation — When created, gain +1 permanent Physical for each other Creature under your control that has a Mutation.",
    "implementation": "v0.5: RollX → RollX; OnCreate → ApexHarvest",
    "enabled": true,
    "origin": "v0.4",

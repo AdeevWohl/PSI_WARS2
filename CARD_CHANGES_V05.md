@@ -6,24 +6,51 @@ Strengths are written Cyber/Psionic/Physical. Costs: G Digital Splicing, B Neuro
 
 Goal: no starter deck beats another more than 60/40. Real counters should come from decks built for it, not from the base archetypes.
 
-Win rate of the first deck, computer players on normal (about 700 games per pairing, so give or take 2 points):
+Win rate of the first deck, computer players on normal (about 700 games per pairing in rounds 1 and 2, 400 to 1,100 in round 3, so give or take 2 points). In round 3 the computer also plans wide attacks better, so its column is not measured with quite the same player:
 
-| Pairing | After round 1 | After round 2 |
-|---|---|---|
-| Control against Industrial | 67% | 54% |
-| Control against Swarm | 27% | 45% |
-| Control against Evolution | 45% | 59% |
-| Control against Mixed | 62% | 57% |
-| Industrial against Swarm | 47% | 54% |
-| Industrial against Evolution | 57% | 50% |
-| Industrial against Mixed | 50% | 54% |
-| Swarm against Evolution | 31% | 47% |
-| Swarm against Mixed | 39% | 48% |
-| Evolution against Mixed | 53% | 47% |
+| Pairing | After round 1 | After round 2 | After round 3 |
+|---|---|---|---|
+| Control against Industrial | 67% | 54% | 52% |
+| Control against Swarm | 27% | 45% | 42% |
+| Control against Evolution | 45% | 59% | 54% |
+| Control against Mixed | 62% | 57% | 59% |
+| Industrial against Swarm | 47% | 54% | 47% |
+| Industrial against Evolution | 57% | 50% | 51% |
+| Industrial against Mixed | 50% | 54% | 54% |
+| Swarm against Evolution | 31% | 47% | 51% |
+| Swarm against Mixed | 39% | 48% | 55% |
+| Evolution against Mixed | 53% | 47% | 48% |
 
-- Going first wins about 58%.
+- Going first wins about 59%.
 - These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
 - To measure again: `npx tsx tools/sim/arena.ts --games 700`. To measure skill against deck choice: `npx tsx tools/sim/skill.ts --levels search:normal --games 40`
+
+## Round 3: limits removed
+
+Rule of thumb: a payoff the player has to build towards has no maximum. Limits stay on things that repeat for free: drawing cards, free units, removal. The counter to a big attack is planning ahead, by killing the small units before it comes.
+
+| Card | Was | Now |
+|---|---|---|
+| Trangarey Scythe | +1 Physical for every two other attackers, maximum +3 | +1 for each other attacker, no maximum |
+| Hive Regent | Three attacking Creatures: up to two of them get +1 Physical | Three attacking Creatures: each of them gets +1 Physical |
+| Carrion Sprinter | +1 per Creature destroyed, maximum +2 each turn | No maximum |
+| Apex Aberration | +1 permanent Physical per other mutated Creature, maximum +3 | No maximum |
+| Spore Larva | Each unit can gain only +1 from Larvae per turn | Any number of Larvae can feed the same Creature |
+| Fabricator Drone | Next Equipment costs 1 P less, never below 1 | Costs 1 light less of any colour, and can be free. Burns are still paid |
+
+To pay for it, the bodies are smaller:
+
+| Card | Was | Now | Why |
+|---|---|---|---|
+| Trangarey Scythe | 0/1/2 | 0/1/1 | Weaker alone, the same as before with one or two others beside it, and stronger from three on |
+| Carrion Sprinter | 0/1/3 | 0/2/1 | It now earns its strength from the dead |
+| Hive Regent | 0/2/3 | 0/2/2 | Strengthening the whole swarm is worth far more than her own fight |
+| Countermeasure Array | 2/0/2 | 1/0/2 | Robot Control now plays three (see below), and they made it too strong against other machines |
+| Morphic Adept | 0/2/1 | 0/1/2 | Same total. Evolution holds up better against machines, where Psionic does nothing |
+
+Robot Control plays a third Countermeasure Array instead of its second Signal Jam: it is the deck that wide attacks hurt most.
+
+The computer players now count these bonuses when they choose attackers. Before this they did not, which hid how strong Creature Swarm was: planning alone was worth about 8 points of win rate, with the old cards.
 
 ## Round 2: strengths moved so that every pairing is close
 
@@ -54,6 +81,8 @@ Decks: Creature Swarm swaps 2 Physical Augmentation for 2 Adaptive Membrane, whi
 - **Robot Control:** −2 Emergency Firewall, +2 Countermeasure Array
 
 # Round 1, card by card
+
+Rounds 2 and 3 changed some of these cards again. Where they differ, the tables above are what the game uses.
 
 ## Evolution
 
