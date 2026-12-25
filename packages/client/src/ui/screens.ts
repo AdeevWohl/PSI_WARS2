@@ -1,55 +1,11 @@
-/** Title, main menu, hot-seat setup. */
-import type { Seat } from '@psi-wars/shared';
+/** Setting up a game on this device: every seat is a deck picture, a name and a player type. */
 import { artUrl, preload } from '../assets';
-import { currentDefs, rules, starterDecks, type StoredDeck } from '../data';
-import { settings } from '../settings';
+import { currentDefs, rules, type StoredDeck } from '../data';
 import { playableDecks } from '../decks';
+import { SEAT_COLORS } from '../render/board';
+import { settings } from '../settings';
 import { h } from './dom';
-
-export function titleScreen(onContinue: () => void): HTMLElement {
-  const logo = artUrl('ui/logo', 'md');
-  const go = () => {
-    document.removeEventListener('keydown', go);
-    onContinue();
-  };
-  document.addEventListener('keydown', go);
-  return h(
-    'div',
-    { class: 'screen title-screen', onclick: go },
-    h('div', { class: 'menu-bg' }),
-    h('div', { class: 'title-inner' },
-      logo ? h('img', { class: 'title-logo', src: logo, alt: 'Psi Wars logo' }) : null,
-      h('h1', { class: 'title-name' }, 'PSI WARS'),
-      h('p', { class: 'title-tag' }, 'Rules for Planetary Domination'),
-      h('button', { class: 'btn primary title-go', onclick: go }, 'Press any key'),
-    ),
-  );
-}
-
-export interface MenuItem {
-  label: string;
-  sub: string;
-  onClick?: () => void;
-  disabledReason?: string;
-}
-
-export function mainMenu(items: MenuItem[], footer: (HTMLElement | null)[] = []): HTMLElement {
-  const logo = artUrl('ui/logo', 'sm');
-  return h(
-    'div',
-    { class: 'screen menu-screen' },
-    h('div', { class: 'menu-bg' }),
-    h('nav', { class: 'menu-panel panel', 'aria-label': 'Main menu' },
-      h('div', { class: 'menu-head' }, logo ? h('img', { src: logo, alt: '' }) : null, h('div', { class: 'h-display', style: 'font-size:30px' }, 'Psi Wars')),
-      ...items.map((it) =>
-        h('button', { class: 'menu-item', disabled: !!it.disabledReason, title: it.disabledReason, onclick: it.onClick },
-          h('span', { class: 'mi-label' }, it.label),
-          h('span', { class: 'mi-sub' }, it.disabledReason ?? it.sub)),
-      ),
-      ...footer,
-    ),
-  );
-}
+import { backdrop, deckTile, pickDeck, screenHead, segmented, versus } from './menu-kit';
 
 export type SeatKindChoice = 'human' | 'easy' | 'normal' | 'hard';
 
@@ -65,82 +21,158 @@ export interface LocalConfig {
   diceVariant: 'standard' | 'noModifier';
 }
 
-const KIND_LABEL: Record<SeatKindChoice, string> = { human: 'Human', easy: 'Computer — Easy', normal: 'Computer — Normal', hard: 'Computer — Hard' };
-const SEAT_COLORS = ['#4fd1ff', '#ff8a4c', '#c77dff', '#5ee6a8'];
+/** A seat while choosing: no deck means a random one. */
+interface Draft {
+  kind: SeatKindChoice;
+  name: string;
+  deck: StoredDeck | null;
+}
+type Preset = 'vsai' | 'hotseat';
 
-/**
- * One setup screen for every local game: 2–4 seats, each a human at this device or a
- * computer player, in any mix (§4.1 "any mix of humans and AI"). Two presets:
- * "vsai" starts as you vs one computer; "hotseat" as two humans sharing the device.
- */
-export function localSetup(preset: 'vsai' | 'hotseat', onStart: (cfg: LocalConfig) => void, onBack: () => void): HTMLElement {
-  const decks = playableDecks();
-  const seats: LocalSeat[] =
-    preset === 'vsai'
-      ? [{ kind: 'human', name: 'You', deck: decks[0]! }, { kind: 'normal', name: 'Computer', deck: decks[1]! }]
-      : [{ kind: 'human', name: 'Player 1', deck: decks[0]! }, { kind: 'human', name: 'Player 2', deck: decks[1]! }];
-  const cfg: LocalConfig = { seats, startingHP: settings().startingHP ?? rules.setup.startingHP.default, diceVariant: settings().diceVariant };
-  const list = h('div', { class: 'local-seats' });
-  const note = h('p', { class: 'dim', style: 'font-size:14px;min-height:20px' });
-  const sel = (opts: [string, string][], value: string, on: (v: string) => void, label: string) =>
-    h('select', { class: 'text-input', 'aria-label': label, onchange: (e: Event) => on((e.target as HTMLSelectElement).value) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === value ? true : undefined }, l)));
+const LEVELS: { value: SeatKindChoice; label: string; title: string }[] = [
+  { value: 'easy', label: 'Easy', title: 'Makes mistakes: good for learning' },
+  { value: 'normal', label: 'Normal', title: 'Plays sensibly' },
+  { value: 'hard', label: 'Hard', title: 'Plans its battles and its cards' },
+];
+const PERSON = { value: 'human' as SeatKindChoice, label: 'Person', title: 'Someone at this device' };
 
-  const renderSeats = () => {
-    list.replaceChildren(
-      ...seats.map((s, i) =>
-        h('div', { class: 'local-seat panel', style: { '--seat-color': SEAT_COLORS[i] } as any },
-          h('span', { class: 'seat-dot' }),
-          h('div', { class: 'local-seat-fields' },
-            h('input', { class: 'text-input', value: s.name, maxlength: '20', 'aria-label': `Seat ${i + 1} name`, oninput: (e: Event) => (s.name = (e.target as HTMLInputElement).value) }),
-            sel((Object.keys(KIND_LABEL) as SeatKindChoice[]).map((k) => [k, KIND_LABEL[k]]), s.kind, (v) => {
-              const was = s.kind;
-              s.kind = v as SeatKindChoice;
-              if ((was === 'human') !== (s.kind === 'human')) s.name = s.kind === 'human' ? `Player ${i + 1}` : 'Computer';
-              renderSeats();
-            }, `Seat ${i + 1} player type`),
-            sel(decks.map((d) => [d.id, d.name]), s.deck.id, (v) => (s.deck = decks.find((d) => d.id === v)!), `Seat ${i + 1} deck`)),
-          seats.length > 2 ? h('button', { class: 'btn small ghost', 'aria-label': `Remove seat ${i + 1}`, onclick: () => { seats.splice(i, 1); renderSeats(); } }, '✕') : null)),
-      ...(seats.length < 4
-        ? [h('button', { class: 'btn ghost add-seat', onclick: () => { seats.push({ kind: 'normal', name: 'Computer', deck: decks[seats.length % decks.length]! }); renderSeats(); } }, '+ Add a seat (up to 4)')]
-        : []),
-    );
-    const humans = seats.filter((s) => s.kind === 'human').length;
-    note.textContent =
-      humans === 0 ? 'All seats are computers: you will watch them play.'
-      : humans > 1 ? `${humans} people share this device. A curtain hides the screen whenever play passes between them.`
-      : seats.length > 2 ? 'Free-for-all: each of your attackers picks which opponent it attacks. Last player standing wins.'
-      : '';
-  };
-  renderSeats();
+// ---------- the last line-up ----------
 
-  const progress = h('div', { class: 'progress' }, h('div', { class: 'progress-fill' }));
-  const progressLabel = h('div', { class: 'dim', style: 'font-size:13px;min-height:18px' });
-  const start = h('button', { class: 'btn primary', style: 'font-size:18px;padding:12px 34px' }, 'Start game');
-  start.addEventListener('click', async () => {
-    start.setAttribute('disabled', '');
-    const defs = currentDefs();
-    const urls = new Set<string>([artUrl('backs/battle', 'sm')!, artUrl('backs/resource', 'sm')!]);
-    for (const s of seats) for (const id of [...Object.keys(s.deck.battle), ...Object.keys(s.deck.resource)]) for (const sz of ['sm', 'md'] as const) { const u = artUrl(defs[id]?.art, sz); if (u) urls.add(u); }
-    await preload([...urls], (d, t) => {
-      (progress.firstChild as HTMLElement).style.transform = `scaleX(${t ? d / t : 1})`;
-      progressLabel.textContent = `Preparing card art… ${d} / ${t}`;
-    });
-    seats.forEach((s, i) => (s.name = s.name.trim() || (s.kind === 'human' ? `Player ${i + 1}` : 'Computer')));
-    onStart({ ...cfg, seats: seats.map((s) => ({ ...s })) });
-  });
+const KEY = 'psiwars.lastGame';
+type Saved = { seats: { kind: SeatKindChoice; name: string; deck: string | null }[]; startingHP: number; diceVariant: LocalConfig['diceVariant'] };
 
-  return h('div', { class: 'screen setup-screen' },
-    h('div', { class: 'menu-bg' }),
-    h('div', { class: 'setup-panel panel' },
-      h('h2', { class: 'h-display' }, preset === 'vsai' ? 'Play vs AI' : 'Hot-seat game'),
-      h('p', { class: 'dim' }, 'Two to four seats, each a person at this device or a computer player. Computers only see what their own seat can see.'),
-      list,
-      note,
-      h('div', { class: 'opt-row' },
-        h('div', null, h('label', { class: 'field-label' }, 'Starting Lab HP'), sel(Array.from({ length: 11 }, (_, k) => [String(10 + k), 10 + k === 15 ? '15 — default' : String(10 + k)] as [string, string]), String(cfg.startingHP), (v) => (cfg.startingHP = Number(v)), 'Starting Lab HP')),
-        h('div', null, h('label', { class: 'field-label' }, 'Dice'), sel([['standard', 'Standard dice'], ['noModifier', 'No modifier dice (each die gives +1…+6)']], cfg.diceVariant, (v) => (cfg.diceVariant = v as LocalConfig['diceVariant']), 'Dice'))),
-      progress, progressLabel,
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: onBack }, 'Back'), start)));
+function recall(preset: Preset): Saved | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(`${KEY}.${preset}`) ?? 'null') as Saved | null;
+    return s && Array.isArray(s.seats) && s.seats.length >= 2 && s.seats.length <= 4 ? s : null;
+  } catch {
+    return null;
+  }
+}
+function remember(preset: Preset, cfg: { seats: Draft[]; startingHP: number; diceVariant: LocalConfig['diceVariant'] }): void {
+  try {
+    localStorage.setItem(`${KEY}.${preset}`, JSON.stringify({ ...cfg, seats: cfg.seats.map((s) => ({ ...s, deck: s.deck?.id ?? null })) }));
+  } catch {
+    /* storage full or blocked */
+  }
 }
 
-export type { Seat };
+function draftFor(preset: Preset): { seats: Draft[]; startingHP: number; diceVariant: LocalConfig['diceVariant'] } {
+  const decks = playableDecks();
+  const saved = recall(preset);
+  if (saved) return { ...saved, seats: saved.seats.map((s, i) => ({ ...s, deck: s.deck === null && s.kind !== 'human' ? null : (decks.find((d) => d.id === s.deck) ?? decks[i % decks.length]!) })) };
+  return {
+    seats: preset === 'vsai'
+      ? [{ kind: 'human', name: 'You', deck: decks[0]! }, { kind: 'normal', name: 'Computer', deck: null }]
+      : [{ kind: 'human', name: 'Player 1', deck: decks[0]! }, { kind: 'human', name: 'Player 2', deck: decks[1]! }],
+    startingHP: settings().startingHP ?? rules.setup.startingHP.default,
+    diceVariant: settings().diceVariant,
+  };
+}
+
+/** The deck the player used last (the home screen is dressed with it). */
+export const lastDeck = (): StoredDeck => draftFor('vsai').seats[0]!.deck ?? playableDecks()[0]!;
+
+const levelOf = (k: SeatKindChoice) => LEVELS.find((l) => l.value === k)?.label ?? '';
+
+/** "Creature Swarm against Computer (Normal)", or null before the first game. */
+export function lastGameLabel(): string | null {
+  if (!recall('vsai')) return null;
+  const [me, ...rest] = draftFor('vsai').seats;
+  return `${me!.deck?.name ?? 'Random deck'} against ${rest.map((s) => (s.deck ? `${s.deck.name} (${levelOf(s.kind)})` : `a surprise (${levelOf(s.kind)})`)).join(', ')}`;
+}
+
+/** Show who fights whom, load the art they need, then begin. */
+async function begin(host: HTMLElement, draft: ReturnType<typeof draftFor>, onStart: (cfg: LocalConfig) => void): Promise<void> {
+  const decks = playableDecks();
+  const pool = decks.filter((d) => !draft.seats.some((s) => s.deck?.id === d.id));
+  const seats: LocalSeat[] = draft.seats.map((s, i) => ({
+    kind: s.kind,
+    name: s.name.trim() || (s.kind === 'human' ? `Player ${i + 1}` : 'Computer'),
+    deck: s.deck ?? pool.splice(Math.floor(Math.random() * pool.length), 1)[0] ?? decks[Math.floor(Math.random() * decks.length)]!,
+  }));
+  const intro = await versus(host, seats.map((s, i) => ({ name: s.kind === 'human' ? s.name : `${s.name} (${levelOf(s.kind)})`, deck: s.deck, color: SEAT_COLORS[i]! })));
+  const defs = currentDefs();
+  const urls = new Set<string>([artUrl('backs/battle', 'sm')!, artUrl('backs/resource', 'sm')!]);
+  for (const s of seats) for (const id of [...Object.keys(s.deck.battle), ...Object.keys(s.deck.resource)]) for (const sz of ['sm', 'md'] as const) { const u = artUrl(defs[id]?.art, sz); if (u) urls.add(u); }
+  await Promise.all([preload([...urls], intro.progress), intro.shown]);
+  if (host.isConnected) onStart({ seats, startingHP: draft.startingHP, diceVariant: draft.diceVariant });
+}
+
+/** The same line-up as last time, straight away. */
+export const playLast = (host: HTMLElement, onStart: (cfg: LocalConfig) => void): Promise<void> => begin(host, draftFor('vsai'), onStart);
+
+/**
+ * One setup screen for every game on this device: 2–4 seats, each a person or a computer player, in any mix.
+ * "vsai" starts as you against one computer; "hotseat" as two people sharing the device.
+ */
+export function localSetup(preset: Preset, onStart: (cfg: LocalConfig) => void, onBack: () => void): HTMLElement {
+  const draft = draftFor(preset);
+  const seats = draft.seats;
+  const row = h('div', { class: 'seats' });
+  const note = h('p', { class: 'setup-note', role: 'status' });
+  const hp = h('b', { class: 'step-n' });
+  const setHp = (n: number) => {
+    draft.startingHP = Math.max(10, Math.min(20, n));
+    hp.textContent = String(draft.startingHP);
+  };
+  setHp(draft.startingHP);
+
+  const seatCard = (s: Draft, i: number): HTMLElement => {
+    const you = preset === 'vsai' && i === 0;
+    const choose = async () => {
+      const d = await pickDeck(screen, s.deck, { title: you ? 'Choose your deck' : `Deck for ${s.name || 'this seat'}`, random: s.kind !== 'human' });
+      if (d === undefined) return;
+      s.deck = d;
+      draw();
+    };
+    return h('div', { class: 'seat rise', style: { '--seat-color': SEAT_COLORS[i], '--i': String(i) } as never },
+      h('div', { class: 'seat-top' },
+        h('input', { class: 'seat-name-in', value: s.name, maxlength: '20', 'aria-label': `Seat ${i + 1} name`, oninput: (e: Event) => (s.name = (e.target as HTMLInputElement).value) }),
+        seats.length > 2 && !you ? h('button', { class: 'seat-x', 'aria-label': `Remove ${s.name}`, title: 'Remove this player', onclick: () => { seats.splice(i, 1); draw(); } }, '✕') : null),
+      deckTile(s.deck, { hint: 'Change deck', onclick: () => void choose() }),
+      you ? h('div', { class: 'seat-you' }, 'This is you') : segmented(preset === 'hotseat' ? [PERSON, ...LEVELS] : LEVELS, s.kind, (k) => {
+        const was = s.kind;
+        s.kind = k;
+        if ((was === 'human') !== (k === 'human')) {
+          s.name = k === 'human' ? `Player ${i + 1}` : 'Computer';
+          s.deck ??= playableDecks()[i % playableDecks().length]!;
+        }
+        draw();
+      }, `${s.name}: player type`));
+  };
+
+  const draw = () => {
+    row.style.setProperty('--n', String(seats.length));
+    row.replaceChildren(
+      ...seats.flatMap((s, i) => [...(i ? [h('div', { class: 'seats-vs', 'aria-hidden': 'true' }, 'vs')] : []), seatCard(s, i)]),
+      ...(seats.length < 4 ? [h('button', { class: 'seat-add rise', style: { '--i': String(seats.length) } as never, onclick: () => { seats.push({ kind: 'normal', name: 'Computer', deck: null }); draw(); } }, h('b', null, '+'), h('span', null, 'Add a player'))] : []));
+    const people = seats.filter((s) => s.kind === 'human').length;
+    // With one person and two seats, exactly one seat is a computer (in either place).
+    const foe = LEVELS.find((l) => seats.some((s) => s.kind === l.value));
+    note.textContent =
+      people === 0 ? 'All seats are computers: you will watch them play.'
+      : people > 1 ? `${people} people share this device. A curtain hides the screen whenever play passes between them.`
+      : seats.length > 2 ? 'Free-for-all: each of your attackers picks which opponent it attacks. Last player standing wins.'
+      : `${foe!.label}: ${foe!.title.toLowerCase()}.`;
+  };
+
+  const start = h('button', { class: 'btn primary go', onclick: () => {
+    start.setAttribute('disabled', '');
+    remember(preset, draft);
+    void begin(screen, draft, onStart);
+  } }, 'Start battle');
+
+  const screen = h('div', { class: 'screen setup-screen' },
+    backdrop('soft'),
+    h('div', { class: 'mk-page' },
+      screenHead(preset === 'vsai' ? 'Play against the computer' : 'Game on this device', preset === 'vsai' ? 'Click a deck to change it.' : 'Two to four seats, each a person or a computer. Click a deck to change it.', onBack),
+      row,
+      h('footer', { class: 'mk-foot' },
+        h('div', { class: 'opt' }, h('span', null, 'Lab HP'), h('div', { class: 'stepper' }, h('button', { 'aria-label': 'Less Lab HP', onclick: () => setHp(draft.startingHP - 1) }, '−'), hp, h('button', { 'aria-label': 'More Lab HP', onclick: () => setHp(draft.startingHP + 1) }, '+'))),
+        h('div', { class: 'opt' }, h('span', null, 'Dice'), segmented([{ value: 'standard', label: 'Standard' }, { value: 'noModifier', label: 'No modifiers', title: 'Each die simply adds 1 to 6' }], draft.diceVariant, (v) => (draft.diceVariant = v), 'Dice')),
+        note, start)));
+  draw();
+  requestAnimationFrame(() => start.focus({ preventScroll: true }));
+  return screen;
+}

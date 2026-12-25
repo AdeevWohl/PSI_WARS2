@@ -2,6 +2,7 @@
  * The 3D battlefield used in matches. One view and one set of effects are kept for the whole session and lent
  * to each battle. If 3D isn't available, or anything goes wrong, `play` returns false and the flat animation runs.
  */
+import { fontSet, loadFont } from '../fonts';
 import '../styles/clash.css';
 import type { CardDef } from '@psi-wars/engine';
 import { baseCards } from '../data';
@@ -69,7 +70,7 @@ export class Arena {
   static get(): Promise<Arena | null> {
     return (Arena.ready ??= (async () => {
       try {
-        await Promise.allSettled(['800 20px Orbitron', '700 20px Orbitron', '500 20px "Exo 2"'].map((f) => document.fonts.load(f)));
+        await loadFont(fontSet().id);
         const a = new Arena();
         await a.stage.board();
         await quiet();

@@ -2,6 +2,7 @@
  * A player's Lab as a thing that can be struck: a sealed alloy hatch with a shaft behind thick glass.
  * Same shape of data as a card face, so it dents, scores, cracks and breaks by the same rules.
  */
+import { displayFont } from '../fonts';
 import { CARD_H, type Face } from './face';
 import { rng } from './fracture';
 
@@ -132,7 +133,7 @@ export function drawLab(look: LabLook): { face: Face; art: HTMLCanvasElement; de
   g.scale(1, 1.75);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '700 5px Orbitron, sans-serif';
+  g.font = `700 5px ${displayFont()}`;
   for (const y of [5.9, CARD_H / 1.75 - 5.9]) {
     g.fillStyle = 'rgba(0,0,0,.75)';
     g.fillText(look.name, CX, y + 0.3, 74);

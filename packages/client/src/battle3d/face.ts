@@ -1,4 +1,5 @@
 /** Draws a card's frame to canvas for the 3D battlefield. Same layout as the live DOM card (card.css, .lf). */
+import { displayFont, textFont } from '../fonts';
 import type { CardDef } from '@psi-wars/engine';
 import type { Ability } from '@psi-wars/shared';
 import { boxesFor, costPips, textMode } from '../render/card';
@@ -49,7 +50,7 @@ function hitMark(g: CanvasRenderingContext2D, x: number, y: number, n: number): 
   g.lineWidth = 0.6;
   g.stroke();
   g.fillStyle = '#fff';
-  g.font = '900 6px Orbitron';
+  g.font = `900 6px ${displayFont()}`;
   g.fillText(`−${n}`, x, y + 0.3, 8.4);
   g.restore();
 }
@@ -120,7 +121,7 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = '#f3f7ff';
-  g.font = '800 5.7px Orbitron';
+  g.font = `800 5.7px ${displayFont()}`;
   g.fillText(def.name, 50, ny + 4.6, 88);
   // Strength boxes
   const boxes = gear ? [gear.ability] : boxesFor(def);
@@ -145,7 +146,7 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
     m.fill();
     if (gear) {
       g.fillStyle = '#fff';
-      g.font = '800 8.4px Orbitron';
+      g.font = `800 8.4px ${displayFont()}`;
       g.fillText(`+${gear.bonus} ${ABILITY[ab]}`, x + bw / 2, sy + 6.9, bw - 4);
       return;
     }
@@ -164,7 +165,7 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
       g.restore();
     }
     g.fillStyle = up > 0 ? '#c9ffd2' : up < 0 ? '#ddd3ff' : '#fff';
-    g.font = '800 9px Orbitron';
+    g.font = `800 9px ${displayFont()}`;
     // A strength that will not last: dashed amber frame and a tab saying how much of it is borrowed
     const temp = typeof now === 'number' ? (live as { temp?: Partial<Record<string, number>> }).temp?.[ab] ?? 0 : 0;
     g.fillText(String(now), x + bw * (temp ? 0.32 : 0.5), sy + 6.9, bw - 4);
@@ -181,14 +182,14 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
     round(g, x + bw * 0.58, sy + 1.4, bw * 0.36, 9.7, 1.4);
     g.fill();
     g.fillStyle = tone;
-    g.font = '800 4.4px Orbitron';
+    g.font = `800 4.4px ${displayFont()}`;
     g.fillText(`${temp > 0 ? '+' : '−'}${Math.abs(temp)}`, x + bw * 0.76, sy + 4.4, bw * 0.32);
-    g.font = '800 3px Orbitron';
+    g.font = `800 3px ${displayFont()}`;
     g.fillText('now', x + bw * 0.76, sy + 8.6, bw * 0.32);
   });
   // Type line
   g.fillStyle = tint;
-  g.font = '700 4.1px Orbitron';
+  g.font = `700 4.1px ${displayFont()}`;
   if (!gear) g.fillText((def.unitType ?? '').toUpperCase(), 50, fromBottom(bType, 6.5) + 3.6);
   // Rules text
   if (mode === 's' || mode === 'm') {
@@ -210,7 +211,7 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
     }
     const wide = (word: TextPart[], size: number) => word.reduce((n, p) => n + (typeof p === 'string' ? g.measureText(p).width : symbolWidth(p.types) * size * 1.22), 0);
     for (; size > 3; size *= 0.94) {
-      g.font = `500 ${size}px "Exo 2"`;
+      g.font = `500 ${size}px ${textFont()}`;
       lines = [];
       let line: TextPart[][] = [];
       let used = 0;
@@ -252,7 +253,7 @@ export function drawFace(def: CardDef, aspect: number, live: LiveStats = {}, px 
       g.fill();
       g.textAlign = 'center';
       g.fillStyle = '#fff';
-      g.font = '800 6.2px Orbitron';
+      g.font = `800 6.2px ${displayFont()}`;
       g.fillText(String(p.n), x + 3, y + 0.4);
       x += 7;
     }

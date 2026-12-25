@@ -2,6 +2,8 @@
  * Settings (build prompt §7): one model, persisted to localStorage, applied live with no restart.
  * Presentation settings become CSS variables / data attributes and timeline parameters.
  */
+import { applyFont, DEFAULT_FONT } from './fonts';
+
 export type Speed = 'instant' | 'fast' | 'normal' | 'cinematic';
 export type Level3 = 'off' | 'subtle' | 'full';
 
@@ -44,6 +46,8 @@ export interface Settings {
   confirmEndPhase: boolean;
   logVerbosity: 'brief' | 'normal' | 'full';
   // Accessibility
+  /** Lettering (see fonts.ts). */
+  font: string;
   fontScale: number;
   highContrast: boolean;
 }
@@ -84,6 +88,7 @@ export const DEFAULTS: Settings = {
   turnTimer: 0,
   confirmEndPhase: false,
   logVerbosity: 'normal',
+  font: DEFAULT_FONT,
   fontScale: 1,
   highContrast: false,
 };
@@ -154,6 +159,7 @@ export function applySettings(): void {
   root.style.setProperty('--speed', String(Math.max(speedFactor(), 0.001)));
   root.style.setProperty('--board-brightness', String(s.boardBrightness));
   root.style.setProperty('--font-scale', String(s.fontScale));
+  void applyFont(s.font);
   root.dataset.glow = s.glow;
   root.dataset.shadows = s.shadows;
   root.dataset.cb = s.colorblind ? 'on' : 'off';

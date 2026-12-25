@@ -11,6 +11,7 @@ import { baseCards, rules, starterDecks } from '../data';
 import { createCardEl, updateOverlays } from '../render/card';
 import type { SimMessage, SimRequest } from '../sim.worker';
 import { h, toast } from './dom';
+import { backdrop } from './menu-kit';
 import { openModal } from './modals';
 
 const TYPE_LABEL: Record<string, string> = { BattleUnit: 'Battle Unit', Equipment: 'Equipment', Power: 'Power', Trap: 'Trap', CreationUnit: 'Creation Unit', Resource: 'Resource' };
@@ -54,7 +55,7 @@ export class CardEditor {
       if (p) this.confirm(() => this.loadBalance(p.balance, p.errors, `Loaded preset ${p.file}`));
     } }, h('option', { value: '' }, presets.length ? 'Load preset…' : 'No presets in data/balance'), ...presets.map((p) => h('option', { value: p.file }, p.balance.name)));
     this.el = h('div', { class: 'screen card-editor' },
-      h('div', { class: 'menu-bg' }),
+      backdrop('soft'),
       h('div', { class: 'ce-shell panel' },
         h('div', { class: 'ce-head' },
           h('h2', { class: 'h-display' }, 'Card editor'),

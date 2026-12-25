@@ -25,8 +25,8 @@
   --cu-P: #b867ff;
   --cu-W: #cfd8e6;
 
-  --font-display: 'Orbitron', 'Segoe UI', system-ui, sans-serif;
-  --font-ui: 'Exo 2', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Saira Semi Condensed', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
 
   /* Easing (build prompt §6.3) */
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);

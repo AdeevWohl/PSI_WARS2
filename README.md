@@ -31,7 +31,7 @@ A black window stays open while you play; closing it stops the game. The first r
 npm run dev
 ```
 
-Open http://localhost:5173 and choose **Play vs AI** or **Hot-seat**. Both let you set 2–4 seats, each a person at this device or a computer player.
+Open http://localhost:5173 and choose **Play** (against the computer) or **Same device** (hot-seat). Both let you set 2–4 seats, each a person at this device or a computer player.
 
 New players: **How to Play → Start the tutorial** is a guided game against an Easy computer that explains each phase as you reach it (skip any time; replay from the same screen). **How to Play → Rules reference** has every rule, the House Rules with their settings, the rulings index and the card reference, all searchable — it is also in the in-game **Menu**.
 
@@ -71,8 +71,8 @@ One player runs the game server on their computer and shares it through a free C
    ```
 
 3. `cloudflared` prints an address like `https://something-random.trycloudflare.com`. Everyone (the host too) opens that address, then:
-   - The host clicks **Host Game**, gets a 6-letter room code and clicks **Copy invite link**.
-   - Friends open the invite link, or click **Join Game** and type the code.
+   - The host clicks **Play a friend**, then **Create room**, gets a 6-letter room code and clicks **Copy invite link**.
+   - Friends open the invite link, or click **Play a friend**, type the code and click **Join**.
    - The host fills empty seats with computer players if wanted and clicks **Start game**.
 
 Good to know about Quick Tunnels:

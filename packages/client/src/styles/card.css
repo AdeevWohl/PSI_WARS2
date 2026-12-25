@@ -37,7 +37,7 @@
 .slot.depleted .card.unit { filter: saturate(0.4) brightness(0.68); }
 .slot.depleted .card.unit.interactive:hover, .slot.depleted .card.unit:focus-visible { filter: saturate(0.7) brightness(0.9); }
 .card.cu.depleted { filter: saturate(0.25) brightness(0.8); }
-.slot.depleted::after { content: 'SPENT'; position: absolute; top: 6px; left: 50%; translate: -50% 0; z-index: 6; padding: 2px 8px; border-radius: 6px; background: rgba(5, 8, 15, 0.88); border: 1px solid var(--line-bright); color: var(--text-dim); font: 800 calc(11px * var(--font-scale)) var(--font-display); letter-spacing: 0.14em; pointer-events: none; }
+.slot.depleted::after { content: 'SPENT'; position: absolute; top: 6px; left: 50%; translate: -50% 0; z-index: 6; padding: 2px 8px; border-radius: 6px; background: rgba(5, 8, 15, 0.88); border: 1px solid var(--line-bright); color: var(--text-dim); font: 800 calc(11px * var(--font-scale)) var(--font-display); letter-spacing: 0.02em; pointer-events: none; }
 /* Attacking units: upright on the battlefield with a glow in the owner's colour. */
 .slot.attacking .card.unit { box-shadow: 0 0 0 2px var(--seat-color, var(--accent)), 0 0 22px color-mix(in srgb, var(--seat-color, var(--accent)) 70%, transparent); }
 .card.disoriented { filter: saturate(0.4) hue-rotate(-20deg); animation: wobble 1.6s ease-in-out infinite; }
@@ -149,7 +149,7 @@
 .lf-n { min-width: 5.5cqw; padding: 0 1cqw; border-radius: 1.4cqw; background: rgba(6, 10, 18, 0.9); font: 800 6.4cqw / 1.15 var(--font-display); text-align: center; color: #fff; }
 .lf-pips.row .lf-n { font-size: 4.6cqw; min-width: 4cqw; }
 .lf-name { position: absolute; left: 2cqw; right: 2cqw; bottom: var(--b-name); height: 8.5cqw; display: grid; place-items: center; padding: 0 2cqw;
-  background: color-mix(in srgb, var(--tint) 26%, #0b1322); border-radius: 1cqw; font: 800 min(5.6cqw, calc(118cqw / var(--nl, 20))) / 1 var(--font-display); letter-spacing: 0;
+  background: color-mix(in srgb, var(--tint) 26%, #0b1322); border-radius: 1cqw; font: 800 min(6.4cqw, calc(118cqw * var(--name-room, 1) / var(--nl, 20))) / 1 var(--font-display); letter-spacing: 0;
   text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lf-stats { position: absolute; left: 4cqw; right: 4cqw; bottom: var(--b-stats); height: var(--sh); display: flex; align-items: center; justify-content: space-evenly; gap: 3cqw; }
 .lf-box { width: 22cqw; height: 12.5cqw; display: grid; place-items: center; border-radius: 2cqw; font: 800 9cqw / 1 var(--font-display); color: #fff;
@@ -183,7 +183,7 @@
 .lf-move { display: flex; align-items: center; gap: 1.5cqw; font: 700 4.2cqw var(--font-display); color: #c9d4e6; }
 .lf-free { color: #8fe3b0; }
 .lf-type { position: absolute; left: 2cqw; right: 2cqw; bottom: var(--b-type); height: 6.5cqw; display: grid; place-items: center; padding: 0 2cqw;
-  font: 700 4.1cqw / 1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--tint) 70%, #fff);
+  font: 700 4.1cqw / 1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; color: color-mix(in srgb, var(--tint) 70%, #fff);
   border-top: 0.4cqw solid color-mix(in srgb, var(--tint) 50%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lf-text { position: absolute; left: 3cqw; right: 3cqw; bottom: var(--b-text); height: var(--tp); box-sizing: border-box; padding: 1.5cqw 2.5cqw; border-radius: 2cqw;
   background: rgba(3, 6, 12, 0.78); box-shadow: inset 0 0 0 0.4cqw color-mix(in srgb, var(--tint) 35%, transparent);
@@ -231,7 +231,7 @@
 /* In play a card says three things: who it is, how strong it is, what state it is in. Cost and rules text wait for the hover view. */
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf { --tp: 0cqw !important; --sh: 22cqw !important; --b-stats: 3.5cqw; --b-name: calc(var(--b-stats) + var(--sh) + 1cqw); --b-art: calc(var(--b-name) + 12.5cqw); }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf :is(.lf-pips, .lf-type, .lf-text, .lf-move) { display: none; }
-:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-name { height: 11.5cqw; font-size: min(8.4cqw, calc(118cqw / var(--nl, 20))); }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-name { height: 11.5cqw; font-size: min(8.4cqw, calc(118cqw * var(--name-room, 1) / var(--nl, 20))); }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box { height: 20cqw; width: 27cqw; font-size: 15.5cqw; }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-stats.n2 .lf-box { width: 41cqw; }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box.wide { width: auto; flex: 1; font-size: 11cqw; }

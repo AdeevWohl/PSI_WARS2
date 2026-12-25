@@ -1107,15 +1107,19 @@ export class GameScreen {
           h('td', null, `${x.won} / ${x.fought}`), h('td', null, String(x.played)), h('td', null, String(units)));
       }),
     );
-    const sub = `${r.draw || !solo ? '' : `${r.winners.map((w) => this.nameOf(w)).join(', ')} won · `}${reason} · ${view.turn.number} turns`;
-    const body = h('div', null, h('p', { class: 'dim results-sub' }, sub), stats);
+    const sub = `${r.draw || !solo ? '' : `${r.winners.map((w) => this.nameOf(w)).join(', ')} won · `}${reason} · ${view.turn.number} turn${view.turn.number === 1 ? '' : 's'}`;
+    const mine = solo ? st.get(me!)! : null;
+    const figure = (n: string | number, what: string) => h('div', { class: 'res-figure' }, h('b', null, String(n)), h('span', null, what));
+    const body = h('div', null, h('p', { class: 'dim results-sub' }, sub),
+      mine ? h('div', { class: 'res-figures' }, figure(mine.damage, 'damage dealt'), figure(mine.killed, 'units destroyed'), figure(`${mine.won} / ${mine.fought}`, 'battles won')) : null,
+      stats);
     let m: ReturnType<typeof openModal>;
     const actions: { label: string; primary?: boolean; onClick: () => void }[] = [
       { label: 'View board', onClick: () => { m.close(); this.showGameOverBar(); } },
       { label: 'Export log', onClick: () => void this.exportLog() },
       { label: 'Main menu', onClick: () => { m.close(); this.opts.onExit(); } },
     ];
-    if (this.opts.onRematch) actions.push({ label: 'Rematch', primary: true, onClick: () => { m.close(); this.opts.onRematch!(); } });
+    if (this.opts.onRematch) actions.push({ label: 'Play again', primary: true, onClick: () => { m.close(); this.opts.onRematch!(); } });
     else actions[2]!.primary = true;
     m = openModal(this.el, title, null, body, actions, { className: `results${won ? ' won' : r.draw || me === null ? '' : ' lost'}` });
   }

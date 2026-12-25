@@ -1,5 +1,5 @@
 /* 3D battles: the view itself and the numbers that float over it. */
 .clash-view { position: absolute; inset: 0; opacity: 0; background: #07080c; }
-.clash-num { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; font: 900 clamp(40px, 6vw, 96px) / 1 Orbitron, sans-serif; color: #fff; -webkit-text-stroke: 0.05em #1b0d0b; paint-order: stroke fill; text-shadow: 0 0.05em 0.14em rgba(0, 0, 0, 0.85); }
+.clash-num { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; font: 900 clamp(40px, 6vw, 96px) / 1 var(--font-display); color: #fff; -webkit-text-stroke: 0.05em #1b0d0b; paint-order: stroke fill; text-shadow: 0 0.05em 0.14em rgba(0, 0, 0, 0.85); }
 .clash-view .clash-num { font-size: 104px; }
 .clash-num.hurt, .clash-view .clash-num.hurt { color: #ff6a55; }

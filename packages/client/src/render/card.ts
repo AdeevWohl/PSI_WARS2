@@ -160,6 +160,12 @@ function queueFit(): void {
   });
 }
 
+// Another font has other widths: start again from the full size.
+if (typeof window !== 'undefined') window.addEventListener('fontchange', () => {
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('.lf-text[data-size]'))) el.style.fontSize = `${el.dataset.size}cqw`;
+  queueFit();
+});
+
 let tipInstalled = false;
 /** Card definitions behind collapsed descriptions (for their keyword list). */
 const descDefs = new Map<string, CardDef>();

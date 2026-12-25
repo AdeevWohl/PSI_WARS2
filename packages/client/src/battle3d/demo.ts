@@ -1,4 +1,6 @@
 /** Standalone page (battle-demo.html) that plays the finished-quality attack. */
+import { applyFont } from '../fonts';
+import { settings } from '../settings';
 import * as THREE from 'three';
 import { loadManifest } from '../assets';
 import { baseCards } from '../data';
@@ -12,7 +14,7 @@ const $ = (id: string) => document.getElementById(id)!;
 
 async function main(): Promise<void> {
   await loadManifest();
-  await Promise.allSettled(['800 20px Orbitron', '700 20px Orbitron', '500 20px "Exo 2"'].map((f) => document.fonts.load(f)));
+  await applyFont(settings().font);
   const card = (id: string) => Card3D.create(baseCards.cards.find((c) => c.id === id)!);
   const stage = new Stage($('host'));
   const [attacker, defender] = await Promise.all(['BU_AA', 'BU_SH'].map(card));

@@ -25,7 +25,7 @@ img { user-select: none; -webkit-user-drag: none; }
 .btn.small { padding: 6px 10px; font-size: calc(13px * var(--font-scale)); }
 .btn kbd { font-family: var(--font-ui); font-size: calc(11px * var(--font-scale)); opacity: 0.7; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; margin-left: 8px; }
 
-.h-display { font-family: var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
+.h-display { font-family: var(--font-display); letter-spacing: 0.01em; }
 .dim { color: var(--text-dim); }
 .faint { color: var(--text-faint); }
 
@@ -42,7 +42,7 @@ img { user-select: none; -webkit-user-drag: none; }
 /* Modals */
 .modal-backdrop { position: absolute; inset: 0; background: rgba(2, 5, 12, 0.66); display: grid; place-items: center; z-index: 700; animation: fade-in var(--dur-std) var(--ease-out-cubic); }
 .modal { min-width: 460px; max-width: 1400px; max-height: 960px; overflow: auto; padding: 26px 30px; }
-.modal h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: calc(22px * var(--font-scale)); letter-spacing: 0.06em; }
+.modal h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: calc(22px * var(--font-scale)); letter-spacing: 0.02em; }
 .modal .sub { color: var(--text-dim); margin: 0 0 18px; }
 .modal .row { display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
 .choice-grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }

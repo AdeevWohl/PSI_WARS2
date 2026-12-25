@@ -7,6 +7,7 @@ import { SEAT_COLORS } from '../render/board';
 import { playableDecks } from '../decks';
 import { activeBalance } from '../balance';
 import { h, toast } from './dom';
+import { backdrop, coverArt, deckLook, deckTile, pickDeck, screenHead, segmented } from './menu-kit';
 
 export function deckPayload(d: StoredDeck): DeckPayload {
   return { name: d.name, battle: d.battle, resource: d.resource };
@@ -27,38 +28,41 @@ function saveName(n: string): void {
   }
 }
 
-/** Host or join: nickname, deck, and (for join) the room code. */
-export function onlineEntry(mode: 'host' | 'join', prefill: string, onGo: (code: string | null, name: string, deck: StoredDeck) => void, onBack: () => void): HTMLElement {
-  const decks = playableDecks();
-  let deck = decks[0]!;
-  const name = h('input', { class: 'text-input', value: savedName(), placeholder: 'Your nickname', maxlength: '20', 'aria-label': 'Nickname' }) as HTMLInputElement;
-  const code = h('input', { class: 'text-input code-input', value: prefill, placeholder: 'ROOM CODE', maxlength: '6', 'aria-label': 'Room code', autocapitalize: 'characters', spellcheck: 'false' }) as HTMLInputElement;
-  code.addEventListener('input', () => (code.value = normalizeRoomCode(code.value)));
-  const deckSel = h('select', { class: 'text-input', onchange: (e: Event) => (deck = decks.find((d) => d.id === (e.target as HTMLSelectElement).value)!) }, ...decks.map((d) => h('option', { value: d.id }, d.name)));
-  const go = h('button', { class: 'btn primary', style: 'font-size:18px;padding:12px 34px' }, mode === 'host' ? 'Create room' : 'Join room');
-  go.addEventListener('click', () => {
+/** Online: your name and deck, then either open a room or enter a friend's code. */
+export function onlineEntry(prefill: string, startDeck: StoredDeck, onGo: (code: string | null, name: string, deck: StoredDeck) => void, onBack: () => void): HTMLElement {
+  let deck = startDeck;
+  const name = h('input', { class: 'text-input big', value: savedName(), placeholder: 'Your nickname', maxlength: '20', 'aria-label': 'Nickname' });
+  const code = h('input', { class: 'text-input code-input', value: prefill, placeholder: '······', maxlength: '6', 'aria-label': 'Room code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' });
+  const go = (joining: boolean) => {
     const n = name.value.trim() || 'Player';
     saveName(n);
-    if (mode === 'join') {
-      const c = normalizeRoomCode(code.value);
-      if (!isRoomCode(c)) return toast('Room codes are 6 letters and digits (no 0, O, 1, I or L).', 'warn');
-      onGo(c, n, deck);
-    } else onGo(null, n, deck);
-  });
-  const onKey = (e: KeyboardEvent) => e.key === 'Enter' && go.click();
-  name.addEventListener('keydown', onKey);
-  code.addEventListener('keydown', onKey);
-  requestAnimationFrame(() => (mode === 'join' && !prefill ? code : name).focus({ preventScroll: true }));
-  return h('div', { class: 'screen setup-screen' },
-    h('div', { class: 'menu-bg' }),
-    h('div', { class: 'setup-panel panel', style: 'width:720px' },
-      h('h2', { class: 'h-display' }, mode === 'host' ? 'Host an online game' : 'Join an online game'),
-      h('p', { class: 'dim' }, mode === 'host' ? 'You will get a room code to share. Friends join from any network — no accounts, nicknames only.' : 'Type the 6-character code your host shared, or open their invite link.'),
-      mode === 'join' ? h('div', { style: 'margin:16px 0' }, h('label', { class: 'field-label' }, 'Room code'), code) : null,
-      h('div', { class: 'opt-row' },
-        h('div', null, h('label', { class: 'field-label' }, 'Nickname'), name),
-        h('div', null, h('label', { class: 'field-label' }, 'Deck'), deckSel)),
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: onBack }, 'Back'), go)));
+    if (!joining) return onGo(null, n, deck);
+    const c = normalizeRoomCode(code.value);
+    if (!isRoomCode(c)) return toast('Room codes are 6 letters and digits (no 0, O, 1, I or L).', 'warn');
+    onGo(c, n, deck);
+  };
+  const join = h('button', { class: 'btn primary', onclick: () => go(true) }, 'Join');
+  const ready = () => {
+    code.value = normalizeRoomCode(code.value);
+    join.toggleAttribute('disabled', !isRoomCode(code.value));
+  };
+  code.addEventListener('input', ready);
+  code.addEventListener('keydown', (e) => e.key === 'Enter' && go(true));
+  ready();
+  const pic = h('div', { class: 'online-deck' });
+  const draw = () => pic.replaceChildren(deckTile(deck, { hint: 'Change deck', onclick: () => void pickDeck(screen, deck, { title: 'Choose your deck' }).then((d) => { if (d) { deck = d; draw(); } }) }));
+  draw();
+  const screen = h('div', { class: 'screen setup-screen' },
+    backdrop('soft'),
+    h('div', { class: 'mk-page narrow' },
+      screenHead('Play a friend', 'One of you opens a room and shares the code. No accounts needed.', onBack),
+      h('div', { class: 'online' },
+        h('div', { class: 'online-me rise', style: { '--i': '0' } as never }, pic, h('label', null, h('span', null, 'Nickname'), name)),
+        h('div', { class: 'online-ways' },
+          h('section', { class: 'way rise', style: { '--i': '1' } as never }, h('h3', null, 'Open a room'), h('p', null, 'You get a code and a link to send. Room for up to four players, computers included.'), h('button', { class: 'btn primary', onclick: () => go(false) }, 'Create room')),
+          h('section', { class: 'way rise', style: { '--i': '2' } as never }, h('h3', null, 'Join a room'), h('p', null, 'Type the six characters your friend sent you.'), h('div', { class: 'join-row' }, code, join))))));
+  requestAnimationFrame(() => (prefill || !name.value ? name : code).focus({ preventScroll: true }));
+  return screen;
 }
 
 export class LobbyScreen {
@@ -71,7 +75,7 @@ export class LobbyScreen {
 
   constructor(private game: RemoteGame, private onLeave: () => void) {
     this.el = h('div', { class: 'screen lobby-screen' },
-      h('div', { class: 'menu-bg' }),
+      backdrop('soft'),
       h('div', { class: 'lobby-panel panel' }, this.status, this.body, h('div', { class: 'lobby-preload' }, this.progress, this.progressLabel)));
     this.render();
     void this.preloadArt();
@@ -125,7 +129,7 @@ export class LobbyScreen {
       } else if (s.kind === 'ai' && host) right.push(h('button', { class: 'btn small ghost', onclick: () => g.lobbyAction({ t: 'seatAi', seat: s.seat, level: null }) }, 'Remove'));
       else if (s.kind === 'human' && host && !mine) right.push(h('button', { class: 'btn small ghost', onclick: () => g.lobbyAction({ t: 'kick', seat: s.seat }) }, 'Kick'));
       return h('div', { class: `lobby-seat${mine ? ' mine' : ''}`, style: { '--seat-color': SEAT_COLORS[s.seat] } as any },
-        h('span', { class: 'seat-dot' }),
+        thumb(s.deckName, s.kind === 'open'),
         h('div', { class: 'seat-info' },
           h('div', { class: 'seat-name' }, s.kind === 'open' ? h('span', { class: 'faint' }, 'Open seat') : s.name, mine ? h('span', { class: 'tag' }, 'you') : null, s.isHost ? h('span', { class: 'tag host' }, 'host') : null),
           h('div', { class: 'seat-sub dim' }, s.kind === 'ai' ? `Computer · ${s.aiLevel} · ${s.deckName ?? ''}` : s.kind === 'human' ? `${s.deckName ?? 'no deck'} · ${s.connected ? (s.ready ? 'ready' : 'not ready') : 'offline'}` : '')),
@@ -138,7 +142,7 @@ export class LobbyScreen {
       h('select', { class: 'text-input small', disabled: disabled ? true : undefined, onchange: (e: Event) => on((e.target as HTMLSelectElement).value) }, ...opts.map(([v, l]) => h('option', { value: String(v), selected: String(v) === String(value) ? true : undefined }, l)));
     const settings = h('div', { class: 'lobby-settings' },
       h('h3', null, host ? 'Room settings (you are the host)' : 'Room settings'),
-      row('Players', sel(cfg.seats, [[2, '2'], [3, '3'], [4, '4']], (v) => setCfg({ seats: Number(v) }), !host)),
+      row('Players', host ? segmented([2, 3, 4].map((n) => ({ value: n, label: String(n) })), cfg.seats, (n) => setCfg({ seats: n }), 'Players') : h('div', { class: 'dim' }, String(cfg.seats))),
       row('Starting Lab HP', sel(cfg.startingHP, Array.from({ length: 11 }, (_, k) => [10 + k, String(10 + k)] as [number, string]), (v) => setCfg({ startingHP: Number(v) }), !host)),
       row('Dice', sel(cfg.diceVariant, [['standard', 'Standard'], ['noModifier', 'No modifier dice']], (v) => setCfg({ diceVariant: v as RoomConfig['diceVariant'] }), !host)),
       row('Trap response window', sel(cfg.trapWindowSec, Array.from({ length: 11 }, (_, k) => [k, `${k} s`] as [number, string]), (v) => setCfg({ trapWindowSec: Number(v) }), !host)),
@@ -149,11 +153,13 @@ export class LobbyScreen {
 
     const mySeat = me !== null ? lobby.seats[me] : undefined;
     const decks = playableDecks();
+    const now = decks.find((d) => d.name === mySeat?.deckName) ?? decks[0]!;
+    const myDeck = h('div', { class: 'lobby-deck' }, deckTile(now, { hint: 'Change deck', onclick: () => void pickDeck(this.el, now, { title: 'Choose your deck' }).then((d) => { if (d) g.lobbyAction({ t: 'setDeck', deck: deckPayload(d) }); }) }));
     const mine = mySeat
       ? h('div', { class: 'lobby-me' },
           h('h3', null, 'You'),
           row('Nickname', h('input', { class: 'text-input small', value: mySeat.name, maxlength: '20', onchange: (e: Event) => g.lobbyAction({ t: 'setName', name: (e.target as HTMLInputElement).value }) })),
-          row('Deck', sel(decks.find((d) => d.name === mySeat.deckName)?.id ?? decks[0]!.id, decks.map((d) => [d.id, d.name] as [string, string]), (v) => g.lobbyAction({ t: 'setDeck', deck: deckPayload(decks.find((d) => d.id === v)!) }), false)),
+myDeck,
           host ? null : h('button', { class: `btn${mySeat.ready ? '' : ' primary'}`, onclick: () => g.lobbyAction({ t: 'ready', ready: !mySeat.ready }) }, mySeat.ready ? 'Not ready' : "I'm ready"))
       : h('div', { class: 'lobby-me' }, h('h3', null, 'Watching'), h('p', { class: 'dim' }, 'All seats are taken; you are a spectator.'));
 
@@ -196,6 +202,12 @@ function balanceRowFor(lobby: LobbyState, host: boolean, g: RemoteGame): HTMLEle
   } else control = h('div', { class: b ? 'tag' : 'dim' }, b ? b.name : 'Standard cards');
   const hint = b ? `${b.cards} card${b.cards === 1 ? '' : 's'} changed for everyone in this room.` : host && !mine ? 'Make a balance in the developer card editor to playtest it here.' : undefined;
   return h('div', null, row('Card balance', control, hint), details);
+}
+
+/** The deck a player brings, as a small picture. */
+function thumb(deckName: string | null | undefined, open: boolean): HTMLElement {
+  const deck = open ? undefined : playableDecks().find((d) => d.name === deckName);
+  return h('span', { class: 'seat-thumb' }, deck ? coverArt(deckLook(deck).cover) : h('span', { class: 'cover' }, open ? '+' : '?'));
 }
 
 function row(label: string, control: HTMLElement, hint?: string): HTMLElement {

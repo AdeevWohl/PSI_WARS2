@@ -3,12 +3,14 @@ import './styles/base.css';
 import './styles/card.css';
 import './styles/board.css';
 import './styles/screens.css';
+import './styles/menus.css';
 import './styles/anim.css';
 import { artUrl, loadManifest } from './assets';
 import { unlockAudioOnGesture } from './audio';
 import { PerfMonitor } from './anim/perf';
 import { currentDefs, rules, starterDecks } from './data';
 import { LocalGame, randomSeed } from './game/local';
+import { applyFont } from './fonts';
 import { applySettings, settings, updateSettings } from './settings';
 import { h, toast } from './ui/dom';
 import { createRoom, RemoteGame } from './net/remote';
@@ -18,7 +20,9 @@ import { GameScreen } from './ui/game-screen';
 import { openModal } from './ui/modals';
 import { DeckBuilder } from './ui/deckbuilder';
 import { playableDecks } from './decks';
-import { localSetup, mainMenu, titleScreen, type LocalConfig } from './ui/screens';
+import { homeScreen, titleScreen } from './ui/home';
+import { backdrop, coverArt, menuSounds, screenHead } from './ui/menu-kit';
+import { lastDeck, lastGameLabel, localSetup, playLast, type LocalConfig } from './ui/screens';
 import { settingsPanel } from './ui/settings-screen';
 import { rulesReference } from './ui/rules';
 import { Tutorial } from './ui/tutorial';
@@ -83,7 +87,7 @@ function toDev(): void {
   setDevMode(true);
   const b = activeBalance();
   const item = (label: string, sub: string, onClick: () => void) => h('button', { class: 'menu-item', onclick: onClick }, h('span', { class: 'mi-label' }, label), h('span', { class: 'mi-sub' }, sub));
-  show(h('div', { class: 'screen dev-screen' }, h('div', { class: 'menu-bg' }),
+  show(h('div', { class: 'screen dev-screen' }, backdrop('soft'),
     h('nav', { class: 'menu-panel panel dev-panel', 'aria-label': 'Developer tools' },
       h('div', { class: 'menu-head' }, h('div', { class: 'h-display', style: 'font-size:26px' }, 'Developer tools')),
       item('Card editor', 'Edit costs, strengths, ability values and text; quick AI-vs-AI test', () => toEditor()),
@@ -119,6 +123,7 @@ function openReplay(raw: unknown, name: string): void {
 (window as any).__psiDev = { openReplay: (raw: unknown) => openReplay(raw, 'log') };
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !e.defaultPrevented) current?.el.querySelector<HTMLElement>(':scope > .mk-page > .mk-head .mk-back')?.click();
   if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
     if (current?.el.classList.contains('game-screen') || current?.el.classList.contains('replay-host')) return;
     e.preventDefault();
@@ -126,46 +131,49 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+const tutorialDone = (): boolean => {
+  try {
+    return localStorage.getItem('psiwars.tutorialDone') === '1';
+  } catch {
+    return false;
+  }
+};
+
 function toMenu(): void {
-  show(
-    mainMenu([
-      { label: 'Play vs AI', sub: 'You against 1–3 computer players: Easy, Normal or Hard', onClick: () => toLocal('vsai') },
-      { label: 'Host Game', sub: 'Create an online room and share its code', onClick: () => toOnline('host') },
-      { label: 'Join Game', sub: 'Enter a room code from a friend', onClick: () => toOnline('join') },
-      { label: 'Hot-seat', sub: '2–4 players on one device, hidden-hand curtains; mix in computers', onClick: () => toLocal('hotseat') },
-      { label: 'Deck Builder', sub: 'Build, save, import and export decks', onClick: () => { const db = new DeckBuilder(() => toMenu()); show(db.el); } },
-      { label: 'Battle Demo', sub: 'Preview of the new 3D battlefield: one finished attack', onClick: () => { location.href = 'battle-demo.html'; } },
-      { label: 'How to Play', sub: 'Guided first game and the full rules reference', onClick: () => toHowTo() },
-      { label: 'Settings', sub: 'Animation, effects, audio, gameplay, accessibility', onClick: () => toSettings() },
-    ], menuFooter()),
-  );
+  const last = lastGameLabel();
+  const screen: HTMLElement = homeScreen(lastDeck(), !tutorialDone() && !last, {
+    play: () => toLocal('vsai'),
+    online: () => toOnline(),
+    decks: () => { const db = new DeckBuilder(() => toMenu()); show(db.el); },
+    hotseat: () => toLocal('hotseat'),
+    learn: () => toHowTo(),
+    demo: () => { location.href = 'battle-demo.html'; },
+    settings: () => toSettings(),
+    again: last ? { label: last, onClick: () => void playLast(screen, startLocal) } : undefined,
+  }, menuFooter());
+  show(screen);
 }
 
 function toSettings(): void {
-  show(h('div', { class: 'screen settings-screen' }, h('div', { class: 'menu-bg' }), h('div', { class: 'settings-page panel' }, h('h2', { class: 'h-display' }, 'Settings'), settingsPanel(() => toMenu()))));
+  show(h('div', { class: 'screen settings-screen' }, backdrop('soft'),
+    h('div', { class: 'mk-page' }, screenHead('Settings', 'Changes apply immediately.', () => toMenu()), h('div', { class: 'settings-page panel' }, settingsPanel(() => toMenu())))));
 }
 
 function toHowTo(): void {
-  let done = false;
-  try {
-    done = localStorage.getItem('psiwars.tutorialDone') === '1';
-  } catch {
-    /* ignore */
-  }
-  const choice = (title: string, text: string, onClick: () => void) =>
-    h('button', { class: 'howto-choice', onclick: onClick }, h('h3', null, title), h('p', { class: 'dim' }, text));
-  show(h('div', { class: 'screen howto-screen' }, h('div', { class: 'menu-bg' }),
-    h('div', { class: 'panel howto-panel' },
-      h('h2', { class: 'h-display' }, 'How to Play'),
-      h('p', { class: 'dim' }, 'New to Psi Wars? The tutorial is a real game against an Easy computer that explains each phase as you reach it. The rules reference holds every rule, ruling and House Rule, searchable.'),
+  const done = tutorialDone();
+  const defs = currentDefs();
+  const choice = (n: number, art: string, title: string, text: string, onClick: () => void) =>
+    h('button', { class: 'howto-choice rise', style: { '--i': String(n) } as never, onclick: onClick }, coverArt(defs[art]!), h('span', { class: 'dt-text' }, h('b', null, title), h('small', null, text)));
+  show(h('div', { class: 'screen howto-screen' }, backdrop('soft'),
+    h('div', { class: 'mk-page narrow' },
+      screenHead('How to play', done ? null : 'New to Psi Wars? Start with the guided game.', () => toMenu()),
       h('div', { class: 'howto-choices' },
-        choice(done ? 'Replay the tutorial' : 'Start the tutorial', 'A guided first game: one full turn of every phase, with highlights. About 10 minutes; skip at any time.', () => startTutorial()),
-        choice('Rules reference', 'The complete rules, House Rules, rulings index and card reference.', () => toRules())),
-      h('div', { class: 'row', style: 'margin-top:20px' }, h('button', { class: 'btn', onclick: () => toMenu() }, 'Back')))));
+        choice(0, 'BU_NA', done ? 'Replay the guided game' : 'Guided first game', 'A real game against an easy computer that explains each step as you reach it. About 10 minutes; skip at any time.', () => startTutorial()),
+        choice(1, 'BU_CE', 'Rules reference', 'Every rule, ruling and card, with search.', () => toRules())))));
 }
 
 function toRules(): void {
-  show(h('div', { class: 'screen rules-screen' }, h('div', { class: 'menu-bg' }), h('div', { class: 'panel rules-page' }, rulesReference(() => toHowTo()))));
+  show(h('div', { class: 'screen rules-screen' }, backdrop('soft'), h('div', { class: 'panel rules-page' }, rulesReference(() => toHowTo()))));
 }
 
 /** The guided first game (data/tutorial.json): fixed seeds so every player sees the same game. */
@@ -232,8 +240,8 @@ function startLocal(cfg: LocalConfig): void {
   (window as any).__psi = { game, screen, perf };
 }
 
-function toOnline(mode: 'host' | 'join', prefill = ''): void {
-  show(onlineEntry(mode, prefill, async (code, name, deck) => {
+function toOnline(prefill = ''): void {
+  show(onlineEntry(prefill, lastDeck(), async (code, name, deck) => {
     try {
       goOnline(code ?? (await createRoom()), name, deck);
     } catch (e) {
@@ -320,7 +328,7 @@ async function boot(): Promise<void> {
   fitStage();
   unlockAudioOnGesture();
   perf.start();
-  await loadManifest();
+  await Promise.all([loadManifest(), Promise.race([applyFont(settings().font), new Promise((r) => setTimeout(r, 1500))])]);
   const bg = artUrl('ui/menu-bg', '1920');
   if (bg) document.documentElement.style.setProperty('--menu-bg-url', `url("${bg}")`);
   const params = new URLSearchParams(location.search);
@@ -334,11 +342,12 @@ async function boot(): Promise<void> {
   }
   // A reload in the same tab goes straight back to the seat (same client id, §4.1 reconnect).
   if (room && session?.code === room) goOnline(room, session.name, playableDecks().find((d) => d.id === session!.deckId) ?? starterDecks[0]!);
-  else if (room) toOnline('join', room);
+  else if (room) toOnline(room);
   else show(titleScreen(() => toMenu()));
 }
 
 stage.appendChild(h('div', { id: 'toasts' }));
+menuSounds(stage);
 const rotateHint = h('div', { class: 'rotate-hint', role: 'status' }, h('span', null, '↻ Turn your device sideways — Psi Wars is designed for a landscape screen.'), h('button', { class: 'btn small', onclick: () => rotateHint.classList.add('dismissed') }, 'OK'));
 document.body.appendChild(rotateHint);
 (window as any).__psiSettings = { settings, updateSettings };

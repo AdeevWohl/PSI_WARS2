@@ -83,7 +83,7 @@
 .field { grid-area: field; display: flex; align-items: center; justify-content: center; gap: 26px; min-height: 0; }
 .units-row { display: flex; gap: 16px; align-items: center; justify-content: center; flex-wrap: nowrap; min-height: 120px; }
 .trapped-area { display: flex; gap: 10px; padding: 8px; border-radius: 10px; border: 1px dashed rgba(150, 220, 255, 0.35); --card-w-unit: 80px; position: relative; }
-.trapped-area::before { content: 'TRAPPED'; position: absolute; top: -9px; left: 10px; font: 700 calc(10px * var(--font-scale)) var(--font-display); letter-spacing: 0.12em; color: #96dcff; background: #0d0e11; border-radius: 3px; padding: 0 5px; }
+.trapped-area::before { content: 'TRAPPED'; position: absolute; top: -9px; left: 10px; font: 700 calc(10px * var(--font-scale)) var(--font-display); letter-spacing: 0.02em; color: #96dcff; background: #0d0e11; border-radius: 3px; padding: 0 5px; }
 .trapped-area.empty { display: none; }
 
 .slot { position: relative; display: grid; place-items: center; transition: transform var(--dur-std) var(--ease-out-cubic); }
@@ -211,7 +211,7 @@
 .battlefield.lined .stack-zone { left: 300px; translate: 0 -50%; --card-w-unit: 150px; }
 .battlefield.casting .bf-empty { visibility: hidden; }
 .stack-zone .card { --w: var(--card-w-unit); width: var(--card-w-unit); }
-.stack-title { writing-mode: vertical-rl; rotate: 180deg; font: 700 calc(11px * var(--font-scale)) var(--font-display); letter-spacing: 0.2em; color: var(--gold); }
+.stack-title { writing-mode: vertical-rl; rotate: 180deg; font: 700 calc(11px * var(--font-scale)) var(--font-display); letter-spacing: 0.02em; color: var(--gold); }
 .stack-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .stack-target { font-size: calc(15px * var(--font-scale)); color: var(--gold); max-width: 150px; text-align: center; }
 
@@ -343,7 +343,7 @@
 .curtain::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #10203c, #03060c 75%); animation: curtain-in var(--dur-drama) var(--ease-in-out-quart) both; }
 .curtain .inner { position: relative; text-align: center; animation: fade-in var(--dur-std) var(--ease-out-cubic) both; }
 .curtain .logo { width: 180px; height: 180px; border-radius: 22px; box-shadow: 0 0 60px rgba(79, 209, 255, 0.3); }
-.curtain h1 { font: 800 calc(54px * var(--font-scale)) var(--font-display); letter-spacing: 0.08em; margin: 28px 0 8px; }
+.curtain h1 { font: 800 calc(54px * var(--font-scale)) var(--font-display); letter-spacing: 0.02em; margin: 28px 0 8px; }
 .curtain p { color: var(--text-dim); font-size: calc(18px * var(--font-scale)); margin: 0 0 28px; }
 @keyframes curtain-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 

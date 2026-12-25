@@ -9,6 +9,7 @@ import { canAdd, deckCounts, exportDeckJson, parseDeckImport, type StoredDeck } 
 import { customDecks, deleteDeck, newDeckId, saveDeck } from '../decks';
 import { createCardEl, updateOverlays } from '../render/card';
 import { h, toast } from './dom';
+import { backdrop } from './menu-kit';
 import { openModal } from './modals';
 import { Preview } from './preview';
 
@@ -34,7 +35,7 @@ export class DeckBuilder {
   constructor(private onBack: () => void) {
     this.deck = structuredClone(starterDecks[0]!);
     this.el = h('div', { class: 'screen deckbuilder' },
-      h('div', { class: 'menu-bg' }),
+      backdrop('soft'),
       h('div', { class: 'db-shell panel' },
         h('div', { class: 'db-head' },
           h('h2', { class: 'h-display' }, 'Deck Builder'),
