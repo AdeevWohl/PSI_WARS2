@@ -1,9 +1,9 @@
 import type { CUType, Payment, Seat } from '@psi-wars/shared';
 import { paymentFromTypes, type CardDef, type Cost, type GameView, type LegalView } from '@psi-wars/engine';
-import { costPips, pipEl } from '../render/card';
+import { costPips, createCardEl, describe, pipEl, updateOverlays } from '../render/card';
 import { symbolEl } from '../render/symbols';
-import { createCardEl, updateOverlays } from '../render/card';
 import { h } from './dom';
+import { openReader, readable } from './reader';
 
 export interface ModalHandle {
   close(): void;
@@ -31,13 +31,44 @@ export function openModal(host: HTMLElement, title: string, sub: string | null, 
   return { close, el: backdrop };
 }
 
-export function cardChoice(def: CardDef | null, uid: string | null, label: string | null, onPick: () => void, view?: GameView): HTMLElement {
+/**
+ * A card laid out to be read. A click picks it (or, in a list that is only for looking, opens the
+ * reader); holding it always opens the reader and never picks.
+ */
+export function cardChoice(def: CardDef | null, uid: string | null, label: string | null, onPick: (() => void) | null, view?: GameView): HTMLElement {
   const el = createCardEl(uid, def, { size: 'md' });
-  el.style.setProperty('--w', '150px');
-  el.style.width = '150px';
-  if (def && uid && view) updateOverlays(el, def, { stats: view.unitStats[uid] });
-  return h('button', { class: 'choice', onclick: onPick, 'aria-label': label ?? def?.name ?? 'choice' }, el, label ? h('span', null, label) : null);
+  const stats = uid ? view?.unitStats[uid] : undefined;
+  if (def && stats) updateOverlays(el, def, { stats });
+  const tile = h('button', {
+    class: `choice${onPick ? '' : ' look'}`,
+    onclick: () => (onPick ? onPick() : def && openReader({ def, stats })),
+    'aria-label': label ? `${def?.name ?? ''} ${label}`.trim() : def?.name ?? 'choice',
+    'aria-description': def ? describe(def) : undefined,
+  }, el, label ? h('span', null, label) : null);
+  return readable(tile, { read: () => (def ? { def, stats } : null) });
 }
+
+/**
+ * How a list of n cards is laid out: a few cards are shown very large, and longer lists keep two whole
+ * rows in view. The rest scrolls.
+ */
+export function listLayout(n: number): { width: number; columns: number } {
+  if (n <= 4) return { width: 340, columns: Math.max(1, n) };
+  if (n === 5) return { width: 304, columns: 5 };
+  return { width: 262, columns: n === 6 ? 6 : n <= 8 ? 4 : n <= 10 ? 5 : 6 };
+}
+
+/** The cards of a list, sized to how many there are, with the reminder that holding one opens the reader. */
+export function cardList(tiles: HTMLElement[], empty = 'No cards'): HTMLElement {
+  const { width, columns } = listLayout(tiles.length);
+  if (!tiles.length) return h('div', { class: 'card-list' }, h('div', { class: 'faint list-empty' }, empty));
+  return h('div', { class: 'card-list', style: { '--w': `${width}px`, '--cols': String(columns) } as never },
+    h('div', { class: 'choice-grid' }, ...tiles),
+    h('p', { class: 'list-hint' }, 'Hold a card, or right-click it, to read it full size'));
+}
+
+const LIST_ORDER: Record<string, number> = { BattleUnit: 0, Equipment: 1, Power: 2, Trap: 3 };
+const lights = (d: CardDef) => (d.cost ? costPips(d.cost).length : 0);
 
 const CU_NAME: Record<string, string> = { G: 'Digital Splicing', B: 'Neurogenesis', R: 'Bio-Acceleration', P: 'Material Animation' };
 
@@ -125,7 +156,7 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
   switch (p.kind) {
     case 'oracle': {
       const def = defOfUid(info.uid);
-      const body = h('div', { class: 'choice-grid' }, def ? cardChoice(def, info.uid, null, () => {}) : null);
+      const body = def ? cardList([cardChoice(def, info.uid, null, null)]) : null;
       let m: ModalHandle;
       m = openModal(host, 'Creation Oracle', 'Keep it in hand to use in a later Creation phase (free), or use it now: search your Resource Deck for a Creation Unit and put it into your Lab.', body, [
         { label: 'Keep in hand', onClick: () => { m.close(); answer('keep'); } },
@@ -136,14 +167,31 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
     case 'chooseCard': {
       let m: ModalHandle;
       const byCardId = !!info.byCardId;
-      const choices = (p.options ?? []).map((o) => {
-        if (o === null) return null;
-        const def = byCardId ? view.defs[o] ?? null : defOfUid(o);
-        return cardChoice(def, byCardId ? null : o, info.reveal ? 'Reveal' : null, () => { m.close(); answer(o); }, view);
+      const defOf = (o: string) => (byCardId ? view.defs[o] ?? null : defOfUid(o));
+      let opts = (p.options ?? []).filter((o): o is string => o !== null);
+      // Copies of a card in a pile are the same choice: a long list shows each card once, with its count
+      const copies = new Map<string, number>();
+      if (opts.length > 5 && ['battleDeck', 'discard'].includes(String(info.zone))) {
+        const first = new Map<string, string>();
+        for (const o of opts) {
+          const id = defOf(o)?.id ?? o;
+          if (!first.has(id)) first.set(id, o);
+          copies.set(first.get(id)!, (copies.get(first.get(id)!) ?? 0) + 1);
+        }
+        opts = [...first.values()].sort((a, b) => {
+          const [x, y] = [defOf(a), defOf(b)];
+          return x && y ? (LIST_ORDER[x.cardType] ?? 9) - (LIST_ORDER[y.cardType] ?? 9) || lights(x) - lights(y) || x.name.localeCompare(y.name) : 0;
+        });
+      }
+      const choices = opts.map((o) => {
+        const n = copies.get(o) ?? 1;
+        const tile = cardChoice(defOf(o), byCardId ? null : o, info.reveal ? 'Reveal' : null, () => { m.close(); answer(o); }, view);
+        if (n > 1) tile.append(h('b', { class: 'copies', title: `${n} copies` }, `×${n}`));
+        return tile;
       });
       const actions = (p.options ?? []).includes(null) ? [{ label: 'Decline', onClick: () => { m.close(); answer(null); } }] : [];
       const sub = info.reveal ? 'Your opponent won the battle: choose one Power card to show them. It stays in your hand.' : info.zone === 'battleDeck' ? 'Only you can see these cards. The deck is shuffled afterwards.' : null;
-      m = openModal(host, p.label, sub, h('div', { class: 'choice-grid' }, ...choices), actions);
+      m = openModal(host, p.label, sub, cardList(choices), actions, { className: 'modal-cards' });
       return m;
     }
     case 'battleOrder': {
@@ -154,7 +202,7 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
         const vs = atk?.blockers.map((u) => defOfUid(u)?.name).join(' + ');
         return cardChoice(def, id, vs ? `vs ${vs}` : null, () => { m.close(); answer(id); }, view);
       });
-      m = openModal(host, 'Choose the next battle', 'Battles resolve one at a time in the order you choose; Commander auras only count while the Commander is still in play.', h('div', { class: 'choice-grid' }, ...choices), []);
+      m = openModal(host, 'Choose the next battle', 'Battles resolve one at a time in the order you choose; Commander auras only count while the Commander is still in play.', cardList(choices), [], { className: 'modal-cards' });
       return m;
     }
     case 'decide': {
@@ -164,7 +212,7 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
       const opts = (p.options ?? []).filter((o): o is string => o !== null);
       const faces = !!info.lockOn;
       const body = h('div', { class: 'decide-box' },
-        def ? h('div', { class: 'choice-grid' }, cardChoice(def, info.uid, null, () => {}, view)) : null,
+        def ? cardChoice(def, info.uid, null, null, view) : null,
         faces ? h('p', { class: 'dim cost-line' }, 'Cost: ', h('span', { class: 'lf-pips row' }, costPips(info.cost as Cost | undefined).map(pipEl)), ' Raw face 6 counts as numeric 4.') : null,
       );
       const actions = [
@@ -177,7 +225,7 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
     case 'optionalRoll': {
       const def = defOfUid(info.uid);
       let m: ModalHandle;
-      m = openModal(host, def ? `${def.name}` : 'Optional roll', def?.text ?? p.label, h('div', { class: 'choice-grid' }, def ? cardChoice(def, info.uid, null, () => {}, view) : null), [
+      m = openModal(host, def ? `${def.name}` : 'Optional roll', def?.text ?? p.label, def ? cardList([cardChoice(def, info.uid, null, null, view)]) : null, [
         { label: "Don't roll", onClick: () => { m.close(); answer(false); } },
         { label: 'Roll the red die', primary: true, onClick: () => { m.close(); answer(true); } },
       ]);

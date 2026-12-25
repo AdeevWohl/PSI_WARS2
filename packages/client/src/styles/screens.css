@@ -50,7 +50,7 @@
 .db-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .db-search { min-width: 220px; }
 .db-toggle { display: flex; gap: 6px; align-items: center; font-size: calc(13px * var(--font-scale)); color: var(--text-dim); }
-.db-pool { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, 140px); gap: 12px; align-content: start; padding: 4px; }
+.db-pool { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, 200px); justify-content: space-between; gap: 12px 6px; align-content: start; padding: 4px; }
 .db-tile { position: relative; padding: 6px; border-radius: 10px; border: 1px solid transparent; background: none; cursor: pointer; }
 .db-tile:hover, .db-tile:focus-visible { border-color: var(--accent); background: rgba(79, 209, 255, 0.06); }
 .db-tile.in-deck { border-color: rgba(62, 224, 143, 0.6); }

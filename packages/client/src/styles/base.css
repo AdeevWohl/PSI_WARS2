@@ -48,6 +48,48 @@ img { user-select: none; -webkit-user-drag: none; }
 .choice-grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .choice { display: flex; flex-direction: column; align-items: center; gap: 8px; background: none; border: 1px solid transparent; border-radius: 10px; padding: 8px; cursor: pointer; }
 .choice:hover, .choice:focus-visible { border-color: var(--accent); background: rgba(79, 209, 255, 0.06); }
+
+/* A list of cards: large enough to read, the title and buttons staying put while the cards scroll */
+.modal.modal-cards { max-width: 1840px; max-height: 1036px; display: flex; flex-direction: column; overflow: hidden; }
+.modal-cards > * { flex: none; }
+.modal-cards > .card-list { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.card-list .choice-grid { max-width: calc(var(--cols, 6) * (var(--w) + 18px) + (var(--cols, 6) - 1) * 14px + 14px); margin: 0 auto; overflow-y: auto; min-height: 0; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.card-list .choice .card { width: var(--w); }
+.choice { position: relative; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.choice > .card { transition: transform 140ms var(--ease-out-cubic); }
+.choice:active > .card { transform: scale(0.97); }
+.choice > span { font-size: calc(17px * var(--font-scale)); font-weight: 600; }
+.choice.look { cursor: zoom-in; }
+.choice .copies { position: absolute; right: 0; top: 0; min-width: 46px; padding: 4px 10px; border-radius: 9px; background: #10131b; border: 2px solid var(--gold); color: #ffe6ad; font: 800 calc(22px * var(--font-scale)) / 1.1 var(--font-display); text-align: center; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6); }
+/* In a list the full text of a wordy card opens by holding it, not by pointing at it */
+.choice .lf-desc-hint { font-size: 0; }
+.choice .lf-desc-hint::after { content: 'hold to read'; font-size: 3.6cqw; }
+.list-hint { margin: 12px 0 0; text-align: center; color: var(--text-dim); font-size: calc(15px * var(--font-scale)); }
+.list-empty { padding: 40px; text-align: center; font-size: calc(18px * var(--font-scale)); }
+
+/* A yes-or-no question about a card: the card on the left, the question and its answers beside it */
+.modal.modal-low:has(.decide-box > .choice) { display: grid; grid-template-columns: auto minmax(420px, 640px); grid-template-rows: auto auto auto 1fr; column-gap: 24px; padding: 18px 26px 18px 18px; }
+.modal-low:has(.decide-box > .choice) > * { grid-column: 2; }
+.modal-low .decide-box:has(> .choice) { display: contents; }
+.modal-low .decide-box > .choice { grid-column: 1; grid-row: 1 / -1; align-self: center; }
+.modal-low .decide-box > .choice .card { --w: 214px; }
+.modal-low .decide-box > .cost-line { grid-column: 2; margin: 0; }
+.modal-low:has(.decide-box > .choice) > h2 { margin-top: 10px; }
+.modal-low:has(.decide-box > .choice) > .sub { font-size: calc(18px * var(--font-scale)); line-height: 1.45; margin-bottom: 8px; }
+.modal-low:has(.decide-box > .choice) > .row { grid-row: 4; align-self: end; margin-bottom: 8px; }
+
+/* The card reader: a held card at full size over everything */
+.card-reader { position: absolute; inset: 0; z-index: 2000; display: grid; place-content: center; justify-items: center; gap: 18px; background: rgba(3, 5, 10, 0.8); pointer-events: none; animation: fade-in 110ms linear; }
+.card-reader.pinned { pointer-events: auto; cursor: zoom-out; }
+.card-reader .preview.near { position: static; align-items: center; gap: 26px; animation: reader-in calc(170ms * var(--speed)) var(--ease-out-cubic); }
+.card-reader .preview.near .pv-text { width: 430px; padding: 20px 24px; font-size: calc(21px * var(--font-scale)); }
+.card-reader .pv-text { background: #121722; border: 1px solid #333c4f; }
+.card-reader .pv-text > * + * { margin-top: 14px; }
+.card-reader :is(.pv-kw, .pv-protocols) { font-size: calc(18px * var(--font-scale)); }
+.reader-hint { margin: 0; color: #aeb6c6; font-size: calc(16px * var(--font-scale)); }
+#stage:has(> .card-reader) .preview:not(.card-reader *) { visibility: hidden; }
+@keyframes reader-in { from { transform: scale(0.82); opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .card-reader, .card-reader .preview.near { animation: none; } }
 @keyframes fade-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -56,7 +98,8 @@ img { user-select: none; -webkit-user-drag: none; }
 
 /* Touch: no double-tap zoom on the board; cards can be dragged with a finger. */
 #viewport { touch-action: manipulation; }
-.game-screen .card, .game-screen .cu-group { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.game-screen .modal .card { touch-action: pan-y; }
+.game-screen .card:not(.modal *), .game-screen .cu-group { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 /* Portrait screens: the board is landscape, so suggest turning the device. */
 .rotate-hint { display: none; }

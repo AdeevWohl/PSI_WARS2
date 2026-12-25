@@ -20,7 +20,8 @@ import { choicePanel } from './choice-panel';
 import { DragManager } from './drag';
 import { Aim, type AimKind } from './arrows';
 import { h, toast, whose } from './dom';
-import { openModal } from './modals';
+import { cardChoice, cardList, openModal } from './modals';
+import { readable } from './reader';
 import { Preview } from './preview';
 import { rulesReference } from './rules';
 import type { Tutorial } from './tutorial';
@@ -209,6 +210,17 @@ export class GameScreen {
         e.preventDefault();
       }
     }, true);
+    // Hold any face-up card on the table to read it. (A press while something is playing skips it instead.)
+    readable(this.el, {
+      drags: true,
+      read: (target) => {
+        const uid = (target.closest('.card') as HTMLElement | null)?.dataset.uid;
+        if (!uid || this.curtainFor !== null || (this.playing && this.tl.busy)) return null;
+        const view = this.tableView();
+        const def = view.defs[view.cards[uid]?.cardId ?? ''];
+        return def ? { def, stats: view.unitStats[uid] } : null;
+      },
+    });
     // The card under the pointer, and its zoomed copy, lean toward it with a moving shine.
     this.el.addEventListener('pointermove', (e) => {
       const card = (e.target as Element).closest('.card') as HTMLElement | null;
@@ -998,14 +1010,10 @@ export class GameScreen {
     const view = this.tableView();
     const p = view.players[seat]!;
     const cards = [...p.discard].reverse().map((u) => {
-      const def = view.defs[view.cards[u]!.cardId]!;
-      const el = createCardEl(u, def, { size: 'md' });
-      el.addEventListener('pointerenter', () => this.preview.show(def, { side: 'left' }));
-      el.addEventListener('pointerleave', () => this.preview.hide());
-      return el;
+      return cardChoice(view.defs[view.cards[u]!.cardId]!, u, null, null);
     });
     let m: ReturnType<typeof openModal>;
-    m = openModal(this.el, `${p.name}'s discard pile`, `${p.discard.length} cards (public)`, h('div', { class: 'choice-grid' }, ...(cards.length ? cards : [h('div', { class: 'faint' }, 'Empty')])), [{ label: 'Close', primary: true, onClick: () => m.close() }], { dismissable: true, className: 'discard-viewer' });
+    m = openModal(this.el, `${p.name}'s discard pile`, cards.length ? `${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, newest first. Everyone can see this pile.` : null, cardList(cards, 'Empty'), [{ label: 'Close', primary: true, onClick: () => m.close() }], { dismissable: true, className: 'modal-cards' });
   }
 
   private async exportLog(): Promise<void> {

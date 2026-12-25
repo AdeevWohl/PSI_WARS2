@@ -6,6 +6,22 @@ import { speedFactor } from '../settings';
 import { h } from './dom';
 import { KEYWORD_HELP, keywordsFor } from '../render/keywords';
 
+/** A card drawn large, and the panel of what the card itself can't show: long text, Protocols, keyword meanings. */
+export function readerParts(def: CardDef, size: number, stats?: UnitStats): { card: HTMLElement; text: HTMLElement | null } {
+  const card = createCardEl(null, def, { size: 'md' });
+  card.style.setProperty('--w', `${size}px`);
+  card.style.width = `${size}px`;
+  updateOverlays(card, def, { stats });
+  card.append(h('div', { class: 'pv-sheen' }));
+  const long = def.text && textMode(def.text) === 'l';
+  const extra = [
+    long ? h('div', null, def.text!) : null,
+    def.protocols ? h('div', { class: 'pv-protocols' }, ...Object.entries(def.protocols).map(([m, d]) => h('div', null, h('b', null, `${m}: `), d))) : null,
+    ...keywordsFor(def).map((k) => h('div', { class: 'pv-kw' }, h('b', null, `${k}: `), KEYWORD_HELP[k]!)),
+  ].filter((x): x is HTMLDivElement => !!x);
+  return { card, text: extra.length ? h('div', { class: 'pv-text panel' }, ...extra) : null };
+}
+
 export class Preview {
   readonly el = h('div', { class: 'preview', 'aria-hidden': 'true' });
   enabled = true;
@@ -17,20 +33,9 @@ export class Preview {
 
   show(def: CardDef, opts: { stats?: UnitStats; side?: 'left' | 'right'; near?: { x: number; y: number; w: number; h: number; cx: number; cy: number }; above?: boolean } = {}): void {
     if (!this.enabled) return;
-    const card = createCardEl(null, def, { size: 'md' });
-    card.style.setProperty('--w', `${this.size}px`);
-    card.style.width = `${this.size}px`;
-    updateOverlays(card, def, { stats: opts.stats });
-    card.append(h('div', { class: 'pv-sheen' }));
+    const { card, text } = readerParts(def, this.size, opts.stats);
     this.tilt(null);
-    // Only what the card itself can't show: text too long for its panel, Protocols, keyword meanings
-    const long = def.text && textMode(def.text) === 'l';
-    const extra = [
-      long ? h('div', null, def.text!) : null,
-      def.protocols ? h('div', { class: 'pv-protocols' }, ...Object.entries(def.protocols).map(([m, d]) => h('div', null, h('b', null, `${m}: `), d))) : null,
-      ...keywordsFor(def).map((k) => h('div', { class: 'pv-kw' }, h('b', null, `${k}: `), KEYWORD_HELP[k]!)),
-    ].filter((x): x is HTMLDivElement => !!x);
-    this.el.replaceChildren(card, ...(extra.length ? [h('div', { class: 'pv-text panel' }, ...extra)] : []));
+    this.el.replaceChildren(card, ...(text ? [text] : []));
     this.el.classList.toggle('right', opts.side === 'right');
     this.el.classList.toggle('near', !!opts.near);
     this.el.classList.toggle('from-hand', !!opts.above);

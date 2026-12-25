@@ -11,6 +11,7 @@ import { createCardEl, updateOverlays } from '../render/card';
 import { h, toast } from './dom';
 import { backdrop } from './menu-kit';
 import { openModal } from './modals';
+import { readable } from './reader';
 import { Preview } from './preview';
 
 type Filter = 'all' | 'BattleUnit' | 'Equipment' | 'Power' | 'resource';
@@ -141,12 +142,12 @@ export class DeckBuilder {
       const list = d.deck === 'battle' ? this.deck.battle : this.deck.resource;
       const n = list[d.id] ?? 0;
       const block = ro ? 'Starter decks are read-only — Duplicate to edit' : !d.enabled ? 'Not enabled yet (no art or still being tuned)' : canAdd(this.defs, rules, this.deck, d.id);
-      const card = createCardEl(null, d, { size: 'sm' });
+      const card = createCardEl(null, d, { size: 'md' });
       updateOverlays(card, d);
-      card.style.setProperty('--w', '128px');
-      card.style.width = '128px';
+      card.style.setProperty('--w', '186px');
+      card.style.width = '186px';
       const tile = h('button', {
-        class: `db-tile${block ? ' blocked' : ''}${n ? ' in-deck' : ''}${!d.enabled ? ' disabled-card' : ''}`,
+        class: `db-tile${block && !ro ? ' blocked' : ''}${n ? ' in-deck' : ''}${!d.enabled ? ' disabled-card' : ''}`,
         role: 'listitem',
         title: block ?? 'Click to add · right-click or Shift+click to remove',
         'aria-label': `${d.name}${n ? `, ${n} in deck` : ''}`,
@@ -157,7 +158,7 @@ export class DeckBuilder {
         onfocus: () => this.preview.show(d, { side: 'right' }),
         onblur: () => this.preview.hide(),
       }, card, n ? h('span', { class: 'db-count' }, `×${n}`) : null);
-      return tile;
+      return readable(tile, { read: () => ({ def: d }), noRightClick: true });
     }));
   }
 

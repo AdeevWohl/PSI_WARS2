@@ -7,6 +7,7 @@ import type { Cost, GameView } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { costPips, createCardEl, pipEl, richText, updateOverlays } from '../render/card';
 import { h } from './dom';
+import { readable } from './reader';
 
 export interface Move {
   equip: string;
@@ -66,13 +67,14 @@ export function choicePanel(view: GameView, c: TableChoice, hooks: PanelHooks): 
   const row = (uid: string, name: string, sub: string | null, ...right: (Node | null)[]) => {
     const def = view.defs[view.cards[uid]?.cardId ?? ''];
     const art = def && artUrl(def.art, 'sm');
-    return h('button', {
+    const el = h('button', {
       class: 'pick-row', onclick: () => hooks.pick(uid), onpointerenter: () => hooks.point(uid), onpointerleave: () => hooks.point(null),
       onfocus: () => hooks.point(uid), onblur: () => hooks.point(null),
     },
     h('span', { class: 'pr-art', style: art ? { backgroundImage: `url(${art})` } : undefined }),
     h('span', { class: 'pr-text' }, h('b', null, name), sub ? h('small', null, sub) : null),
     h('span', { class: 'pr-right' }, ...right));
+    return readable(el, { read: () => (def ? { def, stats: view.unitStats[uid] } : null) });
   };
   const step = (n: number, text: string, state: 'done' | 'now' | 'later') => h('li', { class: state, 'aria-current': state === 'now' ? 'step' : undefined }, h('i', null, state === 'done' ? '✓' : String(n)), h('span', null, text));
 

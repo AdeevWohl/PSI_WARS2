@@ -44,7 +44,7 @@ New players: **How to Play → Start the tutorial** is a guided game against an 
 | Play a card, pick an attacker, blocker or target | Click or tap it, or drag it where it goes | **Tab** or the arrow keys to reach a card, then **Enter** |
 | Main action (Go to Battle, Attack, Confirm, Pass…) | The highlighted button in the action box (bottom right) | **Space** or **Enter** |
 | Cancel a half-made choice | Click the selected card again, or **Cancel** | **Esc** |
-| Read a card in full | Hover over it (or focus it with the keyboard) | **Tab** to it |
+| Read a card in full | Hover over it, or hold it down (or right-click) for the largest size. This works in every card list too, and never picks the card | **Tab** to it |
 | Skip the current animation | Click anywhere | **Space**, **Enter** or **Esc** |
 | Rules, settings, export log, concede, quit | **☰ Menu** (top right) | **Tab** to the Menu button |
 

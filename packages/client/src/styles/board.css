@@ -4,7 +4,7 @@
   --plate: linear-gradient(180deg, #33363d 0%, #23262c 12%, #191b20 88%, #101115 100%); --plate-edge: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.8), 0 0 0 1px #0a0b0d, 0 6px 16px rgba(0, 0, 0, 0.55); }
 /* Everything that opens over the table is the same alloy as the table's fittings */
 :root:not([data-contrast='high']) .game-screen { --panel: #1a1c21; --panel-solid: #1a1c21; --line: #2c3038; --line-bright: #4d525d; --text-dim: #b4b8c1; --text-faint: #8d929c; }
-.game-screen * { scrollbar-width: thin; scrollbar-color: #4d525d transparent; }
+:is(.game-screen, .screen, .modal) :is(*) { scrollbar-width: thin; scrollbar-color: #4d525d transparent; }
 .game-screen .btn { background: linear-gradient(180deg, #3b3f48, #24272d); border-color: #08090b; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 6px rgba(0, 0, 0, 0.5); }
 .game-screen .btn:hover:not(:disabled) { background: linear-gradient(180deg, #4a4f5a, #2d3138); border-color: #08090b; }
 .game-screen .btn.primary { background: linear-gradient(180deg, #e2c88d, #8f6d35); color: #171107; font-weight: 700; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 8px rgba(0, 0, 0, 0.6); }
@@ -416,11 +416,6 @@
 .area:has(.in-air), .my-row:has(.in-air), .opp-row:has(.in-air) { z-index: 5; position: relative; }
 .field:has(.in-air) { overflow: visible !important; }
 .card.lunge::after, .card.in-air::after { opacity: 0; }
-
-/* Discard pile, laid out to be read */
-.modal.discard-viewer { width: 1640px; max-width: 1640px; max-height: 1000px; }
-.discard-viewer .choice-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
-.discard-viewer .choice-grid .card { --w: 236px; width: 236px; }
 
 /* ===== The table under the hand ===== */
 /* A card in the hand grows where it is: the large copy rises from the fan and stands on the near edge */
