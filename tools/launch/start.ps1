@@ -102,7 +102,7 @@ if ($Online) {
   Say "   $link" 'Yellow'
   Say ''
   Say '   (It is already copied - just paste it in a message.)' 'Green'
-  Say '   Then: Host Game -> Copy invite link -> send it.' 'Green'
+  Say '   Better still: Play a friend -> Create room -> Copy invite link, and send that.' 'Green'
 } else {
   Say '   The game is running at:' 'Green'
   Say ''
