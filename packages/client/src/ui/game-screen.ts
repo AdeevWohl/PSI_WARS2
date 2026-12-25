@@ -6,7 +6,7 @@ import { PowerFx } from '../anim/power-fx';
 import { Presenter, type BatchStart } from '../anim/present';
 import { EASE, Timeline } from '../anim/timeline';
 import { flipFrom, toStage } from '../anim/flip';
-import { Reel } from '../anim/reel';
+import { Reel, SEEN_FIRST } from '../anim/reel';
 import { rules } from '../data';
 import { Board, SEAT_COLORS, type CardCtx } from '../render/board';
 import { renderBreakdown } from '../render/breakdown';
@@ -16,6 +16,7 @@ import { onSettings, settings, speedFactor } from '../settings';
 import type { Arena } from '../battle3d/arena';
 import type { GameSource } from '../game/source';
 import { Controller } from './controller';
+import { choicePanel } from './choice-panel';
 import { DragManager } from './drag';
 import { Aim, type AimKind } from './arrows';
 import { h, toast, whose } from './dom';
@@ -231,8 +232,10 @@ export class GameScreen {
         if (this.aim.on) this.aim.hide();
         return;
       }
+      // Over the panel that lists the choices there is nothing to aim at
+      if ((e.target as Element).closest('.pick-panel, .dock')) return this.aim.hide();
       const over = (e.target as Element).closest('.card.target, .socket.open') as HTMLElement | null;
-      this.drawAim(from, e.clientX, e.clientY, over, 'block');
+      this.drawAim(from, e.clientX, e.clientY, over, this.controller.aimingKind);
     });
     // A staged spell can target a Lab: click anywhere on that player's area (not on a card).
     this.el.addEventListener('click', (e) => {
@@ -302,6 +305,33 @@ export class GameScreen {
     } else if (!this.tl.instant) {
       this.tl.animate(stage, [{ transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 180, easing: EASE.outCubic });
     }
+  }
+
+  // ---------- choices on the table ----------
+
+  private choiceEl: HTMLElement | null = null;
+
+  /** Moving Equipment or picking a unit: the options light up on the table, the panel spells them out. */
+  private renderChoice(view: GameView): void {
+    const c = this.curtainFor === null ? this.controller.choice() : null;
+    this.el.classList.toggle('choosing', !!c);
+    const key = c ? `${view.commandCount}:${c.title}:${c.picked ?? ''}` : '';
+    if ((this.choiceEl?.dataset.key ?? '') === key) return;
+    const old = this.choiceEl;
+    this.choiceEl = null;
+    old?.remove();
+    if (!this.controller.aiming) this.aim.hide();
+    if (!c) return;
+    const panel = choicePanel(view, c, {
+      pick: (uid) => this.controller.pick(uid),
+      point: (uid) => {
+        for (const el of this.board.elements().values()) el.classList.toggle('pointed', !!uid && el.dataset.uid === uid);
+      },
+    });
+    panel.dataset.key = key;
+    this.el.appendChild(panel);
+    this.choiceEl = panel;
+    if (!old && !this.tl.instant) this.tl.animate(panel, [{ opacity: 0, transform: 'translateX(40px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE.outQuint });
   }
 
   /** True while a batch of events is still animating. */
@@ -426,7 +456,7 @@ export class GameScreen {
       this.statsNow = prevView.unitStats;
       this.reel = new Reel(prevView, final, visible);
       // The first event is already happening; a death is shown before the card goes
-      this.shown = visible[0]!.type === 'UnitDestroyed' ? -1 : 0;
+      this.shown = SEEN_FIRST.has(visible[0]!.type) ? -1 : 0;
     }
     this.render();
     const played = this.presenter.play(visible, start, this.lastView!, viewer);
@@ -535,6 +565,11 @@ export class GameScreen {
 
   private lastView: GameView | null = null;
 
+  /** The game as the table shows it right now: never ahead of what is still being played out. */
+  private tableView(): GameView {
+    return this.reel ? this.reel.at(this.shown) : this.lastView ?? this.source.view(this.viewer);
+  }
+
   /** The table after the update now playing, or the newest one. */
   private viewNow(viewer: Seat | null): GameView {
     return this.now && this.now.viewer === viewer ? this.now : this.source.view(viewer);
@@ -554,6 +589,7 @@ export class GameScreen {
     this.board.render(shown);
     this.decorateExtras(shown);
     this.renderSpellStage(view);
+    this.renderChoice(view);
     this.renderSide(shown, legal);
     this.board.root.toggleAttribute('inert', curtained);
     this.syncTimer(view, legal);
@@ -879,9 +915,8 @@ export class GameScreen {
       const hint = this.controller.note() ? '' : this.controller.hint();
       if (title) kids.push(h('div', { class: 'prompt-label' }, title));
       if (hint) kids.push(h('div', { class: 'prompt-hint' }, hint));
-      const acts = (legal as { activations?: { uid: string; ability: string; label: string }[] }).activations ?? [];
       // Nothing on the table or in hand left to do: the button asks for itself
-      const idle = !acts.length && !this.board.root.querySelector('.card.selectable, .card.target');
+      const idle = !this.board.root.querySelector('.card.selectable, .card.target, .card.ability-ready');
       const btns = this.controller.buttons().map((b) => {
         const fresh = b.primary && b.label !== this.mainLabel;
         if (b.primary) this.mainLabel = b.label;
@@ -894,10 +929,6 @@ export class GameScreen {
         }, h('span', { class: fresh ? 'btn-label swap' : 'btn-label' }, b.label), b.key ? h('kbd', null, b.key) : null);
       });
       if (btns.length) kids.push(h('div', { class: 'prompt-actions' }, ...btns));
-      if (acts.length) {
-        kids.push(h('div', { class: 'prompt-actions abilities', 'aria-label': 'Activated abilities' },
-          ...acts.map((a) => h('button', { class: 'btn small', title: a.label, onclick: () => this.controller.activate(a.uid, a.ability) }, `${view.defs[view.cards[a.uid]?.cardId ?? '']?.name ?? 'Ability'}: ${a.label}`))));
-      }
     } else if (view.prompt && view.prompt.seat !== view.viewer) {
       const s = view.prompt.seat;
       kids.push(h('div', { class: 'waiting', style: { '--seat-color': SEAT_COLORS[s] } as any }, h('span', { class: 'dot' }), `Waiting for ${this.nameOf(s)}…`));
@@ -951,11 +982,11 @@ export class GameScreen {
   /** The full card opens beside the one under the pointer, after a moment's rest on it. */
   private hover(ctx: CardCtx | null, el?: HTMLElement): void {
     clearTimeout(this.hoverTimer);
-    const busy = () => this.curtainFor !== null || this.drag.active || !!this.controller.aiming;
+    const busy = () => this.curtainFor !== null || this.drag.active || !!this.controller.aiming || this.controller.menuOpen;
     if (!ctx || !el || busy()) return this.preview.hide();
     const open = () => {
       if (busy() || !el.isConnected) return this.preview.hide();
-      const view = this.lastView ?? this.source.view(this.viewer);
+      const view = this.tableView();
       const slot = ctx.zone === 'hand' ? el.closest('.hand-slot') : null;
       this.preview.show(ctx.def, { stats: view.unitStats[ctx.uid], near: toStage((slot ?? el).getBoundingClientRect()), above: !!slot });
     };
@@ -964,7 +995,7 @@ export class GameScreen {
   }
 
   private openDiscard(seat: Seat): void {
-    const view = this.source.view(this.viewer);
+    const view = this.tableView();
     const p = view.players[seat]!;
     const cards = [...p.discard].reverse().map((u) => {
       const def = view.defs[view.cards[u]!.cardId]!;

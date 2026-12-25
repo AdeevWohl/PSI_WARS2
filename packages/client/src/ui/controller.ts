@@ -7,8 +7,10 @@ import type { Command, Seat } from '@psi-wars/shared';
 import { aimStyle } from '../anim/spell-fx';
 import { defaultCommandFor, type GameView, type LegalView, type PlayOption } from '@psi-wars/engine';
 import type { CardCtx } from '../render/board';
+import { costPips, pipEl, richText } from '../render/card';
 import { settings } from '../settings';
-import { h, toast } from './dom';
+import { changeChip, moveCost, type TableChoice } from './choice-panel';
+import { h, svg, toast } from './dom';
 import { openModal, pickPayment, promptModal, type ModalHandle } from './modals';
 
 type Mode =
@@ -38,6 +40,8 @@ export interface ActionButton {
   /** What the big button does, for its colour. */
   tone?: 'attack' | 'block' | 'quiet';
 }
+
+const BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5 4 13.6h6.1L8.6 22.5 20 9.4h-7z"/></svg>';
 
 const SEAT_COLORS = ['#4fd1ff', '#ff8a4c', '#c77dff', '#5ee6a8'];
 
@@ -93,7 +97,116 @@ export class Controller {
           if (rep && ![...this.blockSel.values()].includes(rep)) this.blockSel.set(atk, rep);
         }
       }
-      if (legal) this.modal = promptModal(this.host, view, legal, (choice) => this.answerModal(choice), this.names);
+      this.onTable = !!legal && this.fitsTable(view, legal);
+      if (this.onTable) {
+        // Only one Equipment can move: straight to who gets it
+        const gear = new Set(this.choice()?.moves.map((m) => m.equip));
+        if (gear.size === 1) this.gear = [...gear][0]!;
+      } else if (legal) this.modal = promptModal(this.host, view, legal, (choice) => this.answerModal(choice), this.names);
+    }
+  }
+
+  // ---------- choices made on the table ----------
+
+  /** Is the question about cards everyone can see? Then it is answered by clicking them, not in a window over them. */
+  private onTable = false;
+  /** The Equipment chosen to move, while its new unit is still to be chosen. */
+  private gear: string | null = null;
+
+  private fitsTable(view: GameView, legal: LegalView): boolean {
+    const p = legal.prompt;
+    if (p.kind !== 'decide' && p.kind !== 'chooseCard') return false;
+    const opts = (p.options ?? []).filter((o): o is string => o !== null);
+    const unit = (u: string | undefined) => !!u && view.cards[u]?.zone === 'lab';
+    const fits = (o: string) => unit(o) || (o.includes('>') && !!view.cards[o.split('>')[0]!] && unit(o.split('>')[1]));
+    // While a fight is up close its units are not within reach
+    return opts.length > 0 && opts.every(fits) && !this.host.querySelector('.battle-stage');
+  }
+
+  choice(): TableChoice | null {
+    const la = this.legal;
+    const v = this.view;
+    if (!la || !v) return null;
+    const m = this.mode;
+    if (m.k === 'moveEquip') {
+      return { kind: 'move', title: 'Move Equipment', text: '', source: null, moves: m.to.map((to) => ({ equip: m.equip, to })), units: [], labels: {}, picked: m.equip, decline: { label: 'Cancel', run: () => this.cancel() }, back: null };
+    }
+    if (!this.onTable || m.k !== 'none') return null;
+    const p = la.prompt;
+    const info = (p.info ?? {}) as Record<string, any>;
+    const opts = (p.options ?? []).filter((o): o is string => o !== null);
+    const moves = opts.filter((o) => o.includes('>')).map((o) => ({ equip: o.split('>')[0]!, to: o.split('>')[1]!, token: o }));
+    const source = (info.uid ?? info.source ?? null) as string | null;
+    const decline = (p.options ?? []).includes(null) ? { label: String(info.noneLabel ?? 'Decline'), run: () => this.answerModal(null) } : null;
+    if (moves.length) {
+      const many = new Set(moves.map((x) => x.equip)).size > 1;
+      return {
+        kind: 'move', title: source && v.cards[source] ? v.defs[v.cards[source]!.cardId]!.name : 'Move Equipment', text: (source && v.defs[v.cards[source]?.cardId ?? '']?.text) || 'You may move one Equipment to another of your units.',
+        source, moves, units: [], labels: {}, picked: this.gear, decline, back: this.gear && many ? () => this.takeGear(null) : null,
+      };
+    }
+    // "Warend Reaper: you may Cannibalize…": who asks is the title, the question goes under it
+    const cut = p.label.indexOf(': ');
+    const [title, ask] = cut > 0 ? [p.label.slice(0, cut), p.label.slice(cut + 2)] : [p.label, ''];
+    const text = [ask && ask[0]!.toUpperCase() + ask.slice(1), String(info.text ?? '')].filter(Boolean).join('. ');
+    return { kind: 'unit', title, text, source, moves: [], units: opts, labels: (info.labels ?? {}) as Record<string, string>, picked: null, decline, back: null };
+  }
+
+  private takeGear(uid: string | null): void {
+    this.gear = uid;
+    this.rerender();
+  }
+
+  /** A card on the table (or its row in the panel) was chosen. */
+  pick(uid: string): void {
+    const c = this.choice();
+    const v = this.view;
+    if (!c || !v) return;
+    if (c.kind === 'unit') {
+      if (c.units.includes(uid)) this.answerModal(uid);
+      return;
+    }
+    // A unit and the Equipment on it count as one thing to click
+    const unit = v.cards[uid]?.attachedTo ?? uid;
+    const worn = v.cards[unit]?.equipment ?? null;
+    const mv = c.picked ? c.moves.find((m) => m.equip === c.picked && m.to === unit) : undefined;
+    if (mv) {
+      if (mv.token) this.answerModal(mv.token);
+      else {
+        this.mode = { k: 'none' };
+        void this.send({ type: 'MoveEquipment', equip: mv.equip, to: mv.to });
+      }
+      return;
+    }
+    if (worn && this.mode.k === 'none' && c.moves.some((m) => m.equip === worn)) this.takeGear(worn === c.picked && c.back ? null : worn);
+  }
+
+  private decorateChoice(el: HTMLElement, ctx: CardCtx, c: TableChoice): void {
+    const v = this.view!;
+    if (!['lab', 'battle', 'equip'].includes(ctx.zone)) return;
+    const add = (...cls: string[]) => el.classList.add(...cls);
+    if (c.kind === 'unit') return c.units.includes(ctx.uid) ? add('target', 'interactive') : add('aside');
+    const unit = ctx.zone === 'equip' ? v.cards[ctx.uid]?.attachedTo ?? '' : ctx.uid;
+    const worn = v.cards[unit]?.equipment ?? null;
+    const canMove = !!worn && c.moves.some((m) => m.equip === worn);
+    if (!c.picked) {
+      if (canMove) add('interactive', ctx.zone === 'equip' ? 'target' : 'holder');
+      else add('aside');
+      return;
+    }
+    if (worn === c.picked) {
+      add('selected', 'giver');
+      if (c.back) add('interactive');
+      const chip = ctx.zone === 'equip' ? null : changeChip(v, c.picked, unit, -1);
+      if (chip) el.append(chip);
+    } else if (c.moves.some((m) => m.equip === c.picked && m.to === unit)) {
+      add('target', 'interactive');
+      const chip = changeChip(v, c.picked, unit, 1);
+      if (chip) el.append(chip);
+    } else {
+      add('aside');
+      if (canMove && this.mode.k === 'none') add('interactive');
+      if (ctx.owner === this.legal!.seat && ctx.zone !== 'equip') el.append(h('span', { class: 'pick-chip no' }, worn ? 'Already equipped' : 'Can’t carry it'));
     }
   }
 
@@ -113,6 +226,8 @@ export class Controller {
     this.attackTarget = null;
     this.modal?.close();
     this.modal = null;
+    this.gear = null;
+    this.onTable = false;
     this.closePopover();
   }
 
@@ -143,7 +258,17 @@ export class Controller {
 
   /** The unit waiting for an attacker to be chosen (its arrow follows the pointer). */
   get aiming(): string | null {
-    return this.pendingBlocker;
+    return this.pendingBlocker ?? this.choice()?.picked ?? null;
+  }
+
+  /** What an arrow from the card you picked would do. */
+  get aimingKind(): 'block' | 'gear' {
+    return this.pendingBlocker ? 'block' : 'gear';
+  }
+
+  /** A small menu is open on a card. */
+  get menuOpen(): boolean {
+    return !!this.popover;
   }
 
   blocking(): boolean {
@@ -204,10 +329,51 @@ export class Controller {
     return this.queue;
   }
 
-  /** v0.4 activated abilities (Fabricator Drone, Scrap Harvester, Suture Architect, Loquidor Stalker). */
-  activate(uid: string, ability: string): void {
-    void this.send({ type: 'Activate', uid, ability });
+  /** Units with an ability to use right now (Fabricator Drone, Scrap Harvester, Suture Architect, Loquidor Stalker). */
+  private ability(uid: string) {
+    return this.mode.k === 'none' ? this.legal?.activations.find((a) => a.uid === uid) : undefined;
   }
+
+  /** Clicking such a unit opens a small menu on it: what the ability does, and a button to use it. */
+  private openAbility(uid: string): void {
+    const a = this.ability(uid);
+    const v = this.view!;
+    if (!a) return;
+    const def = v.defs[v.cards[uid]!.cardId]!;
+    const pips = costPips(a.cost ?? undefined);
+    this.openMenu(uid, `${def.name}: use its ability?`,
+      h('h3', null, svg(BOLT), def.name),
+      h('p', null, ...richText(def.text)),
+      h('div', { class: 'ap-acts' },
+        h('button', { class: 'btn primary', onclick: () => { this.closePopover(); void this.send({ type: 'Activate', uid, ability: a.ability }); } }, 'Use ability', pips.length ? h('span', { class: 'pr-cost lf-pips row' }, ...pips.map(pipEl)) : null),
+        h('button', { class: 'btn ghost', onclick: () => this.closePopover() }, 'Not now')));
+  }
+
+  /** A small menu standing on a card. */
+  private openMenu(uid: string, label: string, ...kids: Node[]): void {
+    const el = this.host.querySelector<HTMLElement>(`.slot .card[data-uid="${CSS.escape(uid)}"]`);
+    // The press that closed the menu was on its own card: that closes it, no more
+    if (!el || (this.closed.uid === uid && performance.now() - this.closed.at < 500)) return;
+    this.closePopover();
+    const pop = h('div', { class: 'popover panel ability-pop', role: 'dialog', 'aria-label': label }, ...kids);
+    const stage = this.host.getBoundingClientRect();
+    const scale = stage.width / 1920;
+    const r = el.getBoundingClientRect();
+    pop.style.left = `${Math.min(1700, Math.max(220, (r.left + r.width / 2 - stage.left) / scale))}px`;
+    pop.style.top = `${(r.top - stage.top) / scale - 16}px`;
+    this.host.appendChild(pop);
+    this.popover = pop;
+    this.closed = { uid, at: -1e9 };
+    document.addEventListener('pointerdown', this.pressOutside, true);
+    pop.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  private closed = { uid: '', at: -1e9 };
+  private pressOutside = (e: Event): void => {
+    if (this.popover?.contains(e.target as Node)) return;
+    this.closed.at = performance.now();
+    this.closePopover();
+  };
 
   private answerModal(choice: unknown): void {
     const p = this.legal?.prompt;
@@ -228,6 +394,9 @@ export class Controller {
     const la = this.legal;
     const v = this.view!;
     el.removeAttribute('title');
+    for (const x of el.querySelectorAll(':scope > .pick-chip, :scope > .ability-badge')) x.remove();
+    const choice = this.choice();
+    if (choice) return this.decorateChoice(el, ctx, choice);
     if (!la) {
       if (ctx.zone === 'hand') el.classList.add('interactive');
       return;
@@ -238,6 +407,9 @@ export class Controller {
 
     if (ctx.zone === 'hand' && mine) {
       const play = la.plays.find((p) => p.uid === ctx.uid);
+      const price = (c: Parameters<typeof costPips>[0]) => costPips(c).reduce((n, p) => n + p.n, 0);
+      const less = play?.cost ? price(ctx.def.cost) - price(play.cost) : 0;
+      if (less > 0) el.append(h('span', { class: 'pick-chip gain cheaper' }, `Costs ${less} less`));
       if (m.k === 'target' && m.play.uid === ctx.uid) el.classList.add('selected', 'interactive');
       else if (play && m.k === 'none') el.classList.add('interactive', 'selectable');
       else {
@@ -259,9 +431,10 @@ export class Controller {
       }
       return;
     }
-    if (m.k === 'moveEquip') {
-      if (m.to.includes(ctx.uid)) el.classList.add('target', 'interactive');
-      if (ctx.uid === m.equip) el.classList.add('selected');
+    if ((ctx.zone === 'lab' || ctx.zone === 'battle') && this.ability(ctx.uid)) {
+      el.classList.add('interactive', 'ability-ready');
+      el.title = 'Has an ability to use: click it';
+      el.append(h('span', { class: 'ability-badge', 'aria-hidden': 'true' }, svg(BOLT)));
       return;
     }
     if (m.k === 'stack' && mine && (ctx.zone === 'lab' || ctx.zone === 'battle')) {
@@ -273,9 +446,10 @@ export class Controller {
       return;
     }
 
-    if (ctx.zone === 'equip' && mine && (la.moveEquipment.some((x) => x.equip === ctx.uid) || la.discardEquipment.includes(ctx.uid))) {
-      el.classList.add('interactive', 'selectable');
-      el.title = 'Move or discard this Equipment';
+    if (this.wornBy(ctx)) {
+      el.classList.add('interactive');
+      if (ctx.zone === 'equip') el.classList.add('selectable');
+      el.title = 'Move or discard its Equipment';
       return;
     }
 
@@ -307,11 +481,12 @@ export class Controller {
 
   // ---------- clicks ----------
 
-  async click(ctx: CardCtx, ev: MouseEvent): Promise<void> {
+  async click(ctx: CardCtx, _ev?: MouseEvent): Promise<void> {
     const la = this.legal;
     if (!la) return;
     const m = this.mode;
     const mine = ctx.owner === la.seat;
+    if (this.choice()) return this.pick(ctx.uid);
 
     if (ctx.zone === 'hand' && mine) {
       if (m.k === 'target' && m.play.uid === ctx.uid) return this.cancel();
@@ -335,13 +510,7 @@ export class Controller {
       }
       return;
     }
-    if (m.k === 'moveEquip') {
-      if (m.to.includes(ctx.uid)) {
-        this.mode = { k: 'none' };
-        return this.send({ type: 'MoveEquipment', equip: m.equip, to: ctx.uid });
-      }
-      return;
-    }
+    if ((ctx.zone === 'lab' || ctx.zone === 'battle') && this.ability(ctx.uid)) return this.openAbility(ctx.uid);
     if (m.k === 'stack' && mine) {
       const unstack = la.unstacks.find((u) => this.sameFighter(u, ctx.uid));
       if (!m.first && unstack) {
@@ -365,12 +534,9 @@ export class Controller {
       return;
     }
 
-    if (ctx.zone === 'equip' && mine) {
-      const mv = la.moveEquipment.find((x) => x.equip === ctx.uid);
-      const canDiscard = la.discardEquipment.includes(ctx.uid);
-      if (mv || canDiscard) this.openEquipMenu(ev, ctx.uid, mv?.to ?? null, canDiscard);
-      return;
-    }
+    const worn = this.wornBy(ctx);
+    if (worn) return this.openEquipMenu(worn, this.view!.cards[worn]!.attachedTo ?? ctx.uid);
+    if (ctx.zone === 'equip') return;
 
     const k = la.prompt.kind;
     if (k === 'declareAttackers' && mine) {
@@ -433,25 +599,29 @@ export class Controller {
     return this.answered;
   }
 
-  private openEquipMenu(ev: MouseEvent, equip: string, to: string[] | null, canDiscard: boolean): void {
-    this.closePopover();
-    const stageRect = this.host.getBoundingClientRect();
-    const scale = stageRect.width / 1920;
-    const pop = h(
-      'div',
-      { class: 'popover panel', role: 'menu' },
-      to ? h('button', { class: 'btn small', role: 'menuitem', onclick: () => { this.closePopover(); this.mode = { k: 'moveEquip', equip, to }; this.rerender(); } }, 'Move to another unit…') : null,
-      canDiscard ? h('button', { class: 'btn small danger', role: 'menuitem', onclick: () => { this.closePopover(); void this.send({ type: 'DiscardEquipment', equip }); } }, 'Discard') : null,
-      h('button', { class: 'btn small ghost', role: 'menuitem', onclick: () => this.closePopover() }, 'Cancel'),
-    );
-    pop.style.left = `${(ev.clientX - stageRect.left) / scale}px`;
-    pop.style.top = `${(ev.clientY - stageRect.top) / scale}px`;
-    this.host.appendChild(pop);
-    this.popover = pop;
-    (pop.querySelector('button') as HTMLElement | null)?.focus({ preventScroll: true });
+  /** The Equipment a click on this card is about: itself, or what the unit wears. */
+  private wornBy(ctx: CardCtx): string | null {
+    const uid = ctx.zone === 'equip' ? ctx.uid : ctx.zone === 'lab' ? this.view!.cards[ctx.uid]?.equipment ?? null : null;
+    const la = this.legal!;
+    return uid && ctx.owner === la.seat && (la.moveEquipment.some((x) => x.equip === uid) || la.discardEquipment.includes(uid)) ? uid : null;
+  }
+
+  private openEquipMenu(equip: string, on: string): void {
+    const la = this.legal!;
+    const v = this.view!;
+    const to = la.moveEquipment.find((x) => x.equip === equip)?.to;
+    const def = v.defs[v.cards[equip]!.cardId]!;
+    this.openMenu(on, `${def.name}: move or discard?`,
+      h('h3', null, def.name),
+      h('p', null, ...richText(def.text)),
+      h('div', { class: 'ap-acts' },
+        to ? h('button', { class: 'btn primary', onclick: () => { this.closePopover(); this.mode = { k: 'moveEquip', equip, to }; this.rerender(); } }, 'Move', moveCost(v, equip)) : null,
+        la.discardEquipment.includes(equip) ? h('button', { class: 'btn danger', onclick: () => { this.closePopover(); void this.send({ type: 'DiscardEquipment', equip }); } }, 'Discard') : null,
+        h('button', { class: 'btn ghost', onclick: () => this.closePopover() }, 'Cancel')));
   }
 
   private closePopover(): void {
+    document.removeEventListener('pointerdown', this.pressOutside, true);
     this.popover?.remove();
     this.popover = null;
   }
@@ -512,6 +682,11 @@ export class Controller {
   dragSpec(ctx: CardCtx): DragSpec | null {
     const la = this.legal;
     if (!la || ctx.owner !== la.seat || this.mode.k !== 'none') return null;
+    const choice = this.choice();
+    if (choice) {
+      const to = ctx.zone === 'equip' ? choice.moves.filter((x) => x.equip === ctx.uid).map((x) => x.to) : [];
+      return to.length ? { targets: to } : null;
+    }
     const k = la.prompt.kind;
     if (ctx.zone === 'hand') {
       const play = la.plays.find((p) => p.uid === ctx.uid);
@@ -549,6 +724,11 @@ export class Controller {
   async drop(ctx: CardCtx, targetUid: string | null, targetSeat?: Seat, index?: number): Promise<boolean> {
     const la = this.legal;
     if (!la) return false;
+    const chosen = this.choice()?.moves.find((x) => x.equip === ctx.uid && x.to === targetUid);
+    if (chosen?.token) {
+      this.answerModal(chosen.token);
+      return this.queue.then(() => this.answered);
+    }
     const k = la.prompt.kind;
     if (ctx.zone === 'hand') {
       const play = la.plays.find((p) => p.uid === ctx.uid);
@@ -598,8 +778,8 @@ export class Controller {
   title(): string {
     const la = this.legal;
     if (!la || this.note() || this.staged()) return '';
+    if (this.choice()) return 'Your choice';
     if (this.mode.k === 'stack') return 'Stack units';
-    if (this.mode.k === 'moveEquip') return 'Move Equipment';
     if (this.mode.k === 'target') return this.view!.defs[this.mode.play.cardId]!.name;
     switch (la.prompt.kind) {
       case 'main': return 'Play your cards';
@@ -622,11 +802,13 @@ export class Controller {
       const where = cus ? 'Pick one of your Creation Units below' : labs ? 'Click a glowing unit, or pick a Lab below' : 'Click a glowing unit';
       return `${where}.`;
     }
-    if (m.k === 'moveEquip') return 'Choose the unit to move the Equipment to.';
+    const c = this.choice();
+    if (c) return c.kind === 'unit' || c.picked ? 'Click a glowing unit on the table.' : 'Click a glowing Equipment on the table.';
     if (m.k === 'stack') return m.first ? 'Choose the unit to stack with (one Cyborg + one non-Cyborg).' : 'Click a unit to stack, or a stack to split it.';
     const info = (la.prompt.info ?? {}) as any;
     switch (la.prompt.kind) {
       case 'main':
+        if (la.activations.length) return `Click a unit marked with a bolt to use its ability.`;
         return la.plays.length ? '' : 'Nothing you can afford this turn.';
       case 'declareAttackers':
         return la.attack!.targets.length > 1
@@ -641,6 +823,7 @@ export class Controller {
           const tn = top.target ? this.view!.defs[this.view!.cards[top.target]?.cardId ?? '']?.name : null;
           return `${this.names(top.controller)} played ${this.view!.defs[top.cardId]?.name}${tn ? ` on ${tn}` : ''}.`;
         }
+        if (la.activations.length) return `Click ${la.activations.map((a) => this.view!.defs[this.view!.cards[a.uid]!.cardId]!.name).join(' or ')} to use its ability.`;
         return la.plays.length ? '' : 'You have nothing to play.';
       }
       default:
@@ -653,7 +836,7 @@ export class Controller {
     if (!la) return [];
     const m = this.mode;
     const out: ActionButton[] = [];
-    if (m.k !== 'none' && !this.staged()) out.push({ label: 'Cancel', onClick: () => this.cancel(), key: 'Esc' });
+    if (m.k !== 'none' && m.k !== 'moveEquip' && !this.staged()) out.push({ label: 'Cancel', onClick: () => this.cancel(), key: 'Esc' });
     // Targets that are not cards on the board: a player's Lab ("lab:<seat>") or one of your
     // Creation Units (Resource Fortification). One button each (Creation Units: one per type).
     if (m.k === 'target' && m.play.targets) {
@@ -698,7 +881,7 @@ export class Controller {
         if (m.k === 'none') out.push({ label: 'Pass', primary: true, tone: 'quiet', key: 'Space', onClick: () => void this.send({ type: 'Pass' }) });
         break;
       default:
-        if (!this.modal && this.view) out.push({ label: 'Decide…', primary: true, onClick: () => { this.modal = promptModal(this.host, this.view!, la, (c) => this.answerModal(c), this.names); } });
+        if (!this.modal && this.view && !this.choice()) out.push({ label: 'Decide…', primary: true, onClick: () => { this.modal = promptModal(this.host, this.view!, la, (c) => this.answerModal(c), this.names); } });
     }
     return out;
   }
@@ -728,6 +911,10 @@ export class Controller {
   onKey(e: KeyboardEvent): boolean {
     if (this.modal) return false;
     if (e.key === 'Escape') {
+      if (this.gear && this.choice()?.back) {
+        this.takeGear(null);
+        return true;
+      }
       if (this.mode.k !== 'none' || this.popover || this.pendingBlocker) {
         this.cancel();
         return true;

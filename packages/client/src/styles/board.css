@@ -192,7 +192,7 @@
 /* Aiming */
 .aim-layer { position: absolute; inset: 0; pointer-events: none; z-index: 420; display: none; }
 .aim-layer.on { display: block; }
-.aim-layer { --aim-c: #b8bcc6; } .aim-layer.attack { --aim-c: #ff6a50; } .aim-layer.block { --aim-c: #58b4ff; } .aim-layer.stack { --aim-c: #c794ff; }
+.aim-layer { --aim-c: #b8bcc6; } .aim-layer.attack { --aim-c: #ff6a50; } .aim-layer.block { --aim-c: #58b4ff; } .aim-layer.stack { --aim-c: #c794ff; } .aim-layer.gear { --aim-c: #ffc857; }
 .aim-layer svg { position: absolute; inset: 0; width: 1920px; height: 1080px; filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.55)); }
 .aim-edge { fill: #0a0b0d; }
 .aim-body { fill: color-mix(in srgb, var(--aim-c) 78%, #000); }
@@ -237,7 +237,6 @@
 .history .breakdown { background: none; border: 0; box-shadow: none; border-bottom: 1px solid #2c3038; border-radius: 0; }
 
 .prompt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
-.prompt-actions.abilities { margin-top: 0; }
 .prompt-actions .btn { flex: 1 1 auto; font-size: calc(17px * var(--font-scale)); background: linear-gradient(180deg, #3b3f48, #24272d); border: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px #08090b, 0 3px 6px rgba(0, 0, 0, 0.5); }
 .prompt-actions .btn:hover:not(:disabled) { background: linear-gradient(180deg, #4a4f5a, #2d3138); }
 /* The one big button */
@@ -284,6 +283,60 @@
 
 /* Equipment popover */
 .popover { position: absolute; z-index: 650; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 170px; }
+
+/* A unit whose ability can be used: a bolt on its edge, and a small menu that opens on it when clicked. */
+.ability-badge { position: absolute; top: -15px; left: 50%; translate: -50% 0; z-index: 6; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #ffe9a8, #f0a820 65%, #a86a08); box-shadow: 0 0 0 2px #171107, 0 0 16px 3px rgba(255, 190, 60, 0.75); pointer-events: none; animation: ability-breath 2.2s ease-in-out infinite; }
+.ability-badge svg { width: 22px; height: 22px; fill: #2a1a02; }
+@keyframes ability-breath { 50% { scale: 1.13; box-shadow: 0 0 0 2px #171107, 0 0 24px 7px rgba(255, 190, 60, 0.9); } }
+.card.ability-ready .overlays { box-shadow: inset 0 0 0 3px var(--gold); border-radius: inherit; }
+:root[data-glow='off'] .ability-badge, .game-screen.still .ability-badge { animation: none; }
+.ability-pop { translate: -50% -100%; width: 390px; padding: 16px 18px; gap: 10px; border: 2px solid var(--gold); background: #14171f; box-shadow: 0 0 34px rgba(255, 190, 60, 0.35), 0 18px 40px rgba(0, 0, 0, 0.7); animation: pop-up 180ms var(--ease-out-cubic); transform-origin: 50% 100%; }
+.ability-pop::after { content: ''; position: absolute; left: 50%; bottom: -11px; width: 18px; height: 18px; translate: -50% 0; rotate: 45deg; background: #14171f; border: solid var(--gold); border-width: 0 2px 2px 0; }
+.ability-pop h3 { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 calc(21px * var(--font-scale))/1.1 var(--font-display); }
+.ability-pop h3 svg { width: 22px; height: 22px; fill: var(--gold); flex: none; }
+.ability-pop p { margin: 0; font-size: calc(17px * var(--font-scale)); line-height: 1.4; color: #e3e6ec; }
+.ap-acts { display: flex; gap: 8px; }
+.ap-acts .btn { font-size: calc(17px * var(--font-scale)); display: flex; align-items: center; justify-content: center; gap: 8px; }
+.ap-acts .btn.primary { flex: 1; }
+@keyframes pop-up { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
+
+/* Choices made on the table: what can be chosen lights up, the rest steps back, the panel says what to do. */
+.card.aside { filter: saturate(0.35) brightness(0.5); }
+.choosing .slot .card.equip.target { z-index: 2; filter: none; transform: translateY(12px) scale(1.06); }
+.choosing .slot .card.equip.selected { z-index: 2; filter: none; transform: translateY(16px) scale(1.1); }
+.choosing .card.giver .overlays { box-shadow: inset 0 0 0 3px #fff; border-radius: inherit; }
+.choosing .card.pointed { transform: translateY(-10px) scale(1.05); z-index: 5; }
+.choosing .card.equip.pointed { transform: translateY(18px) scale(1.14); }
+.card.pointed .overlays { box-shadow: inset 0 0 0 4px #fff, 0 0 26px 8px rgba(255, 200, 87, 0.8); border-radius: inherit; animation: none; }
+.pick-chip { position: absolute; left: 50%; top: -14px; translate: -50% 0; z-index: 7; padding: 3px 9px; border-radius: 9px; white-space: nowrap; pointer-events: none; font: 700 calc(16px * var(--font-scale))/1.25 var(--font-ui); color: #fff; background: #17191e; box-shadow: 0 0 0 2px #08090b, 0 4px 10px rgba(0, 0, 0, 0.6); }
+.pick-chip.gain, .pr-change.gain { --c: #6ff09a; } .pick-chip.loss, .pr-change.loss { --c: #ff8f80; }
+.pick-chip b, .pr-change b { color: var(--c, #fff); font-size: 1.15em; }
+.pick-chip.gain { box-shadow: 0 0 0 2px #2c9a55, 0 4px 10px rgba(0, 0, 0, 0.6); }
+.pick-chip.loss { box-shadow: 0 0 0 2px #a83c30, 0 4px 10px rgba(0, 0, 0, 0.6); }
+.pick-chip.no { top: 42%; font-size: calc(13px * var(--font-scale)); color: #c9ccd4; background: rgba(10, 11, 14, 0.88); }
+.pick-chip.cheaper { top: -16px; color: #6ff09a; }
+.pick-panel { position: absolute; right: 24px; top: 74px; width: 400px; max-height: 640px; z-index: 48; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 2px solid var(--gold); border-radius: 16px; background: #14171f; box-shadow: 0 0 34px rgba(255, 190, 60, 0.28), 0 20px 50px rgba(0, 0, 0, 0.7); }
+.pick-head { display: flex; gap: 14px; align-items: center; }
+.pick-head .card { width: var(--w); flex: none; }
+.pick-head h3 { margin: 0; font: 700 calc(24px * var(--font-scale))/1.15 var(--font-display); }
+.pick-head p { margin: 4px 0 0; font-size: calc(16px * var(--font-scale)); line-height: 1.35; color: #c9ccd4; }
+.pick-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: calc(17px * var(--font-scale)); }
+.pick-steps li { display: flex; align-items: center; gap: 10px; color: #8d929d; }
+.pick-steps li i { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font: 700 15px var(--font-ui); background: #2b2f38; }
+.pick-steps li.now { color: #fff; font-weight: 700; } .pick-steps li.now i { background: var(--gold); color: #171107; }
+.pick-steps li.done { color: #6ff09a; } .pick-steps li.done i { background: #1f6b3b; color: #fff; }
+.pick-rows { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; margin: 0 -6px; padding: 2px 6px; }
+.pick-row { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 0; border-radius: 10px; color: #fff; background: #232730; text-align: left; cursor: pointer; font: 600 calc(16px * var(--font-scale))/1.2 var(--font-ui); }
+.pick-row:hover, .pick-row:focus-visible { background: #343a47; box-shadow: 0 0 0 2px var(--gold); outline: none; }
+.pr-art { flex: none; width: 46px; height: 46px; border-radius: 7px; background: #0c0e12 50% 28% / cover; }
+.pr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-text small { font-size: calc(14px * var(--font-scale)); font-weight: 500; color: #aab0bc; }
+.pr-right { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; white-space: nowrap; }
+/* (symbols on a card are sized by the card; here there is none) */
+.pr-cost { display: inline-flex; align-items: center; gap: 4px; } .pr-cost.lf-pips.row { gap: 4px; } .pr-cost .lf-pip { gap: 3px; } .pr-cost.lf-pips.row .cu-sym { font-size: 21px; } .pr-cost.lf-pips.row .lf-n { font-size: 15px; min-width: 14px; padding: 0 3px; border-radius: 4px; }
+.pr-cost.free { font-size: calc(14px * var(--font-scale)); color: #aab0bc; }
+.pick-cost { display: flex; align-items: center; justify-content: space-between; font-size: calc(16px * var(--font-scale)); color: #c9ccd4; }
+.pick-acts { display: flex; gap: 8px; } .pick-acts .btn { flex: 1; font-size: calc(16px * var(--font-scale)); }
 
 /* Hot-seat curtain */
 .curtain { position: absolute; inset: 0; z-index: 800; display: grid; place-items: center; background: rgba(3, 6, 12, 0.92); }

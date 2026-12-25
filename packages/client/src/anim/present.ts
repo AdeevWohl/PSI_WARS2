@@ -22,6 +22,7 @@ import { DIE_COLOR } from '../render/dice';
 import { h, whose } from '../ui/dom';
 import { Die3D } from './dice3d';
 import { flipFace, flipFrom, snap, toStage, type Snap } from './flip';
+import { SEEN_FIRST } from './reel';
 import type { Fx } from './fx';
 import { DUR, EASE, gearOn, HOLD, HUNG, type Timeline } from './timeline';
 
@@ -187,7 +188,7 @@ export class Presenter {
       this.narrate(ev);
       try {
         // A death is seen first, then the card goes; everything else takes its new place as it happens
-        if (i > 0 && ev.type !== 'UnitDestroyed') this.advance(i, ev);
+        if (i > 0 && !SEEN_FIRST.has(ev.type)) this.advance(i, ev);
         if (ARRIVES.has(ev.type)) this.releaseReflow(this.reflowScope(ev));
         await this.step(ev);
         if (LAYOUT.has(ev.type)) this.releaseReflow(this.reflowScope(ev));
@@ -1017,6 +1018,23 @@ export class Presenter {
 
   // ---------- helpers ----------
 
+  /** Something still in the air: its place stays empty and the counts one lower until the returned function is called. */
+  private pending(place: HTMLElement | null | undefined, ...counts: (HTMLElement | null | undefined)[]): () => void {
+    if (this.tl.instant) return () => {};
+    const undo: (() => void)[] = [];
+    if (place) {
+      place.style.visibility = 'hidden';
+      undo.push(() => (place.style.visibility = ''));
+    }
+    for (const el of counts) {
+      const text = el?.textContent;
+      if (!el || !text) continue;
+      el.textContent = text.replace(/\d+/, (n) => String(Math.max(0, Number(n) - 1)));
+      undo.push(() => (el.textContent = text));
+    }
+    return () => undo.forEach((f) => f());
+  }
+
   private claims(e: GameEvent): string[] {
     const u = (x: unknown) => (typeof x === 'string' ? [x] : []);
     switch (e.type) {
@@ -1198,7 +1216,12 @@ export class Presenter {
           await tl.wait(160);
           void anim;
         } else {
+          // It joins the hand when it gets there
+          const hand = this.env.board.areaFor(e.seat as Seat)?.hand;
+          const back = [...(hand?.querySelectorAll<HTMLElement>('.hand-back:not(.revealed)') ?? [])].pop();
+          const land = this.pending(back, hand?.querySelector<HTMLElement>(':scope > .count'));
           await this.flyTemp(null, e.deck === 'resource' ? 'resource' : 'battle', from, { cx: a.hand.cx, cy: a.hand.cy }, false);
+          land();
         }
         return;
       }
@@ -1208,7 +1231,11 @@ export class Presenter {
         const group = t ? this.env.board.cuGroupEl(e.seat as Seat, t) : null;
         if (!a || !group) return;
         const g = this.centre(group);
+        // It counts from the moment it lands
+        const total = group.querySelector<HTMLElement>('.cu-ready');
+        const land = this.pending(total?.textContent === '/1' ? group : null, group.querySelector<HTMLElement>('.cu-count'), total);
         await this.flyTemp(String(e.cardId), 'resource', { cx: a.resourceDeck.cx, cy: a.resourceDeck.cy, w: 60 }, { cx: g.cx, cy: g.cy }, true);
+        land();
         if (!tl.instant) tl.animate(group, [{ transform: 'scale(1)' }, { transform: 'scale(1.18)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: DUR.std, easing: EASE.outBack });
         this.env.fx.burst(g.cx, g.cy, { color: t ? CU_COLOR[t] : '#fff', count: 10, speed: 2 });
         return;
@@ -1235,6 +1262,7 @@ export class Presenter {
             this.env.fx.shards({ x: r.x, y: r.y, w: 40, h: 40 }, t ? CU_COLOR[t] : '#fff', { x: a.discard.cx, y: a.discard.cy });
           }
         }
+        this.advance(this.idx, e);
         await tl.wait(DUR.std);
         return;
       }

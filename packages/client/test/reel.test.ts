@@ -32,6 +32,7 @@ describe('battle playback', () => {
   for (const [players, games] of [[2, 12], [3, 3], [4, 3]] as const) {
     it(`keeps results back until they happen (${games} games, ${players} players)`, () => {
       let deaths = 0;
+      let entered = 0;
       let blocks = 0;
       let casts = 0;
       let changes = 0;
@@ -39,6 +40,21 @@ describe('battle playback', () => {
         const reel = new Reel(prev, final, events);
         expect(reel.at(events.length)).toBe(final);
         const ended = events.findIndex((e) => e.type === 'BattleEnded');
+        // Before anything has happened the table is the one the player was looking at
+        const first = reel.at(-1);
+        for (const p of first.players) {
+          const was = prev.players[p.seat]!;
+          const label = `seat ${p.seat} before ${events.map((e) => e.type).join(',')}`;
+          expect([...p.cus].sort(), label).toEqual([...was.cus].sort());
+          expect([p.battleDeckCount, p.resourceDeckCount], label).toEqual([was.battleDeckCount, was.resourceDeckCount]);
+          expect([...p.discard].sort().filter((u) => !was.discard.includes(u)), label).toEqual(p.seat ? [] : [...p.discard].filter((u) => !was.discard.includes(u) && was.hand!.includes(u)));
+          for (const u of was.cus) expect(first.cards[u]!.depleted, label).toBe(prev.cards[u]!.depleted);
+          if (p.seat) {
+            expect(p.handCount, label).toBe(was.handCount);
+            expect([...p.lab].sort(), label).toEqual([...was.lab].sort());
+          } else expect(p.hand!.filter((u) => !was.hand!.includes(u)), label).toEqual([]);
+          for (const u of was.lab) if (prev.unitStats[u] && p.lab.includes(u)) expect(first.unitStats[u], label).toEqual(prev.unitStats[u]);
+        }
         for (let i = -1; i < events.length; i++) {
           const v = reel.at(i);
           for (const p of v.players) {
@@ -56,6 +72,17 @@ describe('battle playback', () => {
             expect(before.lab).toContain(e.uid);
             expect(before.discard).not.toContain(e.uid);
             expect(reel.at(i).players[e.seat as number]!.lab).not.toContain(e.uid);
+          }
+          if (e.type === 'CUEntered') {
+            entered++;
+            const [was, now] = [reel.at(i - 1).players[e.seat as number]!, reel.at(i).players[e.seat as number]!];
+            expect(was.cus).not.toContain(e.uid);
+            expect(now.cus).toContain(e.uid);
+            expect(now.resourceDeckCount).toBe(was.resourceDeckCount - 1);
+          }
+          if (e.type === 'CardDrawn') {
+            const [was, now] = [reel.at(i - 1).players[e.seat as number]!, reel.at(i).players[e.seat as number]!];
+            expect(now.handCount).toBe(was.handCount + 1);
           }
           if (e.type === 'StackResolving') {
             // What a Power does to a unit is not given away while it is still on its way
@@ -87,6 +114,7 @@ describe('battle playback', () => {
         });
       });
       expect(deaths).toBeGreaterThan(5);
+      expect(entered).toBeGreaterThan(5);
       expect(blocks).toBeGreaterThan(5);
       expect(casts).toBeGreaterThan(5);
       expect(changes).toBeGreaterThan(5);
