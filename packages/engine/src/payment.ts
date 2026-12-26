@@ -141,18 +141,25 @@ export function shortfall(s: GameState, seat: Seat, cost: Cost): Shortfall[] {
 /**
  * Auto-pay suggestion (§C3): deplete the fixed colours, then fill choice lights and "pay any"
  * from the type with the most left, and destroy from the eligible type with the most left —
- * this preserves the most flexible CUs.
+ * this preserves the most flexible CUs. A burn a Fortification can take comes before all of that: it costs no CU.
  */
 export function autoPayment(s: GameState, seat: Seat, cost: Cost): Payment | null {
   const all = enumeratePayments(s, seat, cost);
   if (!all.length) return null;
   const ready = readyCUs(s, seat);
   // Score: the smallest pool left afterwards should be as large as possible, then the spread.
+  const saved = (p: Payment) => CU_TYPES.reduce((n, t) => {
+    const fort = ready[t].filter((u) => isFortified(s, u)).length;
+    const lights = cost[t] + (p.any?.[t] ?? 0) + (p.choice ?? []).filter((x) => x === t).length;
+    const burned = (p.destroy[t] ?? 0) + (p.burns ?? []).filter((x) => x === t).length;
+    // Depletions take the other units first
+    return n + Math.min(burned, fort - Math.max(0, lights - (ready[t].length - fort)));
+  }, 0);
   const score = (p: Payment) => {
     const left = zero();
     for (const t of CU_TYPES) left[t] = ready[t].length - cost[t] - (p.any?.[t] ?? 0) - (p.destroy[t] ?? 0) - (p.choice ?? []).filter((x) => x === t).length - (p.burns ?? []).filter((x) => x === t).length;
     const vals = CU_TYPES.map((t) => left[t]).sort((a, b) => a - b);
-    return vals[0]! * 1000 + vals[1]! * 100 + vals[2]! * 10 + vals[3]!;
+    return saved(p) * 1e6 + vals[0]! * 1000 + vals[1]! * 100 + vals[2]! * 10 + vals[3]!;
   };
   let best = all[0]!;
   let bestScore = score(best);

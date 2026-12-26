@@ -80,7 +80,7 @@ export function paymentLabel(p: Payment): string {
 /**
  * Creation Unit picker (v0.4.1): click the exact Creation Units to deplete or burn. Each click cycles a
  * unit: unused → deplete → burn (when the cost burns) → unused. The engine's suggestion is preselected;
- * "Pay" works only when the chosen units pay the cost exactly. Fortified units (◈) are depleted instead
+ * "Pay" works only when the chosen units pay the cost exactly. Fortified units (🛡) are depleted instead
  * of destroyed when burned, and their Fortification is used up — so whether to use it is your choice.
  */
 export function pickPayment(host: HTMLElement, view: GameView, seat: Seat, def: CardDef, cost: Cost, suggested: Payment | null): Promise<Payment | null> {
@@ -122,17 +122,18 @@ export function pickPayment(host: HTMLElement, view: GameView, seat: Seat, def: 
       grid.replaceChildren(...ready.map((u) => {
         const st = state.get(u)!;
         return h('button', {
-          class: `pay-cu cu-${typeOf(u)} ${st}`, title: `${view.defs[view.cards[u]!.cardId]!.name}${fortified(u) ? ' (Resource Fortification: depleted instead of destroyed if burned)' : ''}`,
+          class: `pay-cu cu-${typeOf(u)} ${st}${st === 'burn' && fortified(u) ? ' saved' : ''}`, title: `${view.defs[view.cards[u]!.cardId]!.name}${fortified(u) ? ' (fortified: if you burn it, it is only depleted and the Fortification is used up)' : ''}`,
           onclick: () => {
             const next = st === '' ? 'deplete' : st === 'deplete' && burns ? 'burn' : '';
             state.set(u, next);
             draw();
           },
-        }, symbolEl([typeOf(u)], st === 'burn'), fortified(u) ? h('span', { class: 'pay-fort' }, '◈') : null, h('span', { class: 'pay-mode' }, st === 'deplete' ? 'Deplete' : st === 'burn' ? 'Burn' : '—'));
+        }, symbolEl([typeOf(u)], st === 'burn' && !fortified(u)), fortified(u) ? h('span', { class: 'pay-fort', 'aria-hidden': 'true' }, '🛡') : null, h('span', { class: 'pay-mode' }, st === 'deplete' ? 'Deplete' : st === 'burn' ? (fortified(u) ? 'Saved' : 'Burn') : '—'));
       }));
       const p = current();
       payBtn.disabled = !p;
-      status.textContent = p ? 'These Creation Units pay the cost exactly.' : 'Choose Creation Units until they pay the cost exactly (each unit pays one light).';
+      const saves = !!p?.pick?.burn.some(fortified);
+      status.textContent = p ? `These Creation Units pay the cost exactly.${saves ? ' The fortified one is not destroyed, only depleted; its Fortification is used up.' : ''}` : 'Choose Creation Units until they pay the cost exactly (each unit pays one light).';
       status.classList.toggle('ok', !!p);
     };
     payBtn.onclick = () => {

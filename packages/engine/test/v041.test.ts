@@ -102,6 +102,23 @@ describe('individual Creation Unit payments', () => {
     expect(d.state.cards[g1]!.depleted).toBe(false);
   });
 
+  it('the suggested payment burns the fortified unit, whatever its type: it is saved and only the Fortification goes', () => {
+    // Foundry Titan: G2 P2 + burn 1 (G/P); on numbers alone either type would do
+    for (const type of ['CU_DS', 'CU_MA']) {
+      const sc = sc4({ at: 'creation', seats: [{ hand: ['RS_RF', 'BU_FT'], cus: { G: 3, P: 3 }, lab: ['BU_HB'] }, {}] });
+      const d = drive(sc);
+      const [rf, ft] = sc.ids[0]!.hand as [string, string];
+      const cu = d.state.players[0]!.cus.find((u) => d.state.cards[u]!.cardId === type)!;
+      d.do({ type: 'PlayCard', uid: rf, target: cu });
+      const play = getLegalActions(d.state, 0)!.plays.find((p) => p.uid === ft)!;
+      d.do({ type: 'PlayCard', uid: ft, payment: play.suggested! });
+      expect(d.state.players[0]!.cus).toHaveLength(6);
+      expect(d.state.cards[cu]).toMatchObject({ zone: 'cus', depleted: true, equipment: null });
+      expect(d.state.cards[rf]!.zone).toBe('discard');
+      expect(d.ofType('CUDestroyed')).toHaveLength(0);
+    }
+  });
+
   it('a player may burn an unfortified unit and keep their Resource Fortification', () => {
     const sc = sc4({ at: 'creation', seats: [{ hand: ['PW_RR', 'RS_RF'], cus: { G: 2, P: 2 }, discard: ['BU_SD'] }, {}] });
     const s = sc.state;

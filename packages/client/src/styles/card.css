@@ -239,7 +239,8 @@
   background: #0d1626; border: 2px solid #2a3a55; color: #cfd8e6; font: 700 12px var(--font-ui); cursor: pointer; }
 .pay-cu.deplete { border-color: #d9e0ea; } 
 .pay-cu.burn { border-color: #6b7380; background: #05070b; } .pay-cu .cu-sym { font-size: 34px; } .pay-cu:not(.deplete, .burn) .cu-sym { opacity: 0.6; }
-.pay-fort { position: absolute; top: 2px; right: 6px; color: #ffd36a; }
+.pay-cu.saved { border-color: #ffd36a; background: #1d1809; } .pay-cu.saved .pay-mode { color: #ffd36a; }
+.pay-fort { position: absolute; top: -9px; right: -7px; font-size: 18px; filter: drop-shadow(0 0 4px #ffd36a); }
 .pay-status { font-size: 13px; color: #ff9db0; } .pay-status.ok { color: #8fe3b0; }
 
 /* Full paintings: any proportions. Fill the window (wider if the painting is short), centred. */

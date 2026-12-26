@@ -268,7 +268,7 @@ export class Board {
         const uids = p.cus.filter((u) => v.defs[v.cards[u]!.cardId]?.cuType === t && !!v.cards[u]!.equipment === fort);
         if (uids.length === 0) continue;
         const ready = uids.filter((u) => !v.cards[u]!.depleted).length;
-        const label = `${fort ? 'Fortified ' : ''}${CU_NAMES[t]}: ${uids.length} (${ready} ready)${fort ? ' — depleted instead of destroyed when paying' : ''}`;
+        const label = `${fort ? 'Fortified ' : ''}${CU_NAMES[t]}: ${uids.length} (${ready} ready)${fort ? ' — the next time it would be burned it is only depleted, and the Fortification is used up' : ''}`;
         groups.push(
           h(
             'div',

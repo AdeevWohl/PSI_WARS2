@@ -81,7 +81,7 @@ Every turn has five phases, always in this order:
 
 **Two more kinds of cost light.** A **split light** in two colours ("pay one of these") means deplete one Creation Unit of *either* type, for example Bio-Acceleration or Material Animation; both colours count as the card's colours for the white light. A **grey ringed light** ("pay any") means deplete that many Creation Units of *any* type. Equipment Mechanic costs "pay any 1".
 
-**Resource Fortification.** A Resource card that goes to your hand when drawn. Play it free in your Creation phase onto one of your Creation Units (one per unit). When you pay a white (destroy) cost, a fortified unit is used first and is **depleted instead of destroyed**, keeping the Fortification. If the unit leaves play another way, the Fortification is discarded.
+**Resource Fortification.** A Resource card that goes to your hand when drawn. Play it free in your Creation phase onto one of your Creation Units (one per unit). When you pay a white (destroy) cost, a fortified unit is used first and is **depleted instead of destroyed**. That uses up the Fortification: it goes to your discard pile, and the Creation Unit stays yours without it. If the unit leaves play another way, the Fortification is discarded.
 
 **RULING A7-b:** when there is a choice of which Creation Units to destroy, you choose. The game suggests the payment that keeps your most flexible Creation Units, and you can always pick another.
 

@@ -496,10 +496,16 @@ class Brain {
       const c = this.def(u).cost;
       if (c) for (const t of CU_TYPES) need[t] += c[t];
     }
+    // A burn that a Fortification takes loses no Creation Unit
+    const fort: Record<CUType, number> = { G: 0, B: 0, R: 0, P: 0 };
+    for (const u of this.v.players[this.me]!.cus) {
+      const t = this.def(u).cuType;
+      if (t && this.v.cards[u]!.equipment && !this.v.cards[u]!.depleted) fort[t]++;
+    }
     let best = suggested;
     let bestScore = Infinity;
     for (const p of payments) {
-      const s = CU_TYPES.reduce((n, t) => n + (p.destroy[t] ?? 0) * (1 + need[t]), 0);
+      const s = CU_TYPES.reduce((n, t) => n + Math.max(0, (p.destroy[t] ?? 0) - fort[t]) * (1 + need[t]), 0);
       if (s < bestScore) {
         bestScore = s;
         best = p;

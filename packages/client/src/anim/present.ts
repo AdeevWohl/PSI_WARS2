@@ -67,7 +67,7 @@ export interface BatchStart {
 }
 
 /** Small everyday events: several in a row play faster. */
-const ROUTINE = new Set(['CardDrawn', 'CUEntered', 'CUDepleted', 'CUDestroyed', 'CardDiscarded', 'CardMilled', 'StatModified', 'ResourceFortified', 'CUFortified']);
+const ROUTINE = new Set(['CardDrawn', 'CUEntered', 'CUDepleted', 'CUDestroyed', 'CardDiscarded', 'CardMilled', 'StatModified', 'ResourceFortified']);
 /** How long the first, second and later fights of a battle take. */
 const PACE = [1, 0.7, 0.55];
 /** What a lasting gain is called as it lands. */
@@ -1409,8 +1409,22 @@ export class Presenter {
         if (a) await this.flyTemp(String(e.cardId), 'battle', { cx: a.hand.cx, cy: a.hand.cy, w: 110 }, { cx: a.discard.cx, cy: a.discard.cy }, true);
         return;
       }
-      case 'ResourceFortified':
       case 'CUFortified': {
+        // The pile in the gold frame is gone now: say that its unit is still there
+        this.sfx('shield');
+        for (const u of (e.uids as string[]) ?? []) {
+          const t = CU_OF[v.cards[u]?.cardId ?? ''];
+          const g = t ? this.env.board.cuGroupEl(e.seat as Seat, t) : null;
+          if (!g || tl.instant) continue;
+          const r = this.centre(g);
+          this.env.fx.shards({ x: r.x, y: r.y, w: r.w, h: r.h }, '#ffd36a');
+          tl.animate(g, [{ boxShadow: '0 0 0 3px #ffd36a, 0 0 26px #ffd36a', transform: 'scale(1.12)' }, { boxShadow: '0 0 0 0 transparent', transform: 'scale(1)' }], { duration: 1100, easing: EASE.outCubic });
+          this.floatNumber(r.cx, r.cy - r.h * 0.7, 'SAVED', 'stat-num');
+        }
+        await tl.wait(900);
+        return;
+      }
+      case 'ResourceFortified': {
         const a = anchorsOf(e.seat);
         this.sfx('shield');
         if (a && !tl.instant) {
