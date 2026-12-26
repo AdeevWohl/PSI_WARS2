@@ -27,7 +27,7 @@ register('startTurn', (ctx, t) => {
   s.turn.active = seat;
   for (const c of Object.values(s.cards)) c.enteredThisTurn = false;
   emit(ctx, { type: 'TurnStarted', seat, turn: s.turn.number });
-  pushSeq(ctx, [{ k: 'replenish' }, { k: 'draw' }, { k: 'creation' }, { k: 'battle' }, { k: 'cleanup' }, { k: 'endTurn' }]);
+  pushSeq(ctx, [{ k: 'replenish' }, { k: 'afflictions' }, { k: 'draw' }, { k: 'creation' }, { k: 'battle' }, { k: 'cleanup' }, { k: 'endTurn' }]);
 });
 
 register('replenish', (ctx) => {

@@ -101,6 +101,7 @@ export function moveCard(
     c.tempMods = { cyber: 0, psionic: 0, physical: 0 };
     delete c.damage;
     delete c.wound;
+    delete c.sick;
     delete c.permMods;
     delete c.stackMods;
     delete c.modLog;

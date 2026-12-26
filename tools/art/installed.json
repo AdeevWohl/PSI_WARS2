@@ -202,5 +202,13 @@
  "EQ_IP": {
   "source": "51G_The_Unbroken_Note_Color.png",
   "fullIllustration": true
+ },
+ "PW_NG": {
+  "source": "Leech_Neural_Grip.png",
+  "fullIllustration": true
+ },
+ "PW_SR": {
+  "source": "35D_The_First_Stroke_Paint.png",
+  "fullIllustration": true
  }
 }

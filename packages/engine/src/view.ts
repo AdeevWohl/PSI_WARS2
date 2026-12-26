@@ -1,6 +1,6 @@
 import { ABILITIES, PROTOCOL_VERSION, type GameEvent, type Seat } from '@psi-wars/shared';
 import { fadeOf, hatchOf } from './mods';
-import { baseValue, isX, unitStrength, equipmentBonus } from './stats';
+import { baseValue, eaten, isX, unitStrength, equipmentBonus } from './stats';
 import { staticBonus } from './mods';
 import type { BattleState, CardDef, CardInstance, GameConfig, GameResult, GameState, PromptKind, StackItem, TurnEffect } from './types';
 
@@ -73,6 +73,8 @@ export interface UnitStats {
   hatch?: { of: number; left: number };
   /** The part of `damage` that will not heal at end of turn. */
   wound?: number;
+  /** Malware and Leech: how much each has eaten, already taken off the strength and not counted in `temp`. */
+  sick?: Partial<Record<'malware' | 'leech', number>>;
   /** Fade: the names of the cards that can no longer block it. */
   fade?: string[];
 }
@@ -93,7 +95,7 @@ export function unitStatsFor(s: GameState): Record<string, UnitStats> {
           const now = unitStrength(s, uid, ab, att);
           const c = s.cards[uid]!;
           const own = c.stackPartner ? 0 : staticBonus(s, uid, ab); // "while Stacked" bonuses end with the Stack
-          const lasting = Math.max(0, (baseValue(s, uid, ab) ?? 0) + equipmentBonus(s, uid, ab) + (c.permMods?.[ab] ?? 0) + own);
+          const lasting = Math.max(0, (baseValue(s, uid, ab) ?? 0) + equipmentBonus(s, uid, ab) + (c.permMods?.[ab] ?? 0) + own - eaten(s, uid, ab));
           st[ab] = now;
           const hurt = ab === 'physical' ? c.damage ?? 0 : 0;
           if (hurt) st.damage = hurt;
@@ -103,6 +105,8 @@ export function unitStatsFor(s: GameState): Record<string, UnitStats> {
       }
       const egg = hatchOf(s, uid);
       if (egg) st.hatch = egg;
+      const sick = s.cards[uid]!.sick;
+      if (sick) st.sick = { ...(sick.malware !== undefined ? { malware: eaten(s, uid, 'cyber') } : {}), ...(sick.leech !== undefined ? { leech: eaten(s, uid, 'psionic') } : {}) };
       const fade = fadeOf(s.cards[uid]!);
       if (fade.length) st.fade = fade.map((id) => s.defs[id]!.name);
       out[uid] = st;

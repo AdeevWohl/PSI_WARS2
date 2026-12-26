@@ -1,6 +1,21 @@
 import { card, defOf, matchesFilter, player } from './state';
-import { isFortification, isRestricted, staticBonus } from './mods';
+import { isFortification, isRestricted, sickLoss, staticBonus } from './mods';
 import type { Ability, GameState, Seat, StatMods } from './types';
+
+/**
+ * The most a sickness can eat of a strength: all that lasts of it. An X not rolled yet can come up as high as 4.
+ * The other half of a Cyborg always keeps the last point running.
+ */
+export function edible(s: GameState, uid: string, ab: Ability): number {
+  const all = (baseValue(s, uid, ab) ?? 4) + equipmentBonus(s, uid, ab) + (card(s, uid).permMods?.[ab] ?? 0);
+  return Math.max(0, defOf(s, uid).unitType === 'Cyborg' ? all - 1 : all);
+}
+
+/** What Malware or Leech takes off a strength right now. */
+export function eaten(s: GameState, uid: string, ab: Ability): number {
+  const lost = sickLoss(card(s, uid), ab);
+  return lost && Math.min(lost, edible(s, uid, ab));
+}
 
 /** Printed/data base value; X resolves to the rolled value, or null if not rolled yet. */
 export function baseValue(s: GameState, uid: string, ab: Ability): number | null {
@@ -46,7 +61,7 @@ export function unitStrength(s: GameState, uid: string, ab: Ability, attacking: 
   const mods: StatMods = c.tempMods;
   // Change Request 1 (B2): strengths never go below 0.
   const stack = c.stackPartner ? (c.stackMods?.[ab] ?? 0) : 0;
-  return Math.max(0, base + equipmentBonus(s, uid, ab) + mods[ab] + (c.permMods?.[ab] ?? 0) + stack + staticBonus(s, uid, ab) + (attacking ? auraBonus(s, uid, ab) : 0));
+  return Math.max(0, base + equipmentBonus(s, uid, ab) + mods[ab] + (c.permMods?.[ab] ?? 0) + stack + staticBonus(s, uid, ab) + (attacking ? auraBonus(s, uid, ab) : 0) - eaten(s, uid, ab));
 }
 
 /** A stack's strength is the sum of its cards (§A8 Stacking). */

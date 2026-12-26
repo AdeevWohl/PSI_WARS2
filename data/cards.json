@@ -2791,21 +2791,22 @@
    },
    "effects": [
     {
-     "trigger": "OnCreate",
-     "effect": "ReorderTop",
-     "params": {
-      "n": 2
-     }
+     "trigger": "AfterEngagement",
+     "effect": "Malware",
+     "params": {}
     }
    ],
-   "text": "When created, look at the top two cards of your Battle Deck and return them in either order.",
-   "implementation": "v0.4: OnCreate → ReorderTop",
+   "text": "Malware: any enemy it fights is infected. It loses 1 Cyber at the start of each of its owner's turns.",
+   "implementation": "v0.6: AfterEngagement → Malware",
    "enabled": true,
    "origin": "v0.4",
    "role": "Control / industrial",
-   "designNote": "Trade one stat for information; playable across strategies.",
+   "designNote": "Weak body, long memory: one fight with it costs a Robot its brain over the next turns.",
    "art": "cards/BU_SM",
-   "artSource": "painting: 21_Signal_Mite_The_Line_Is_Listening_Paint.png"
+   "artSource": "painting: 21_Signal_Mite_The_Line_Is_Listening_Paint.png",
+   "keywords": [
+    "Malware"
+   ]
   },
   {
    "id": "BU_AW",
@@ -2935,24 +2936,27 @@
    },
    "stats": {
     "cyber": 0,
-    "psionic": 1,
+    "psionic": 2,
     "physical": 1
    },
    "effects": [
     {
-     "trigger": "OnBlocked",
-     "effect": "LeechShift",
+     "trigger": "AfterEngagement",
+     "effect": "Leech",
      "params": {}
     }
    ],
-   "text": "When this attacks and is blocked, you may give it -1 Psionic and +1 Physical until end of turn.",
-   "implementation": "v0.4: OnBlocked → LeechShift",
+   "text": "Leech: it latches on to any enemy it fights. That unit loses 1 Psionic at the start of each of its owner's turns.",
+   "implementation": "v0.6: AfterEngagement → Leech",
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm / evolution",
-   "designNote": "Risk: zero Psionic disorientation versus psychic defenders.",
+   "designNote": "It dies in the fight, and stays in the head of whatever killed it.",
    "art": "cards/BU_ML",
-   "artSource": "painting: 04_Mind_Leech.jpg"
+   "artSource": "painting: 04_Mind_Leech.jpg",
+   "keywords": [
+    "Leech"
+   ]
   },
   {
    "id": "BU_BC2",
@@ -3271,23 +3275,44 @@
    "stats": {
     "cyber": 3,
     "psionic": 0,
-    "physical": 4
+    "physical": 3
    },
    "effects": [
     {
      "trigger": "OnCreate",
      "effect": "TitanRecall",
      "params": {}
+    },
+    {
+     "trigger": "Activated",
+     "effect": "Forge",
+     "params": {
+      "cost": {
+       "choice": [
+        [
+         "G",
+         "P"
+        ],
+        [
+         "G",
+         "P"
+        ]
+       ]
+      }
+     }
     }
    ],
-   "text": "When created, return one Equipment from your discard to your hand. If you control no other Robot, skip this ability.",
-   "implementation": "v0.4: OnCreate → TitanRecall",
+   "text": "When created, return one Equipment from your discard to your hand. Forge: once during your Creation, deplete G/P 2 to make a new Servo Harness on one of your Robots or Cyborgs.",
+   "implementation": "v0.6: OnCreate → TitanRecall; Activated → Forge",
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Finisher that rewards infrastructure, not automatic infinite discounts.",
+   "designNote": "The factory itself: from now on spare Creation Units turn into Equipment.",
    "art": "cards/BU_FT",
-   "artSource": "painting: 29_Foundry_Titan_The_Anvil_Arm_Paint.png"
+   "artSource": "painting: 29_Foundry_Titan_The_Anvil_Arm_Paint.png",
+   "keywords": [
+    "Forge"
+   ]
   },
   {
    "id": "BU_GM",
@@ -3855,6 +3880,51 @@
    "artSource": "painting: 36B_The_Convergence_Paint.png"
   },
   {
+   "id": "PW_SR",
+   "name": "Stamping Press",
+   "deck": "battle",
+   "cardType": "Power",
+   "cost": {
+    "G": 0,
+    "B": 0,
+    "R": 0,
+    "P": 0,
+    "W": 0,
+    "choice": [
+     [
+      "G",
+      "P"
+     ],
+     [
+      "G",
+      "P"
+     ]
+    ]
+   },
+   "timing": "Creation",
+   "effects": [
+    {
+     "trigger": "OnPlay",
+     "effect": "ForgeMany",
+     "params": {
+      "count": 2
+     }
+    }
+   ],
+   "text": "Forge twice: make a new Servo Harness on each of up to two Robots or Cyborgs under your control.",
+   "keywords": [
+    "Creation",
+    "Forge"
+   ],
+   "implementation": "v0.6: OnPlay → ForgeMany",
+   "enabled": true,
+   "origin": "v0.6",
+   "role": "Industrial",
+   "designNote": "Two pieces of Equipment for one card: the Industrial deck's way to gear up a whole line.",
+   "art": "cards/PW_SR",
+   "artSource": "painting: 35D_The_First_Stroke_Paint.png"
+  },
+  {
    "id": "PW_RC",
    "name": "Repair Circuit",
    "deck": "battle",
@@ -3876,7 +3946,7 @@
    "effects": [
     {
      "trigger": "OnPlay",
-     "effect": "PreventDamage",
+     "effect": "Repair",
      "params": {
       "amount": 1,
       "filter": {
@@ -3888,15 +3958,15 @@
      }
     }
    ],
-   "text": "Prevent the next 1 point of ability damage to one Robot or Cyborg under your control this turn.",
+   "text": "Repair one Robot or Cyborg under your control: every affliction and all damage on it are gone. Prevent the next 1 ability damage to it this turn.",
    "keywords": [
     "Reactive"
    ],
-   "implementation": "v0.4: OnPlay → PreventDamage",
+   "implementation": "v0.6: OnPlay → Repair",
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial / control",
-   "designNote": "Flexible small prevention, not a combat win guarantee.",
+   "designNote": "The Robots' cure that does not cost a turn.",
    "art": "cards/PW_RC",
    "artSource": "painting: 37A_The_Last_Bridge_Paint.png"
   },
@@ -3917,14 +3987,17 @@
     {
      "trigger": "OnPlay",
      "effect": "SignalJam",
-     "params": {}
+     "params": {
+      "afflict": "malware"
+     }
     }
    ],
-   "text": "Choose one Battle Unit under enemy control. Until end of turn it has no abilities, and it loses every temporary strength gain it has now.",
+   "text": "Choose one Battle Unit under enemy control. Until end of turn it has no abilities, and it loses every temporary strength gain it has now. It also catches Malware.",
    "keywords": [
-    "Reactive"
+    "Reactive",
+    "Malware"
    ],
-   "implementation": "v0.4: OnPlay → SignalJam",
+   "implementation": "v0.6: OnPlay → SignalJam (afflict malware)",
    "enabled": true,
    "origin": "v0.4",
    "role": "Control",
@@ -4008,6 +4081,43 @@
    "designNote": "Slow power that lasts, or a surprise that wins a fight now.",
    "art": "cards/PW_FE",
    "artSource": "painting: 40A_The_First_Joint_Paint (2).png"
+  },
+  {
+   "id": "PW_NG",
+   "name": "Neural Grip",
+   "deck": "battle",
+   "cardType": "Power",
+   "cost": {
+    "G": 0,
+    "B": 1,
+    "R": 0,
+    "P": 0,
+    "W": 0
+   },
+   "timing": "Reactive",
+   "effects": [
+    {
+     "trigger": "OnPlay",
+     "effect": "Afflict",
+     "params": {
+      "affliction": "leech",
+      "now": 1,
+      "own": 2
+     }
+    }
+   ],
+   "text": "A Leech latches on to one Battle Unit with Psionic. It loses 1 Psionic now, and 1 more at the start of each of its owner's turns. If the unit is yours, it goes berserk: +2 Physical until end of turn.",
+   "keywords": [
+    "Reactive",
+    "Leech"
+   ],
+   "implementation": "v0.6: OnPlay → Afflict (leech)",
+   "enabled": true,
+   "origin": "v0.6",
+   "role": "Swarm / evolution",
+   "designNote": "Useless against Robots, slow death for everything that thinks.",
+   "art": "cards/PW_NG",
+   "artSource": "painting: Leech_Neural_Grip.png"
   },
   {
    "id": "PW_CI",

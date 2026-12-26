@@ -9,10 +9,45 @@
  */
 import type { Ability, CUType } from '@psi-wars/shared';
 import { card, defOf, emit, player } from './state';
+import { eaten } from './stats';
 import type { CardInstance, Ctx, GameState, ModEntry, Restriction, RestrictKind, StatMods } from './types';
 
 export const ZERO_MODS = (): StatMods => ({ cyber: 0, psionic: 0, physical: 0 });
 const PERMANENT_KINDS = new Set(['permanent', 'mutation', 'feast', 'reanimated']);
+
+// ---------------------------------------------------------------- afflictions
+
+/** The sicknesses that eat a strength, one point at the start of each of the unit's owner's turns. Fester is the third affliction: a wound. */
+export const SICKNESS = { malware: 'cyber', leech: 'psionic' } as const;
+export type Sickness = keyof typeof SICKNESS;
+export type Affliction = Sickness | 'fester';
+export const SICKNESSES = Object.keys(SICKNESS) as Sickness[];
+
+/** What Malware or Leech has taken from this strength. */
+export function sickLoss(c: Pick<CardInstance, 'sick'>, ab: Ability): number {
+  return (ab === 'cyber' ? c.sick?.malware : ab === 'psionic' ? c.sick?.leech : 0) ?? 0;
+}
+
+export function afflictionsOf(c: Pick<CardInstance, 'sick' | 'wound'>): Affliction[] {
+  return [...SICKNESSES.filter((k) => c.sick?.[k] !== undefined), ...(c.wound ? ['fester' as const] : [])];
+}
+
+/** Every affliction leaves the unit, and what they had taken comes back. Returns how many there were. */
+export function cure(ctx: Ctx, uid: string, reason: 'reboot' | 'mutated' | 'repaired', source: string | null = null): number {
+  const c = card(ctx.s, uid);
+  const gone = afflictionsOf(c);
+  if (!gone.length) return 0;
+  const back = { cyber: eaten(ctx.s, uid, 'cyber'), psionic: eaten(ctx.s, uid, 'psionic'), physical: c.wound ?? 0 };
+  delete c.sick;
+  if (c.wound) {
+    c.tempMods.physical += c.wound;
+    c.damage = (c.damage ?? 0) - c.wound;
+    if (c.damage <= 0) delete c.damage;
+    delete c.wound;
+  }
+  emit(ctx, { type: 'Cured', uid, cardId: c.cardId, seat: c.owner, afflictions: gone, back, reason, source });
+  return gone.length;
+}
 
 export function addMod(ctx: Ctx, uid: string, stat: Ability, amount: number, kind: ModEntry['kind'], source: string | null, label: string): void {
   if (!amount) return;
@@ -30,6 +65,8 @@ export function addMod(ctx: Ctx, uid: string, stat: Ability, amount: number, kin
     type: 'StatModified', uid, cardId: c.cardId, seat: c.owner, stat, amount, kind, source,
     sourceCardId: source && s.cards[source] ? s.cards[source]!.cardId : null, label,
   });
+  // A body that remakes itself leaves its sicknesses behind
+  if (kind === 'mutation') cure(ctx, uid, 'mutated');
 }
 
 /** Drop temporary log lines at end of turn (permanent ones stay while the unit is in play). */

@@ -1243,6 +1243,86 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
       ]);
       break;
     }
+    case 'PW_NG': {
+      // Neural Grip: three leeches come in over the edge, latch on to the head and drink.
+      if (!first) break;
+      const b = first.box;
+      const pink = '#d3558f';
+      const bites = [-0.3, 0.02, 0.33].map((x, i): Pt => ({ x: first.p.x + x * b.w, y: b.y + b.h * (i === 1 ? 0.12 : 0.22) }));
+      // A unit at the top of the table has no room above it: they come from the sides
+      const low = b.y < 230;
+      const from3 = bites.map((q, i): Pt => (low && i !== 1 ? { x: q.x + (i - 1) * 300, y: q.y + 70 } : { x: q.x + (i - 1) * 190 + (i === 1 ? 60 : 0), y: q.y - 260 + (i === 1 ? -40 : 30) }));
+      env.sfx('squelch');
+      for (const d of [430, 520, 610]) setTimeout(() => env.sfx('squelch'), tl.dur(d));
+      setTimeout(() => void swell(first.uid, 3, 640), tl.dur(560));
+      await run(1300, (g, t, ms) => {
+        g.globalAlpha = 1 - part(t, 0.9, 1);
+        bites.forEach((q, i) => {
+          const k = out(part(t, i * 0.06, 0.34 + i * 0.06));
+          if (k <= 0) return;
+          const o = from3[i]!;
+          const head = mid(o, q, k);
+          // The body follows its own head, wriggling less once it has hold
+          const len = 150 - 60 * part(t, 0.4, 0.6);
+          const d = Math.hypot(q.x - o.x, q.y - o.y) || 1;
+          const u = { x: (o.x - q.x) / d, y: (o.y - q.y) / d };
+          const body = Array.from({ length: 19 }, (_, j): { p: Pt; r: number } => {
+            const s = j / 18;
+            const w = Math.sin(s * 7 - ms * 0.016 + i * 2) * 20 * s * (1.2 - 0.5 * part(t, 0.35, 0.5));
+            // What it drinks runs down it as a bulge
+            const gulp = t > 0.4 ? Math.max(0, 1 - Math.abs(((ms * 0.0021 + i * 0.3) % 1) - s) * 6) * 6 : 0;
+            return { p: { x: head.x + u.x * len * s - u.y * w, y: head.y + u.y * len * s + u.x * w }, r: 5 + Math.sin(Math.PI * Math.min(1, s * 0.82 + 0.16)) * 12 + gulp };
+          });
+          for (const [grow, fill] of [[4, INK], [0, pink]] as const) for (const x of body) {
+            g.beginPath();
+            g.arc(x.p.x, x.p.y, x.r + grow, 0, TAU);
+            g.fillStyle = fill;
+            g.fill();
+          }
+          for (const x of body.slice(2, -2)) {
+            g.beginPath();
+            g.arc(x.p.x - 3, x.p.y - 4, x.r * 0.28, 0, TAU);
+            g.fillStyle = '#ffb9da';
+            g.fill();
+          }
+          if (k >= 1) pad(g, q, 9 + Math.sin(ms * 0.02 + i) * 2, BLUE);
+        });
+      });
+      break;
+    }
+    case 'PW_SR': {
+      // Stamping Press: a head of steel comes down twice, and each stroke leaves a piece of armour glowing.
+      const o = centre(home?.units ?? card);
+      const w = 190;
+      const beat = [330, 830];
+      for (const d of beat) setTimeout(() => { env.sfx('clank'); env.sfx('slam'); env.shake(0.9); }, tl.dur(d));
+      const spray = beat.map((_, i) => chips(seed + i, 26, () => ({ x: o.x + (i ? 1 : -1) * 20, y: o.y + 34 }), -Math.PI / 2, 2.6, 620, 9));
+      await run(1350, (g, t, ms) => {
+        g.globalAlpha = 1 - part(t, 0.88, 1);
+        const up = (at: number) => { const d = ms - at; return d < -190 ? 1 : d < 0 ? (-d / 190) ** 0.5 : d < 120 ? 0 : out(part(d, 120, 380)); };
+        const lift = Math.min(up(beat[0]!), up(beat[1]!));
+        const y = o.y - 24 - lift * 210;
+        // Anvil, blank, ram
+        poly(g, [{ x: o.x - w * 0.75, y: o.y + 50 }, { x: o.x + w * 0.75, y: o.y + 50 }, { x: o.x + w * 0.6, y: o.y + 96 }, { x: o.x - w * 0.6, y: o.y + 96 }], '#3a3f48', INK, 6);
+        const heat = Math.max(0, 1 - part(ms, beat[1]!, beat[1]! + 420) * 0.6);
+        const n = ms < beat[0]! ? 0 : ms < beat[1]! ? 1 : 2;
+        for (let i = 0; i < Math.max(1, n); i++) {
+          const x = o.x + (n === 2 ? (i ? 52 : -52) : 0);
+          const s = n ? 1 : 0.7;
+          poly(g, n ? [{ x: x - 44, y: o.y + 48 }, { x: x - 36, y: o.y + 8 }, { x: x - 12, y: o.y + 20 }, { x: x + 12, y: o.y + 20 }, { x: x + 36, y: o.y + 8 }, { x: x + 44, y: o.y + 48 }] : [{ x: x - 60 * s, y: o.y + 48 }, { x: x - 60 * s, y: o.y + 22 }, { x: x + 60 * s, y: o.y + 22 }, { x: x + 60 * s, y: o.y + 48 }], heat > 0.5 ? '#ff9a3c' : '#c9732e', '#5a2407', 4);
+        }
+        poly(g, [{ x: o.x - 26, y: y - 330 }, { x: o.x + 26, y: y - 330 }, { x: o.x + 26, y: y - 70 }, { x: o.x - 26, y: y - 70 }], STEEL, INK, 6);
+        poly(g, [{ x: o.x - w * 0.62, y: y - 74 }, { x: o.x + w * 0.62, y: y - 74 }, { x: o.x + w * 0.54, y: y + 26 }, { x: o.x - w * 0.54, y: y + 26 }], '#6d747f', INK, 7);
+        line(g, [{ x: o.x - w * 0.52, y: y - 54 }, { x: o.x + w * 0.52, y: y - 54 }], BRASS, 8);
+        beat.forEach((at, i) => {
+          const s = part(ms, at, at + 700);
+          if (s > 0 && s < 1) drawChips(g, spray[i]!, ms - at, s, '#ff8a2c', '#ffe9b0');
+          const f = part(ms, at, at + 110);
+          if (f > 0 && f < 1) line(g, [{ x: o.x - w * 0.8, y: o.y + 30 }, { x: o.x + w * 0.8, y: o.y + 30 }], '#fff3d0', 26 * (1 - f));
+        });
+      });
+      break;
+    }
     case 'PW_FE': {
       // Forced Evolution: a helix winds round the creature and it grows in lurches.
       if (!first) break;

@@ -16,7 +16,10 @@
   "BU_SC": 1,
   "PW_FE": 2,
   "PW_CR": 2,
-  "EQ_PB": 1, "PW_UC": 1, "BU_AA": 1, "EQ_PA": 2
+  "EQ_PB": 1,
+  "BU_AA": 1,
+  "EQ_PA": 2,
+  "PW_NG": 1
  },
  "resource": {
   "CU_NG": 8,

@@ -1,9 +1,9 @@
 /** Hover / long-press enlarged card with its full rules text underneath. */
 import type { CardDef, UnitStats } from '@psi-wars/engine';
-import { createCardEl, describe, updateOverlays } from '../render/card';
+import { AFFLICTION, createCardEl, describe, updateOverlays } from '../render/card';
 import { textMode } from '../render/card';
 import { speedFactor } from '../settings';
-import { h } from './dom';
+import { h, svg } from './dom';
 import { KEYWORD_HELP, keywordsFor } from '../render/keywords';
 
 /** A card drawn large, and the panel of what the card itself can't show: long text, Protocols, keyword meanings. */
@@ -14,10 +14,13 @@ export function readerParts(def: CardDef, size: number, stats?: UnitStats): { ca
   updateOverlays(card, def, { stats });
   card.append(h('div', { class: 'pv-sheen' }));
   const long = def.text && textMode(def.text) === 'l';
+  // What ails it comes first: that is what the reader wants to know
+  const ill = [...(['malware', 'leech'] as const).filter((k) => stats?.sick?.[k] !== undefined), ...(stats?.wound ? ['fester' as const] : [])];
   const extra = [
+    ...ill.map((k) => h('div', { class: 'pv-kw pv-ill', style: { '--sick': AFFLICTION[k].color } as any }, svg(AFFLICTION[k].icon), h('b', null, `${AFFLICTION[k].name}: `), KEYWORD_HELP[AFFLICTION[k].name]!)),
     long ? h('div', null, def.text!) : null,
     def.protocols ? h('div', { class: 'pv-protocols' }, ...Object.entries(def.protocols).map(([m, d]) => h('div', null, h('b', null, `${m}: `), d))) : null,
-    ...keywordsFor(def).map((k) => h('div', { class: 'pv-kw' }, h('b', null, `${k}: `), KEYWORD_HELP[k]!, k === 'Fade' && stats?.fade ? h('div', null, h('b', null, 'Can’t block it any more: '), stats.fade.join(', ')) : null)),
+    ...keywordsFor(def).filter((k) => !ill.some((x) => AFFLICTION[x].name === k)).map((k) => h('div', { class: 'pv-kw' }, h('b', null, `${k}: `), KEYWORD_HELP[k]!, k === 'Fade' && stats?.fade ? h('div', null, h('b', null, 'Can’t block it any more: '), stats.fade.join(', ')) : null)),
   ].filter((x): x is HTMLDivElement => !!x);
   return { card, text: extra.length ? h('div', { class: 'pv-text panel' }, ...extra) : null };
 }

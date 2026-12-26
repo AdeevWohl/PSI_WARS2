@@ -498,19 +498,20 @@ function battleDamage(s: GameState, atk: Attack, r: Resolution, total: { att: nu
 }
 
 /**
- * A fighter that lives keeps this much Physical until end of turn. A Stack spreads the damage over its cards, strongest first.
+ * A fighter that lives keeps this much Physical until end of turn. A Stack shares the damage: every point goes to whichever card
+ * is stronger at that moment, so one of them drops to 0 only when the pair is down to its last point. Neither dies of it.
  * Fester: a wound from such a unit (or its Stack) does not heal when the turn ends.
  */
 function wearDown(ctx: Ctx, units: string[], left: number, foes: string[], attackId: string): void {
   const s = ctx.s;
   const source = foes[0]!;
   const festers = foes.some((u) => hasEffect(s, u, 'Fester'));
-  let damage = fighterStrength(s, units, 'physical', false) - left;
-  for (const u of [...units].sort((a, b) => unitStrength(s, b, 'physical', false) - unitStrength(s, a, 'physical', false))) {
+  const share = units.map((u) => unitStrength(s, u, 'physical', false));
+  for (let damage = share.reduce((a, b) => a + b, 0) - left; damage > 0; damage--) share[share.indexOf(Math.max(...share))]!--;
+  for (const [i, u] of units.entries()) {
     const before = unitStrength(s, u, 'physical', false);
-    const take = Math.min(damage, before);
+    const take = before - share[i]!;
     if (take <= 0) continue;
-    damage -= take;
     const c = card(s, u);
     c.tempMods.physical -= take;
     c.damage = (c.damage ?? 0) + take;

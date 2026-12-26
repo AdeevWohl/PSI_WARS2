@@ -20,13 +20,14 @@ import { choicePanel } from './choice-panel';
 import { DragManager } from './drag';
 import { OddsHud, sideOf } from './odds-hud';
 import { Aim, type AimKind } from './arrows';
-import { h, toast, whose } from './dom';
+import { h, svg, toast, whose } from './dom';
 import { cardChoice, cardList, openModal } from './modals';
 import { readable } from './reader';
 import { Preview } from './preview';
 import { rulesReference } from './rules';
 import type { Tutorial } from './tutorial';
 
+const RETICLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 const PHASES = ['replenish', 'draw', 'creation', 'battle', 'cleanup'] as const;
 const PHASE_LABEL = { replenish: 'Replenish', draw: 'Draw', creation: 'Create', battle: 'Battle', cleanup: 'Cleanup' };
 const STEP_LABEL: Record<string, string> = { declareAttackers: 'attackers', declareBlockers: 'blockers', power: 'Power cards', cyborg: 'Cyborg abilities', determination: 'dice' };
@@ -259,15 +260,16 @@ export class GameScreen {
       }
       // Over the panel that lists the choices there is nothing to aim at
       if ((e.target as Element).closest('.pick-panel, .dock')) return this.aim.hide();
-      const over = (e.target as Element).closest('.card.target, .socket.open') as HTMLElement | null;
+      const over = (e.target as Element).closest(this.controller.aimingKind === 'attack' ? '.area.can-attack' : '.card.target, .socket.open') as HTMLElement | null;
       this.drawAim(from, e.clientX, e.clientY, over, this.controller.aimingKind);
     });
     // A staged spell can target a Lab: click anywhere on that player's area (not on a card).
     this.el.addEventListener('click', (e) => {
       const st = this.controller.staged();
       const t = e.target as Element;
-      if (!st || t.closest('.card, button, .spell-stage')) return;
+      if (t.closest('.card, button, .spell-stage')) return;
       const area = t.closest('.area') as HTMLElement | null;
+      if (!st) return void (area && !this.playing && !this.drag.consumeClick() && this.controller.attackSeat(Number(area.dataset.seat)));
       const key = area ? `lab:${area.dataset.seat}` : '';
       if (area && st.play.targets?.includes(key)) this.controller.chooseTarget(key);
     });
@@ -329,6 +331,34 @@ export class GameScreen {
       this.tl.animate(stage, [{ transform: `translate(${dx}px, ${dy}px) scale(0.66)`, opacity: 0.85 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: EASE.outQuint });
     } else if (!this.tl.instant) {
       this.tl.animate(stage, [{ transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 180, easing: EASE.outCubic });
+    }
+  }
+
+  // ---------- who to attack (3-4 players) ----------
+
+  /** Every opponent wears a button to be attacked with; the one you chose is framed and says so. */
+  private markTargets(view: GameView): void {
+    const at = this.curtainFor === null ? this.controller.aimAt() : null;
+    const sent = [...this.controller.tentativeAttacks().values()];
+    for (const p of view.players) {
+      const area = this.board.areaFor(p.seat)?.root;
+      if (!area) continue;
+      const can = !!at?.seats.includes(p.seat);
+      const on = can && at!.chosen === p.seat && !at!.waiting;
+      area.classList.toggle('can-attack', can);
+      area.classList.toggle('attack-target', on);
+      area.classList.toggle('asking', can && (at!.waiting || at!.chosen === null));
+      let tag = area.querySelector<HTMLElement>(':scope > .atk-tag');
+      if (!can) {
+        tag?.remove();
+        continue;
+      }
+      if (!tag) area.append((tag = h('button', { class: 'atk-tag', onclick: () => !this.playing && this.controller.attackSeat(p.seat) }, svg(RETICLE), h('span'), h('b'))));
+      const n = sent.filter((s) => s === p.seat).length;
+      tag.querySelector('span')!.textContent = `${on ? 'Attacking' : 'Attack'} ${p.name}`;
+      tag.querySelector('b')!.textContent = n ? String(n) : '';
+      tag.setAttribute('aria-pressed', String(on));
+      tag.title = n ? `${n} of your units ${n === 1 ? 'goes' : 'go'} there` : '';
     }
   }
 
@@ -629,6 +659,7 @@ export class GameScreen {
     this.board.render(shown);
     this.decorateExtras(shown);
     this.renderSpellStage(view);
+    this.markTargets(view);
     this.renderChoice(view);
     this.renderSide(shown, legal);
     this.board.root.toggleAttribute('inert', curtained);
@@ -866,9 +897,11 @@ export class GameScreen {
     } else if (target?.classList.contains('area') && kind === 'attack') {
       const seat = Number(target.dataset.seat);
       if (seat !== this.viewer) {
-        tip = h('span', { class: 'fc-note' }, `Attack ${whose(this.nameOf(seat))} Lab`);
+        tip = h('span', { class: 'fc-note big' }, `Attack ${this.nameOf(seat)}`);
+        this.aim.el.style.setProperty('--aim-c', SEAT_COLORS[seat]!);
       }
     }
+    if (!target) this.aim.el.style.removeProperty('--aim-c');
     this.aim.show({ x: a.cx, y: a.cy }, { x: to.cx, y: to.cy }, target ? kind : 'free', !!target, tip);
   }
 
@@ -1122,9 +1155,9 @@ export class GameScreen {
         const fresh = b.primary && b.label !== this.mainLabel;
         if (b.primary) this.mainLabel = b.label;
         return h('button', {
-          class: `btn${b.primary ? ' primary' : ''}${b.primary && idle ? ' urge' : ''}${b.danger ? ' danger' : ''}${b.color ? ' target-chip small' : ''}${b.active ? ' active' : ''}${b.tone ? ` tone-${b.tone}` : ''}`,
+          class: `btn${b.primary ? ' primary' : ''}${b.primary && idle ? ' urge' : ''}${b.danger ? ' danger' : ''}${b.color ? ' target-chip small' : ''}${b.active ? ' active' : ''}${b.tone ? ` tone-${b.tone}` : ''}${b.tint ? ' tinted' : ''}`,
           // The glow keeps its place in its breath when the button is redrawn
-          style: b.color ? ({ '--seat-color': b.color } as any) : ({ '--phase': `-${Math.round(performance.now() % 2800)}ms` } as any),
+          style: b.color ? ({ '--seat-color': b.color } as any) : ({ ...(b.tint ? { '--tint': b.tint } : {}), '--phase': `-${Math.round(performance.now() % 2800)}ms` } as any),
           'aria-pressed': b.color ? String(!!b.active) : undefined,
           disabled: b.disabled, onclick: () => !(b.primary && this.tooSoon()) && b.onClick(),
         }, h('span', { class: fresh ? 'btn-label swap' : 'btn-label' }, b.label), b.key ? h('kbd', null, b.key) : null);

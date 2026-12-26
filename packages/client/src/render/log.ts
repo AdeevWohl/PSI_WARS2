@@ -1,6 +1,7 @@
 /** Turns engine events into battle-log lines. Only ever fed per-seat filtered events. */
 import type { GameEvent, Seat } from '@psi-wars/shared';
 import type { CardDef, GameView } from '@psi-wars/engine';
+import { AFFLICTION, type Affliction } from './card';
 
 export type Verbosity = 'brief' | 'normal' | 'full';
 
@@ -65,6 +66,9 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
       return brief ? null : { text: `${who(e.seat)} destroyed ${(e.uids as string[]).length} Creation Unit(s) to pay.` };
     case 'EquipmentMoved':
       return { text: `${who(e.seat)} moved ${n.cardName(e.cardId)} to ${n.name(e.toUnit)}.` };
+    case 'EquipmentAttached':
+      // Played from hand, the "played" line says it already
+      return e.via === 'forge' ? { text: `${n.name(e.source as string)} forges a ${n.name(e.uid as string)} for ${n.name(e.unit as string)}.` } : null;
     case 'EquipmentDiscarded':
       return { text: `${n.cardName(e.cardId)} was discarded${e.reason === 'unitLeftPlay' ? ' with its unit' : ''}.` };
     case 'Stacked':
@@ -180,8 +184,21 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
       return { text: `${n.name(e.uid as string)} is cancelled by ${n.name(e.by as string)}.` };
     case 'DamagePrevented':
       return { text: `${e.amount} damage to ${n.name(e.uid as string)} is prevented.` };
+    case 'Afflicted': {
+      const by = e.source && e.source !== e.uid ? `${n.name(e.source as string)} gives ${n.name(e.uid as string)}` : `${n.name(e.uid as string)} catches`;
+      return { text: `${by} ${AFFLICTION[e.affliction as 'leech'].name}: −1 ${e.affliction === 'malware' ? 'Cyber' : 'Psionic'} ${e.amount ? 'now, and again ' : ''}at the start of each of its owner’s turns.`, kind: 'big' };
+    }
+    case 'AfflictionBites':
+      return { text: `${AFFLICTION[e.affliction as 'leech'].name} eats 1 ${e.stat === 'cyber' ? 'Cyber' : 'Psionic'} of ${n.name(e.uid as string)}.` };
+    case 'Cured': {
+      const gone = (e.afflictions as Affliction[]).map((k) => AFFLICTION[k].name).join(' and ');
+      const back = Object.entries(e.back as Record<string, number>).filter(([, v]) => v).map(([k, v]) => `+${v} ${k.replace(/^./, (c) => c.toUpperCase())}`).join(', ');
+      return { text: `${n.name(e.uid as string)} ${e.reason === 'reboot' ? 'reboots' : e.reason === 'mutated' ? 'sheds its sickness' : 'is repaired'}: ${gone} gone${back ? `, ${back} back` : ''}.`, kind: 'big' };
+    }
+    case 'DamageHealed':
+      return { text: `${n.name(e.uid as string)} is repaired: ${e.amount} damage gone.` };
     case 'AbilityActivated':
-      return { text: `${n.name(e.uid as string)} activates its ability.` };
+      return e.ability === 'Reboot' ? null : { text: `${n.name(e.uid as string)} activates its ability.` };
     case 'ObliterateIgnored':
       return { text: `Vegian Cyber Shield ignores the Obliterate on ${n.name(e.uid as string)}'s Cyber die.` };
     case 'UnitLinked':

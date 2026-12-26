@@ -136,7 +136,7 @@ export class DragManager {
       if (area && spec.targets.includes(`lab:${area.dataset.seat}`) && !under.closest('.card')) return area;
       return under.closest('.board-main') && !under.closest('.hand') ? (under.closest('.board-main') as HTMLElement) : null;
     }
-    if (spec.zone === 'battlefield') return (under.closest('.area.opp') ?? under.closest('.battlefield')) as HTMLElement | null;
+    if (spec.zone === 'battlefield') return (under.closest('.area.opp:not(.eliminated)') ?? under.closest('.battlefield')) as HTMLElement | null;
     if (spec.zone === 'board') {
       const inHand = under.closest('.hand');
       const onBoard = under.closest('.board-main');

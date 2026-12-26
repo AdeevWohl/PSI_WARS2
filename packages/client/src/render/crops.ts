@@ -25,7 +25,7 @@ const FOCUS: Record<string, number> = {
   PW_BP: 0.5, PW_OS: 0.4, PW_SB: 0.42, PW_EF: 0.5, PW_SP: 0.45, PW_MA: 0.45,
   PW_RC: 0.4, PW_SJ: 0.42, PW_M: 0.45, PW_FE: 0.42, PW_CI: 0.5, PW_BR: 0.35,
   PW_UC: 0.4, PW_C: 0.42, PW_ES: 0.45, PW_IN: 0.5, PW_PS: 0.5, RS_RF: 0.5,
-  EQ_SH: 0.4, EQ_AM: 0.55, EQ_IP: 0.5,
+  EQ_SH: 0.4, EQ_AM: 0.55, EQ_IP: 0.5, PW_NG: 0.45, PW_SR: 0.45,
 };
 export const FULL_ART: Record<string, Crop> = Object.fromEntries(Object.entries(FOCUS).map(([id, fy]) => [id, { fy, z: 1, bottom: 1 }]));
 

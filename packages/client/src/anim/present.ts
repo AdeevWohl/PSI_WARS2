@@ -11,7 +11,7 @@ import type { Ability, CUType, GameEvent, Seat } from '@psi-wars/shared';
 import type { CardDef, GameView } from '@psi-wars/engine';
 import { playSfx, sfxVolume, type Sfx, type Voice } from '../audio';
 import { settings } from '../settings';
-import { createCardEl, updateOverlays } from '../render/card';
+import { AFFLICTION, createCardEl, updateOverlays, type Affliction } from '../render/card';
 import { BattleStage } from './battle-stage';
 import type { Arena, ArenaUnit } from '../battle3d/arena';
 import { LAB } from '../battle3d/lab-def';
@@ -705,6 +705,70 @@ export class Presenter {
     for (const l of lanes) l.classList.remove('growing');
   }
 
+  /** A unit falls ill, is eaten at, or gets rid of it. Several units losing a point at the start of a turn do so together. */
+  private async sickness(all: GameEvent[]): Promise<void> {
+    const tl = this.tl;
+    let wait = 0;
+    for (const e of all) {
+      const el = this.el(e.uid);
+      if (!el) continue;
+      const kinds = (e.type === 'Cured' ? e.afflictions : [e.affliction]) as Affliction[];
+      const a = AFFLICTION[kinds[0]!];
+      const chip = el.querySelector<HTMLElement>(`.lf-sick .sick-${kinds[0]}`);
+      const box = el.querySelector<HTMLElement>(`.lf-box[data-ab="${a.stat}"]`);
+      const c = this.centre(el);
+      const b = this.centre(box ?? el);
+      if (e.type === 'Afflicted') {
+        const src = typeof e.source === 'string' ? this.el(e.source) ?? this.ghosts.get(e.source) : undefined;
+        if (chip) chip.style.opacity = '0';
+        // Neural Grip has already shown its leeches landing
+        if (src && src !== el && src.dataset.cardId !== 'PW_NG') {
+          // A carrier that died in the fight is on its way to the discard pile: it comes from where it stood, across the lane
+          const s = src.dataset.zone === 'lab' || c.w < 100 ? this.centre(src) : { cx: c.cx, cy: c.cy + (c.cy > 460 ? -270 : 270) };
+          await this.env.power.wisp({ x: s.cx, y: s.cy }, { x: c.cx, y: c.cy }, a.color, 320);
+        }
+        if (chip) {
+          chip.style.opacity = '';
+          tl.animate(chip, [{ transform: 'scale(2.6)', opacity: 0 }, { transform: 'scale(0.9)', opacity: 1, offset: 0.55 }, { transform: 'none' }], { duration: 420, easing: EASE.outCubic });
+        }
+        this.sfx(kinds[0] === 'malware' ? 'noise' : 'squelch');
+        this.env.fx.burst(c.cx, c.cy, { color: a.color, count: 22, speed: 2.6, size: 3, life: 34, ring: true });
+        this.floatNumber(c.cx, c.cy - c.h * 0.12, a.name.toUpperCase(), 'stat-num ill', a.color);
+        if (e.amount) this.floatNumber(b.cx, b.cy - b.h, `−${e.amount}`, 'stat-num ill', a.color);
+        wait = Math.max(wait, 640);
+      } else if (e.type === 'AfflictionBites') {
+        this.sfx('down', { pitch: 0.8 + wait * 0.0004 });
+        this.floatNumber(b.cx, b.cy - b.h, `−1 ${a.name.toUpperCase()}`, 'stat-num ill', a.color);
+        if (box) tl.animate(box, [{ transform: 'none', filter: 'none' }, { transform: 'translateX(-5px) scale(0.86)', filter: 'brightness(0.5)', offset: 0.25 }, { transform: 'translateX(5px) scale(0.9)', offset: 0.5 }, { transform: 'none', filter: 'none' }], { duration: 480 });
+        if (chip) tl.animate(chip, [{ transform: 'none' }, { transform: 'scale(1.35)', offset: 0.35 }, { transform: 'none' }], { duration: 480, easing: EASE.outCubic });
+        this.env.fx.burst(b.cx, b.cy, { color: a.color, count: 9, speed: 1.8, size: 2.5, life: 26 });
+        wait = Math.max(wait, 520);
+      } else {
+        const reboot = e.reason === 'reboot';
+        const body = el.querySelector<HTMLElement>('.card-inner') ?? el;
+        // Off for a moment, then on again; a Creature shakes it out of its skin
+        if (reboot) {
+          this.sfx('down');
+          await tl.done(tl.animate(body, [{ filter: 'none', transform: 'none' }, { filter: 'brightness(4)', transform: 'scaleY(0.04)', offset: 0.7 }, { filter: 'brightness(0)', transform: 'scale(0, 0.02)' }], { duration: 300, easing: EASE.inQuad }));
+          await tl.wait(130);
+          this.sfx('charge');
+          tl.animate(body, [{ filter: 'brightness(5)', transform: 'scale(1, 0.03)' }, { filter: 'brightness(2)', transform: 'none', offset: 0.45 }, { filter: 'none', transform: 'none' }], { duration: 460, easing: EASE.outCubic });
+        } else {
+          this.sfx('revive');
+          tl.animate(body, [{ transform: 'none', filter: 'brightness(1.8)' }, { transform: 'rotate(-3deg) scale(1.05)', offset: 0.3 }, { transform: 'rotate(3deg) scale(1.05)', offset: 0.55 }, { transform: 'none', filter: 'none' }], { duration: 460 });
+        }
+        for (const k of kinds) this.env.fx.burst(c.cx, c.cy - c.h * 0.2, { color: AFFLICTION[k].color, count: 14, speed: 3.6, size: 3, life: 40 });
+        this.floatNumber(c.cx, c.cy - c.h * 0.12, reboot ? 'REBOOTED' : e.reason === 'mutated' ? 'SHED' : 'REPAIRED', 'stat-num lasts');
+        for (const [ab, n] of Object.entries((e.back ?? {}) as Record<string, number>)) {
+          const at = n ? el.querySelector(`.lf-box[data-ab="${ab}"]`) : null;
+          if (at) this.floatNumber(this.centre(at).cx, this.centre(at).cy - this.centre(at).h, `+${n}`, 'stat-num lasts');
+        }
+        wait = Math.max(wait, 720);
+      }
+    }
+    if (wait) await tl.wait(wait);
+  }
+
   /** One more survived battle: an egg on the card breaks open, or the unit slips a little further into the dark. */
   private async markChange(e: GameEvent): Promise<void> {
     const el = this.el(e.uid);
@@ -1036,10 +1100,11 @@ export class Presenter {
     });
   }
 
-  private floatNumber(x: number, y: number, text: string, cls = 'dmg-num'): void {
+  private floatNumber(x: number, y: number, text: string, cls = 'dmg-num', color?: string): void {
     if (this.tl.instant) return;
     const num = this.temp(h('div', { class: cls }, text));
     Object.assign(num.style, { position: 'absolute', left: `${x}px`, top: `${y}px` });
+    if (color) num.style.setProperty('--ill', color);
     // Words stay long enough to be read; a number is taken in at a glance.
     if (!cls.startsWith('dmg-num')) {
       this.tl.done(this.tl.animate(num, [{ transform: 'translate(-50%, -50%) scale(0.5)', opacity: 0, easing: EASE.outBack }, { transform: 'translate(-50%, -70%) scale(1.15)', opacity: 1, offset: 0.16 }, { transform: 'translate(-50%, -85%) scale(1.15)', opacity: 1, offset: 0.75 }, { transform: 'translate(-50%, -150%) scale(1)', opacity: 0 }], { duration: 1300, fill: 'forwards' })).then(() => num.remove());
@@ -1367,6 +1432,27 @@ export class Presenter {
         await this.statsChange(all);
         return;
       }
+      case 'Afflicted':
+      case 'AfflictionBites':
+      case 'Cured': {
+        if (tl.instant) return;
+        const all = [e];
+        for (let k = this.idx + 1; e.type === 'AfflictionBites' && this.batch[k]?.type === e.type; k++) all.push(this.batch[k]!);
+        if (all.length > 1) {
+          this.grouped = this.idx + all.length - 1;
+          this.advance(this.grouped, all[all.length - 1]!);
+        }
+        return this.sickness(all);
+      }
+      case 'DamageHealed': {
+        const box = this.el(e.uid)?.querySelector('.lf-box[data-ab="physical"]');
+        if (!box || tl.instant) return;
+        const r = this.centre(box);
+        this.sfx('weld');
+        this.floatNumber(r.cx, r.cy - r.h, `+${e.amount}`, 'stat-num lasts');
+        await tl.wait(420);
+        return;
+      }
       case 'HatchCracked':
       case 'Faded': {
         if (tl.instant) return;
@@ -1437,7 +1523,18 @@ export class Presenter {
       case 'EquipmentAttached':
       case 'EquipmentMoved': {
         const uid = String(e.uid);
-        const anim = this.release(uid, undefined, { easing: EASE.spring });
+        // Forged on the spot: hammered out at the Titan's anvil (or where the press stood), then thrown to its unit
+        const maker = e.via === 'forge' ? this.el(e.source) : undefined;
+        const at = maker ? this.centre(maker) : e.via === 'forge' ? anchorsOf(e.seat)?.units : undefined;
+        if (at && maker && !tl.instant) {
+          this.sfx('clank');
+          void this.hurl(e.source, { cx: at.cx, cy: at.cy + 80 });
+          await tl.wait(170);
+          this.sfx('clank', { pitch: 1.2 });
+          this.env.fx.burst(at.cx, at.cy + at.h * 0.15, { color: '#ffb04a', count: 30, speed: 4.4, size: 3, life: 34 });
+          await tl.wait(120);
+        }
+        const anim = this.release(uid, at && { cx: at.cx, cy: at.cy, w: 70 }, at ? { arc: 70, easing: EASE.outCubic } : { easing: EASE.spring });
         await tl.done(anim);
         const def = v.defs[String(e.cardId)];
         const unit = this.el(e.type === 'EquipmentAttached' ? e.unit : e.toUnit);

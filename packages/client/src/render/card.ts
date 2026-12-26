@@ -6,7 +6,7 @@
 import { ABILITIES, CU_TYPES, type Ability } from '@psi-wars/shared';
 import type { CardDef, Cost, StatValue, UnitStats } from '@psi-wars/engine';
 import { artAspect, artUrl, hasArt, placeholder, type ArtSize } from '../assets';
-import { h } from '../ui/dom';
+import { h, svg } from '../ui/dom';
 import { cropFor } from './crops';
 import { KEYWORD_HELP, keywordsFor } from './keywords';
 import { ALL_CU, costText, symbolEl, symbolName, type TextPart } from './symbols';
@@ -104,7 +104,7 @@ export function pipEl(p: Pip): HTMLElement {
   return h('div', { class: `lf-pip${p.burn ? ' burn' : ''}`, title, 'aria-label': title }, many ? h('span', { class: 'lf-n' }, String(p.n)) : null, Array.from({ length: many ? 1 : p.n }, () => symbolEl(p.types, p.burn)));
 }
 
-const KEYWORDS = ['Lock-On', 'Calibrate', 'Protocol', 'Mutate', 'Defy', 'Harden', 'Fester', 'Inherit', 'Fade', 'Feast', 'Cannibalize', 'Reanimated', 'Relocate', 'Reactive', 'Creation Power', 'Assault', 'Guard', 'Precision', 'Scan', 'Stacked', 'Stack', 'Contain', 'Disoriented', 'Obliterate', 'Psionic X', 'Cyber X'];
+const KEYWORDS = ['Lock-On', 'Calibrate', 'Protocol', 'Mutate', 'Defy', 'Harden', 'Fester', 'Malware', 'Leech', 'Reboot', 'Forge', 'Inherit', 'Fade', 'Feast', 'Cannibalize', 'Reanimated', 'Relocate', 'Reactive', 'Creation Power', 'Assault', 'Guard', 'Precision', 'Scan', 'Stacked', 'Stack', 'Contain', 'Disoriented', 'Obliterate', 'Psionic X', 'Cyber X'];
 const KW = `${KEYWORDS.map((k) => k.replace(/[-]/g, '\\-')).join('|')}|Hatch \\d+`;
 const KW_RE = new RegExp(`(${KW})`, 'g');
 const IS_KW = new RegExp(`^(?:${KW})$`);
@@ -328,6 +328,31 @@ function eggEl(open: boolean): SVGSVGElement {
   return el('svg', { viewBox: '-2 -6 46 58', class: `egg${open ? ' open' : ''}`, 'aria-hidden': 'true' }, ...kids) as SVGSVGElement;
 }
 
+export type Affliction = 'malware' | 'leech' | 'fester';
+export const AFFLICTION: Record<Affliction, { name: string; stat: Ability; color: string; icon: string }> = {
+  malware: { name: 'Malware', stat: 'cyber', color: '#b6ff3c', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 2h3v3h2V2h3v3l3 3h3v3h-3v2h3v3h-3v3h-3v3h-3v-3h-2v3H8v-3H5v-3H2v-3h3v-2H2V8h3l3-3zM8 9v3h3V9zm5 0v3h3V9zm-4 6v2h6v-2z" fill-rule="evenodd"/></svg>' },
+  leech: { name: 'Leech', stat: 'psionic', color: '#ff7ac0', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" d="M5 5c7-4 10 2 6 5s-6 8 2 9c4 .4 6-1.500 6.500-4"/><circle cx="4.600" cy="5.400" r="1.500" fill="#1a0711"/></svg>' },
+  fester: { name: 'Fester', stat: 'physical', color: '#d2dc3a', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.500c4 6 7.500 9.500 7.500 13.700a7.500 7.500 0 0 1-15 0C4.500 11 8 7.500 12 1.500zm-3 13a3.200 3.200 0 0 0 3.200 4.200v-2a1.300 1.300 0 0 1-1.200-2.200z" fill-rule="evenodd"/></svg>' },
+};
+
+/** What ails a unit, as a list of small signs in a corner of its picture. */
+function updateSick(el: HTMLElement, stats?: UnitStats): void {
+  const art = el.querySelector<HTMLElement>('.lf-art');
+  if (!art) return;
+  const all: Affliction[] = [...(stats?.sick?.malware !== undefined ? ['malware' as const] : []), ...(stats?.sick?.leech !== undefined ? ['leech' as const] : []), ...(stats?.wound ? ['fester' as const] : [])];
+  const key = all.join();
+  let box = art.querySelector<HTMLElement>('.lf-sick');
+  if ((box?.dataset.key ?? '') === key) return;
+  if (!key) return void box?.remove();
+  if (!box) art.append((box = h('div', { class: 'lf-sick' })));
+  box.dataset.key = key;
+  box.replaceChildren(...all.map((k) => {
+    const a = AFFLICTION[k];
+    const said = k === 'fester' ? 'Fester: this wound does not heal' : `${a.name}: loses 1 ${ABILITY_NAME[a.stat]} at the start of each of its owner’s turns`;
+    return h('span', { class: `sick-${k}`, title: said, 'aria-label': said, style: { '--sick': a.color } as any }, svg(a.icon), h('b', null, a.name));
+  }));
+}
+
 /** Hatch and Fade: what the card still needs, or has already learned, drawn over its picture. */
 function updateMarks(el: HTMLElement, def: CardDef, stats?: UnitStats): void {
   const box = el.querySelector<HTMLElement>('.lf-hatch');
@@ -354,17 +379,21 @@ function updateMarks(el: HTMLElement, def: CardDef, stats?: UnitStats): void {
 /** Refresh a face-up card's live strengths (boxes turn green/red when changed). */
 export function updateOverlays(el: HTMLElement, def: CardDef, opts: CardRenderOpts = {}): void {
   updateMarks(el, def, opts.stats);
+  updateSick(el, opts.stats);
   if (def.stats) {
     const printedStats = def.printed?.stats ?? def.stats;
     for (const box of Array.from(el.querySelectorAll<HTMLElement>('.lf-box[data-ab]'))) {
       const a = box.dataset.ab as Ability;
       const printed = def.stats[a];
       const current: StatValue | number = opts.stats ? opts.stats[a] : printed;
-      const xb = current === 'X' ? opts.stats?.xBonus?.[a] ?? 0 : 0;
+      // Malware and Leech: what they have eaten so far
+      const kind = a === 'cyber' ? 'malware' : 'leech';
+      const lost = a === 'physical' ? 0 : opts.stats?.sick?.[kind] ?? 0;
+      const xb = current === 'X' ? (opts.stats?.xBonus?.[a] ?? 0) - lost : 0;
       let tone = '';
       const temp = typeof current === 'number' ? opts.stats?.temp?.[a] ?? 0 : 0;
       const hurt = a === 'physical' && typeof current === 'number' ? opts.stats?.damage ?? 0 : 0;
-      const whole = Number(current) + hurt; // before damage
+      const whole = Number(current) + hurt + lost; // before damage and sickness
       if (temp) tone = temp > 0 ? 'gain' : 'loss';
       else if (typeof current === 'number' && typeof printed === 'number') tone = whole > printed ? 'up' : whole < printed ? 'down' : '';
       else if (typeof current === 'number' && printed === 'X') tone = 'x';
@@ -387,8 +416,14 @@ export function updateOverlays(el: HTMLElement, def: CardDef, opts: CardRenderOp
         box.dataset.hurt = `−${hurt}`;
         box.style.setProperty('--left', `${Math.round((Number(current) / whole) * 100)}%`);
       } else delete box.dataset.hurt;
+      box.classList.toggle('sick', !!lost);
+      if (lost) {
+        box.dataset.lost = `−${lost}`;
+        box.style.setProperty('--sick', AFFLICTION[kind].color);
+        box.style.setProperty('--left', `${typeof current === 'number' ? Math.round((current / (current + lost)) * 100) : 60}%`);
+      } else delete box.dataset.lost;
       const plain = `${ABILITY_NAME[a]} ${text}${text !== String(printed) ? ` (printed ${printed}; original art ${printedStats[a]})` : ''}`;
-      const parts = [...(temp ? [`${temp > 0 ? '+' : '−'}${Math.abs(temp)} is temporary`] : []), ...(hurt ? [!wound ? `${hurt} damage, heals at end of turn` : wound < hurt ? `${hurt} damage: ${wound} festers and does not heal, the rest heals at end of turn` : `${hurt} damage that festers: it does not heal`] : [])];
+      const parts = [...(lost ? [`${AFFLICTION[kind].name} has eaten ${lost}, and takes 1 more at the start of each of its owner’s turns`] : []), ...(temp ? [`${temp > 0 ? '+' : '−'}${Math.abs(temp)} is temporary`] : []), ...(hurt ? [!wound ? `${hurt} damage, heals at end of turn` : wound < hurt ? `${hurt} damage: ${wound} festers and does not heal, the rest heals at end of turn` : `${hurt} damage that festers: it does not heal`] : [])];
       box.title = parts.length ? `${ABILITY_NAME[a]} ${text}. Its own strength is ${whole - temp}; ${parts.join('; ')}.` : plain;
     }
   }

@@ -14,11 +14,10 @@
   "BU_XP": 2,
   "BU_FT": 2,
   "EQ_SH": 3,
-  "PW_EM": 2,
-  "PW_RR": 1,
   "PW_EH": 1,
-  "EQ_CO": 1,
-  "PW_MA": 1
+  "PW_MA": 1,
+  "EQ_KA": 2,
+  "PW_SR": 2
  },
  "resource": {
   "CU_DS": 8,

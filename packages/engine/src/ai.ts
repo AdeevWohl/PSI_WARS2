@@ -212,7 +212,7 @@ class Brain {
 
     // Normal / Hard: keep CUs back for an instant if we hold one.
     const hand = this.v.players[this.me]!.hand ?? [];
-    const reserve = hand.map((u) => this.def(u)).filter((d) => d.timing === 'Reactive' && (isTrapLike(d) || d.effects.some((e) => ['DisableUnits', 'DisableTargets', 'CounterPulse', 'Molting', 'DepleteUnit', 'PreventDamage', 'ReviveToLab', 'CannibalInstinct', 'PowerRoll'].includes(e.effect)))).sort((a, b) => this.costSize(a) - this.costSize(b))[0] ?? null;
+    const reserve = hand.map((u) => this.def(u)).filter((d) => d.timing === 'Reactive' && (isTrapLike(d) || d.effects.some((e) => ['DisableUnits', 'DisableTargets', 'CounterPulse', 'Molting', 'DepleteUnit', 'PreventDamage', 'ReviveToLab', 'CannibalInstinct', 'PowerRoll', 'Afflict', 'Repair'].includes(e.effect)))).sort((a, b) => this.costSize(a) - this.costSize(b))[0] ?? null;
 
     let best: { score: number; cmd: Command } | null = null;
     for (const p of la.plays) {
@@ -253,6 +253,11 @@ class Brain {
       // v0.4: keep a Digital Splicing ready for Lock-On when the opponents field ability rolls.
       if (d.cardType !== 'Resource' && this.wantsLockOnReserve() && this.readyCUs().G - (d.cost?.G ?? 0) < 1) score -= 5;
       if (score > 0 && (!best || score > best.score)) best = { score, cmd: this.playCmd(p.uid, target, this.pickPayment(p.payments, p.suggested)) };
+    }
+    if (!best) {
+      // With whatever is left over: hammer out another piece of Equipment
+      const forge = (la.activations ?? []).find((a) => a.ability === 'Forge');
+      if (forge) return { type: 'Activate', uid: forge.uid, ability: forge.ability };
     }
     // Equipment moves are rarely worth the risk for a heuristic player; skip.
     return best?.cmd ?? { type: 'AdvancePhase' };
@@ -376,13 +381,30 @@ class Brain {
           if (!this.v.battle && myAttackers && ready.length) return { score: 2 + this.unitValue(byValue(ready)[0]!) * 0.5, target: byValue(ready)[0]! };
           return { score: -Infinity, target: null };
         }
+        case 'Afflict': {
+          // The sooner it starts to eat, the more it takes; a mind that hits 0 loses every fight against another mind.
+          const psi = (u: string) => this.strength(u, false).psionic;
+          const worth = (u: string) => this.unitValue(u) * 0.35 + (psi(u) <= 2 ? 1.5 : 0.5) + (engaged(u) ? 1 : 0);
+          const t = [...enemy].sort((a, b) => worth(b) - worth(a))[0];
+          // Or on one of ours: rage now, and a mind that wastes away later
+          const rage = (u: string) => this.pumpGain(u, { physical: Number(e.params.own ?? 0), psionic: -1 });
+          const mad = [...mine].sort((a, b) => rage(b) - rage(a))[0];
+          if (mad && rage(mad) > 1.2 && (!t || rage(mad) + 1.5 > worth(t))) return { score: 2 + rage(mad), target: mad };
+          return t ? { score: 1.5 + worth(t), target: t } : { score: -Infinity, target: null };
+        }
+        case 'Repair': {
+          const need = (u: string) => (this.v.cards[u]!.sick ? 1 + (this.v.cards[u]!.sick!.malware ?? 0) + (this.v.cards[u]!.sick!.leech ?? 0) : 0) + (engaged(u) ? this.v.cards[u]!.damage ?? 0 : 0) + (this.v.cards[u]!.wound ?? 0);
+          const t = [...mine].sort((a, b) => need(b) - need(a))[0];
+          return t && need(t) >= 2 ? { score: 2 + need(t), target: t } : { score: -Infinity, target: null };
+        }
         case 'SignalJam': {
           // Worth it against a pumped fighter, or one whose ability decides the fight.
           const value = (u: string) => {
             const c = this.v.cards[u]!;
             const up = Math.max(0, c.tempMods.physical) * 2 + Math.max(0, c.tempMods.psionic) + Math.max(0, c.tempMods.cyber);
             const key = this.def(u).effects.some((x) => ['LockOn', 'PayBoost', 'ModifyRollTable', 'MorphicShift', 'SelfShift', 'CalibrateSelf', 'MarrowMutation', 'Defy', 'Harden', 'Hatch', 'Feeding', 'StatBonus'].includes(x.effect));
-            return up + (key ? 2 : 0);
+            const catches = this.strength(u, false).cyber > 0 && c.sick?.malware === undefined;
+            return up + (key ? 2 : 0) + (catches ? 0.5 : 0);
           };
           const t = [...enemy.filter(engaged)].sort((a, b) => value(b) - value(a))[0];
           return t && value(t) >= 2 ? { score: 2 + value(t), target: t } : { score: -Infinity, target: null };
@@ -440,6 +462,10 @@ class Brain {
       case 'EquipmentMechanic':
       case 'ModularAssembly':
         return 5;
+      case 'ForgeMany': {
+        const free = me.lab.filter((u) => !this.v.cards[u]!.equipment && ['Robot', 'Cyborg'].includes(this.def(u).unitType ?? '')).length;
+        return free >= 2 ? 6 : free ? 2.5 : -Infinity;
+      }
       case 'ReturnUpTo':
         return 3.5;
       case 'SalvageProtocol':
@@ -797,7 +823,7 @@ class Brain {
       if (d.cardType === 'Power' && info.point === 'battlePower') {
         const e = d.effects.find((x) => x.trigger === 'OnPlay');
         // v0.4 combat Pulses: pump an engaged unit, cannibalize for a burst, jam, disable or ping.
-        if (e && ['PowerRoll', 'Gamble', 'ForceMutation', 'SplitStack', 'StackBuff', 'CannibalInstinct', 'DamageTargets', 'DisableTargets', 'SignalJam', 'DepleteUnit'].includes(e.effect) && pending.length) {
+        if (e && ['PowerRoll', 'Gamble', 'ForceMutation', 'SplitStack', 'StackBuff', 'CannibalInstinct', 'DamageTargets', 'DisableTargets', 'SignalJam', 'DepleteUnit', 'Afflict', 'Repair'].includes(e.effect) && pending.length) {
           const pick = this.powerPick(d, p.targets);
           if (pick.score >= 3 && pick.target) return this.playCmd(p.uid, pick.target, this.pickPayment(p.payments, p.suggested));
         }
@@ -881,7 +907,11 @@ class Brain {
   private mainActivation(): Command | null {
     const me = this.v.players[this.me]!;
     for (const a of this.la.activations ?? []) {
-      if (a.ability === 'FabricatorDiscount' && (me.hand ?? []).some((u) => this.def(u).cardType === 'Equipment')) {
+      const sick = this.v.cards[a.uid]!.sick;
+      const st = this.strength(a.uid, false);
+      // Reboot once the sickness has really bitten: two points gone, or nothing left to think with
+      const reboot = a.ability === 'Reboot' && this.level !== 'easy' && ((sick?.malware ?? 0) + (sick?.leech ?? 0) + (this.v.cards[a.uid]!.wound ?? 0) >= 2 || (!!sick?.malware && st.cyber === 0) || (!!sick?.leech && st.psionic === 0));
+      if (reboot || (a.ability === 'FabricatorDiscount' && (me.hand ?? []).some((u) => this.def(u).cardType === 'Equipment'))) {
         // Depleting it costs its attack and its block this round: only worth it when we can spare the body.
         const ready = this.opponents().flatMap((o) => this.v.players[o]!.lab.filter((u) => !this.v.cards[u]!.depleted));
         const incoming = ready.reduce((n, u) => n + this.strength(u, true).physical, 0);

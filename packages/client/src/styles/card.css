@@ -187,6 +187,15 @@
 /* Fester: a wound that stays. The mark turns from fresh red to rot. */
 .lf-box.festers { background-image: linear-gradient(100deg, transparent var(--left), rgba(20, 26, 2, 0.9) calc(var(--left) + 1%)); }
 .lf-box.festers::before { background: #7d8f12; text-shadow: 0 0.4cqw 0.6cqw #232a00; }
+/* Afflictions: a sign on the picture says what it has, and the strength it eats runs dry in the same colour */
+.lf-sick { position: absolute; left: 1.6cqw; top: 1.6cqw; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 1.4cqw; }
+.card.ability-ready .lf-sick { top: 14cqw; }
+.lf-sick span { display: flex; align-items: center; gap: 1.4cqw; padding: 1.2cqw 2.6cqw 1.2cqw 1.4cqw; border-radius: 2.4cqw; pointer-events: auto; background: rgba(8, 10, 6, 0.88); box-shadow: inset 0 0 0 0.7cqw var(--sick), 0 0 3cqw color-mix(in srgb, var(--sick) 60%, transparent); color: var(--sick); font: 800 6cqw / 1 var(--font-ui); }
+.lf-sick svg { flex: none; width: 1.5em; height: 1.5em; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-sick span { font-size: 9.6cqw; }
+.lf-box.sick { background-image: linear-gradient(100deg, transparent var(--left), rgba(10, 12, 8, 0.88) calc(var(--left) + 1%)); box-shadow: inset 0 0 0 1.1cqw var(--sick), 0 0 2.5cqw color-mix(in srgb, var(--sick) 60%, transparent); }
+.lf-box.sick::before { content: attr(data-lost) !important; position: absolute; right: -1.6cqw !important; top: -2.4cqw !important; z-index: 3; min-width: 10cqw; padding: 1cqw 1.4cqw; border-radius: 1.6cqw; background: var(--sick); color: #10130a !important; font: 900 5.6cqw / 1.1 var(--font-display) !important; text-align: center; text-shadow: none; box-shadow: 0 0 0 0.5cqw #0a0c08; }
+:is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box.sick::before { font-size: 9.4cqw !important; top: -4.2cqw !important; right: -2.6cqw !important; }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box:is(.up, .down):not(.hurt)::before { font-size: 7.5cqw; right: 2.4cqw; }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box.hurt::before { width: 25cqw; height: 21cqw; right: -3.4cqw; top: -15cqw; font-size: 11.5cqw; }
 .lf-box.x { box-shadow: inset 0 0 0 1cqw #b9a6ff; }
@@ -224,6 +233,9 @@
 .lf-tip-kw b { color: #ffd36a; }
 .pv-kw { margin-top: 8px; font-size: 15px; line-height: 1.4; color: #b9c6da; }
 .pv-kw b { color: #ffd36a; }
+.pv-ill { margin-top: 0; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--sick) 14%, transparent); color: #e8ecf2; }
+.pv-ill b { color: var(--sick); }
+.pv-ill svg { width: 20px; height: 20px; margin-right: 6px; color: var(--sick); vertical-align: -4px; }
 .pv-protocols { margin-top: 6px; font-size: 15px; }
 .hand-back.revealed { box-shadow: 0 0 0 2px #ffd36a, 0 0 10px rgba(255, 211, 106, 0.5); cursor: zoom-in; }
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T21:31:59.847Z",
+  "generatedAt": "2026-12-26T07:52:31.287Z",
   "cardAspect": 0.7242647058823529,
   "basePath": "art/generated/",
   "assets": {
@@ -2240,6 +2240,32 @@
       },
       "placeholder": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAABwAwCdASoQABYAPu1orU6ppiSiMAgBMB2JYwCdACHBUTbF9pgA/n3Tfr0Bfs4ydFkhXTOVtn6Sv97jT+A3rqQpm1AVg+5GyukNTNAA"
     },
+    "cards/PW_NG": {
+      "hash": "6ca42c361e0e",
+      "width": 1512,
+      "height": 2025,
+      "variants": {
+        "sm": {
+          "w": 256,
+          "h": 343,
+          "webp": "cards/PW_NG-sm.webp",
+          "jpg": "cards/PW_NG-sm.jpg"
+        },
+        "md": {
+          "w": 512,
+          "h": 686,
+          "webp": "cards/PW_NG-md.webp",
+          "jpg": "cards/PW_NG-md.jpg"
+        },
+        "lg": {
+          "w": 1024,
+          "h": 1371,
+          "webp": "cards/PW_NG-lg.webp",
+          "jpg": "cards/PW_NG-lg.jpg"
+        }
+      },
+      "placeholder": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACwAwCdASoQABUAPu1kq04ppaQiMAgBMB2JZwDE2B4+ympUwOP5IAD+I1BTVhRaGNpzTGJxi0/wVqilC+P9aF1vdAwAAA=="
+    },
     "cards/PW_OS": {
       "hash": "4745f8a327dc",
       "width": 1024,
@@ -2421,6 +2447,32 @@
         }
       },
       "placeholder": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAwCdASoQABgAPu1mq04ppaQiMAgBMB2JQBOmUGVshy7Lx47FeOcAAP7Lpq9TlduFEvMVI/r0VJZTPbaR9wQK/sEBpd9hzoJDR+fsjreZxkxH3gAAAA=="
+    },
+    "cards/PW_SR": {
+      "hash": "7a016114d550",
+      "width": 1239,
+      "height": 1269,
+      "variants": {
+        "sm": {
+          "w": 256,
+          "h": 262,
+          "webp": "cards/PW_SR-sm.webp",
+          "jpg": "cards/PW_SR-sm.jpg"
+        },
+        "md": {
+          "w": 512,
+          "h": 524,
+          "webp": "cards/PW_SR-md.webp",
+          "jpg": "cards/PW_SR-md.jpg"
+        },
+        "lg": {
+          "w": 1024,
+          "h": 1049,
+          "webp": "cards/PW_SR-lg.webp",
+          "jpg": "cards/PW_SR-lg.jpg"
+        }
+      },
+      "placeholder": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAAAQAgCdASoQABAAA4BaJZgCdAEOdv49VZw4APJz/Z8U44LcFE77j7mQRtwjbfRssJ+eJRhM6ZrAAA=="
     },
     "cards/PW_UC": {
       "hash": "a4e8c2b1bbc5",

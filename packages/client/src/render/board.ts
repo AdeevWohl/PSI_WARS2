@@ -535,7 +535,7 @@ export class Board {
     const cards = lanes.reduce((n, l) => n + Math.max(1, l.units.length * 0.7, l.blockers.length * 0.7), 0);
     // Fighters step forward larger than they stand in the Lab, as far as the lanes (and hanging Equipment) allow
     const has = (side: (l: (typeof lanes)[number]) => string[]) => (lanes.some((l) => side(l).some((u) => v.cards[u]?.equipment)) ? 0.3 : 0);
-    const tall = (482 - 42) / (2 * 1.3807 + has((l) => l.units) + has((l) => l.blockers));
+    const tall = (482 - 42 - (v.players.length > 2 ? 38 : 0)) / (2 * 1.3807 + has((l) => l.units) + has((l) => l.blockers));
     this.battlefield.style.setProperty('--card-w-unit', `${Math.floor(Math.min(160, tall, 1480 / Math.max(1, cards) - 34))}px`);
     const kept = new Map(this.lanes);
     this.lanes.clear();
@@ -555,14 +555,15 @@ export class Board {
       else {
         const lab = `${defenderSeat === v.viewer ? 'your' : whose(v.players[defenderSeat]!.name)} Lab`;
         const open = defenderSeat === v.viewer && this.hooks.blocking();
+        const several = v.players.length > 2;
         const choose = atk.status === 'picked' && v.players.filter((p) => !p.eliminated).length > 2;
         const dmg = this.power(units);
         defEl = h('div', {
-          class: `socket${open ? ' open' : ''}${choose ? ' choose' : ''}`, dataset: { uid: atk.units[0]! }, style: { '--seat-color': SEAT_COLORS[defenderSeat] } as any,
+          class: `socket${open ? ' open' : ''}${choose ? ' choose' : ''}${several ? ' named' : ''}`, dataset: { uid: atk.units[0]! }, style: { '--seat-color': SEAT_COLORS[defenderSeat] } as any,
           ...(open || choose ? { role: 'button', tabindex: '0', onclick: () => this.hooks.socket(atk.units[0]!) } : {}),
-          title: choose ? 'Click to change who it attacks' : undefined,
+          title: choose ? 'Click to send it at someone else' : undefined,
           'aria-label': `${dmg} damage to ${lab} if unblocked`,
-        } as any, h('b', { class: 'sk-dmg' }, dmg), h('span', { class: 'sk-to' }, v.players.length > 2 && !open ? `to ${whose(v.players[defenderSeat]!.name)} Lab` : 'damage'), open ? h('span', { class: 'sk-do' }, 'Block') : null);
+        } as any, several ? h('span', { class: 'sk-who' }, defenderSeat === v.viewer ? 'You' : v.players[defenderSeat]!.name) : null, h('b', { class: 'sk-dmg' }, dmg), h('span', { class: 'sk-to' }, 'damage'), open ? h('span', { class: 'sk-do' }, 'Block') : null);
       }
       const topEl = attackerIsBottom ? defEl : attEl;
       const botEl = attackerIsBottom ? attEl : defEl;

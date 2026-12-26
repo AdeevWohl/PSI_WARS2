@@ -20,7 +20,9 @@ const CUTS = new Set([
   'CUEntered', 'CUDepleted', 'CUFortified', 'CUDestroyed', 'Replenished', 'ResourceFortified',
   'CardDrawn', 'CardSearched', 'CardsRevealed', 'HandLooked', 'EquipmentMoved', 'EquipmentDiscarded', 'UnitRevived',
   'ProtocolSet', 'Stacked', 'Unstacked', 'UnitJammed', 'RestrictionEnded', 'HatchCracked', 'Faded',
+  'Afflicted', 'AfflictionBites', 'Cured', 'DamageHealed',
 ]);
+const CHANGES = new Set(['UnitDamaged', 'XRolled', 'StatModified', 'HatchCracked', 'Faded', 'Afflicted', 'AfflictionBites', 'Cured', 'DamageHealed']);
 /** What happens is seen first, and only then is it gone from the table. */
 export const SEEN_FIRST = new Set(['UnitDestroyed', 'CUDestroyed']);
 const LEAVES = new Set(['UnitDestroyed', 'CardReturnedToHand', 'UnitTrapped', 'CardRemoved']);
@@ -322,7 +324,7 @@ export class Reel {
     const fighting = new Set((battle?.attacks ?? []).flatMap((a) => [...a.units, ...a.blockers]));
     for (const u of new Set([...fighting, ...Object.keys(final.unitStats)])) {
       const was = prev.unitStats[u];
-      const later = (e: Ev) => (e.type === 'UnitDamaged' || e.type === 'XRolled' || e.type === 'StatModified' || e.type === 'HatchCracked' || e.type === 'Faded') && e.uid === u;
+      const later = (e: Ev) => CHANGES.has(e.type) && e.uid === u;
       const waits = ev.some((e, k) => k > i && later(e)) || (fighting.has(u) && this.ended < Infinity && !past(later));
       // A fighter that dies later in this batch, or whose battle has not ended yet, is replayed from its old strengths too.
       // So is one still to fight, and any strength changed before the Power it belongs to resolves or the turn that lends it ends.
@@ -342,6 +344,20 @@ export class Reel {
             if (typeof st.physical === 'number') st.damage = (st.damage ?? 0) + Math.max(0, st.physical - Number(e.physicalAfter));
             st.physical = Number(e.physicalAfter);
             if (e.festers) st.wound = (st.wound ?? 0) + Number(e.amount);
+          }
+          const add = (ab: 'cyber' | 'psionic' | 'physical', n: number) => {
+            if (typeof st[ab] === 'number') st[ab] = Math.max(0, st[ab] + n);
+          };
+          if (e.uid === u && (e.type === 'Afflicted' || e.type === 'AfflictionBites')) {
+            const kind = e.affliction as 'malware';
+            add(kind === 'malware' ? 'cyber' : 'psionic', -Number(e.amount));
+            st.sick = { ...st.sick, [kind]: (st.sick?.[kind] ?? 0) + Number(e.amount) };
+          }
+          if (e.uid === u && (e.type === 'Cured' || e.type === 'DamageHealed')) {
+            const back = (e.type === 'Cured' ? e.back : { physical: e.amount }) as Partial<Record<'cyber' | 'psionic' | 'physical', number>>;
+            for (const ab of ['cyber', 'psionic', 'physical'] as const) add(ab, back[ab] ?? 0);
+            if (back.physical) st.damage = Math.max(0, (st.damage ?? 0) - back.physical) || undefined;
+            if (e.type === 'Cured') delete st.sick, delete st.wound;
           }
           if (e.type === 'HatchCracked' && e.uid === u) st.hatch = { of: Number(e.of), left: Number(e.left) };
           if (e.type === 'Faded' && e.uid === u) st.fade = [...(st.fade ?? []), ...(e.from as string[]).map((id) => this.final.defs[id]?.name ?? id)];

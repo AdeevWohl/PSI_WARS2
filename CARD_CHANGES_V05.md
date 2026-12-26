@@ -8,18 +8,18 @@ Goal: no starter deck beats another more than 60/40. Real counters should come f
 
 Win rate of the first deck, computer players on normal (about 700 games per pairing in rounds 1 and 2, 400 to 1,100 in round 3, so give or take 2 points). In round 3 the computer also plans wide attacks better, so its column is not measured with quite the same player. The fifth column is with 20 Lab HP, no attacks on turn 1 and an extra card for the player who goes second (800 games per pairing, 3,800 for Control against Mixed; give or take 3 points). The sixth adds the new mutation keywords and one card swapped in Mixed (800 games per pairing, 3,000 for Control against Industrial). The last adds battle damage, permanent Resource Fortification and the rest of round 5 (700 games per pairing, 2,700 for those of Control):
 
-| Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP | New mutations | Battle damage |
-|---|---|---|---|---|---|---|
-| Control against Industrial | 67% | 54% | 52% | 56% | 57% | 54% |
-| Control against Swarm | 27% | 45% | 42% | 44% | 45% | 43% |
-| Control against Evolution | 45% | 59% | 54% | 53% | 58% | 51% |
-| Control against Mixed | 62% | 57% | 59% | 60% | 54% | 57% |
-| Industrial against Swarm | 47% | 54% | 47% | 51% | 52% | 49% |
-| Industrial against Evolution | 57% | 50% | 51% | 48% | 49% | 53% |
-| Industrial against Mixed | 50% | 54% | 54% | 55% | 46% | 50% |
-| Swarm against Evolution | 31% | 47% | 51% | 47% | 46% | 46% |
-| Swarm against Mixed | 39% | 48% | 55% | 52% | 44% | 51% |
-| Evolution against Mixed | 53% | 47% | 48% | 47% | 46% | 44% |
+| Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP | New mutations | Battle damage | Afflictions and Forge |
+|---|---|---|---|---|---|---|---|
+| Control against Industrial | 67% | 54% | 52% | 56% | 57% | 54% | 56% |
+| Control against Swarm | 27% | 45% | 42% | 44% | 45% | 43% | 46% |
+| Control against Evolution | 45% | 59% | 54% | 53% | 58% | 51% | 52% |
+| Control against Mixed | 62% | 57% | 59% | 60% | 54% | 57% | 58% |
+| Industrial against Swarm | 47% | 54% | 47% | 51% | 52% | 49% | 53% |
+| Industrial against Evolution | 57% | 50% | 51% | 48% | 49% | 53% | 57% |
+| Industrial against Mixed | 50% | 54% | 54% | 55% | 46% | 50% | 52% |
+| Swarm against Evolution | 31% | 47% | 51% | 47% | 46% | 46% | 43% |
+| Swarm against Mixed | 39% | 48% | 55% | 52% | 44% | 51% | 49% |
+| Evolution against Mixed | 53% | 47% | 48% | 47% | 46% | 44% | 49% |
 
 - Going first wins about 53% (59% before the first-turn rules).
 - These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
@@ -94,6 +94,34 @@ What it does to a game (computer players): 3.7 winners are hurt per game, 0.7 ti
 - Mixed Integration plays a third Scout Drone instead of Forced Evolution.
 - Two other ways to count are in `data/rules.json` (`battleDamage`). `strength`: the winner takes the loser's Physical without dice, and can fall too; it was in for one version. `die`: the winner takes only the number the loser rolled.
 - **Resource Fortification** is permanent: the Creation Unit under it is only depleted, every time it is burned. It was used up by the first burn before. The starter decks stayed as close as they were.
+
+## Round 6: afflictions, and an Industrial deck that gets its Equipment
+
+**Afflictions.** Malware eats 1 Cyber, Leech eats 1 Psionic, at the start of each of the owner's turns. Fester belongs to the same family. Fighting a carrier is enough to catch it, win or lose. Each archetype has its own answer: Robots and Cyborgs Reboot (deplete the unit), Creatures shed them when they mutate, Cannibals get +1 Physical for each one they eat, and Repair Circuit cures at once.
+
+**What was wrong with Industrial.** It had 4 Equipment cards in 30. It saw 2.3 pieces per game, only 37% of its fighters carried any, and each piece gave +1. In the last column, all pairings had 1,000 games (give or take 3 points).
+
+| Industrial, computer players | Before | Now |
+|---|---|---|
+| Equipment per game | 2.3 | 4.0 (1.5 of them forged) |
+| Games without any | 5% | 2% |
+| Fighters carrying Equipment | 37% | 51% |
+| Pieces on the table at turn 14 | 1.3 | 1.7 |
+
+| Card | Before | Now | Why |
+|---|---|---|---|
+| Foundry Titan | 3/0/4. Returns one Equipment from discard, if you control another Robot | 3/0/3. Returns one always. Forge: once per Creation phase, 2 G/P makes a new Servo Harness on one of your Robots or Cyborgs | The factory. Spare Creation Units become Equipment for the rest of the game |
+| Stamping Press | New | 2 G/P, Creation Power. Forge on up to two units | Two pieces of Equipment for one card |
+| Signal Mite | Looks at the top two cards | 1/0/1, Malware | First carrier |
+| Mind Leech | 0/1/1, may swap Psionic for Physical when blocked | 0/2/1, Leech | Second carrier. It dies in the fight and stays in the head of whatever killed it |
+| Neural Grip | New | B1, Reactive Power. Leech on one unit, which loses 1 Psionic at once. On your own unit: +2 Physical this turn as well | Slow answer to big Creatures |
+| Signal Jam | No abilities this turn | Also gives Malware | |
+| Repair Circuit | Prevents 1 ability damage | Cures every affliction, heals all damage, and prevents 1 ability damage | Was hardly ever worth playing |
+
+- **Industrial** plays 2 Stamping Press and 2 Kranthard Armour instead of 2 Equipment Mechanic, 1 Robo Refurb and 1 Cyber Onslaught.
+- **Evolution** plays Neural Grip instead of Unstable Carapace, **Swarm** instead of a copy of Brood Recall.
+- About one infection in every two games between computer players.
+- **Stacks share battle damage** point by point, the stronger card first each time. One card can drop to 0 Physical and still lives until the damage heals.
 
 ## Mutate and Feast (keywords)
 

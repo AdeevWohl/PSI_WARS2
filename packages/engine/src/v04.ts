@@ -14,8 +14,9 @@ import { numericValue, rollSide } from './dice';
 import { damageUnit } from './damage';
 import { EFFECTS, removeFromBattle, type EffectImpl, type EffectTask } from './effects';
 import {
-  addMod, addRestriction, canUseAbilities, effectOf, fadeOf, hasEffect, hatchOf, hooks, isJammed, isRestricted, markUsed, permanentStrength, removeRestrictions, selectable, usedThisTurn,
+  addMod, addRestriction, afflictionsOf, canUseAbilities, cure, effectOf, fadeOf, hasEffect, hatchOf, hooks, isJammed, isRestricted, markUsed, permanentStrength, removeRestrictions, selectable, SICKNESSES, usedThisTurn,
 } from './mods';
+import { afflict, canCatch } from './afflictions';
 import { addCosts, autoPayment, burnOnly, canAfford, eligibleDestroyTypes, pay, totalCost } from './payment';
 import { shuffleInPlace } from './rng';
 import { canHoldEquipment, fighterStrength, fighterUnits, isDisabled, unitHasAbility, unitStrength } from './stats';
@@ -713,6 +714,13 @@ export function afterEngagement(ctx: Ctx, t: Task): Task[] {
   const tasks: Task[] = [];
   const b = s.battle;
   const snap = (t.snap ?? {}) as Record<string, { cyber: number; psionic: number; physical: number }>;
+  // Malware and Leech pass to whoever fought their carrier, however the fight went. The carrier need not survive.
+  for (const side of ['att', 'def'] as const) {
+    for (const u of (side === 'att' ? t.attUnits : t.defUnits) as string[]) {
+      if (isRestricted(s, u, 'passive')) continue;
+      for (const kind of SICKNESSES) if (hasEffect(s, u, kind === 'malware' ? 'Malware' : 'Leech')) for (const v of (side === 'att' ? t.defUnits : t.attUnits) as string[]) afflict(ctx, v, kind, u);
+    }
+  }
   for (const side of ['att', 'def'] as const) {
     const mine: string[] = side === 'att' ? t.attUnits : t.defUnits;
     const theirs: string[] = side === 'att' ? t.defUnits : t.attUnits;
@@ -989,17 +997,18 @@ register('membrane', (ctx, t) => {
   emit(ctx, { type: 'CardReturnedToHand', seat: t.seat, uid: t.eq, cardId: card(s, t.eq).cardId, from: 'discard' });
 });
 
-/** Cannibalize: destroy a Creature/Cyborg under your control as a cost. Returns its permanent Physical. */
-export function cannibalize(ctx: Ctx, uid: string, source: string): number {
+/** Cannibalize: destroy a Creature/Cyborg under your control as a cost. Returns its permanent Physical, and how many afflictions it had (each is worth +1 to the eater). */
+export function cannibalize(ctx: Ctx, uid: string, source: string): { physical: number; sick: number } {
   const s = ctx.s;
   const c = card(s, uid);
   const phys = permanentStrength(s, uid, 'physical');
+  const sick = afflictionsOf(c).length;
   removeFromBattle(ctx, uid, 'cannibalized');
-  emit(ctx, { type: 'Cannibalized', uid, cardId: c.cardId, seat: c.owner, source, permanentPhysical: phys });
+  emit(ctx, { type: 'Cannibalized', uid, cardId: c.cardId, seat: c.owner, source, permanentPhysical: phys, ...(sick ? { sick } : {}) });
   hooks.destroyed?.(ctx, uid, 'cannibalize');
   moveCard(ctx, uid, 'discard');
   emit(ctx, { type: 'UnitDestroyed', uid, cardId: c.cardId, seat: c.owner, attackId: null, cause: 'cannibalize' });
-  return phys;
+  return { physical: phys, sick };
 }
 
 export function cannibalTargets(s: GameState, seat: Seat, except: string | null): string[] {
@@ -1168,9 +1177,13 @@ export function activations(s: GameState, seat: Seat, p: Prompt): Activation[] {
     for (const u of lab) {
       if (!canUseAbilities(s, u) || isJammed(s, u)) continue;
       const c = card(s, u);
+      const forge = effectOf(s, u, 'Forge');
+      if (forge && !usedThisTurn(s, `forge:${u}`) && forgeHosts(s, seat).length && canAfford(s, seat, costOfParam(forge.params.cost))) out.push({ uid: u, ability: 'Forge', label: `Pay ${costLabel(costOfParam(forge.params.cost))}: Forge a Servo Harness on one of your units`, cost: costOfParam(forge.params.cost) });
       if (hasEffect(s, u, 'FabricatorDiscount') && !c.depleted && !usedThisTurn(s, `fab:${u}`)) out.push({ uid: u, ability: 'FabricatorDiscount', label: 'Deplete: next Equipment this turn costs 1 less', cost: null });
       if (hasEffect(s, u, 'HarvestScrap') && !usedThisTurn(s, `harvest:${u}`) && player(s, seat).discard.some((x) => defOf(s, x).cardType === 'Equipment') && canAfford(s, seat, cost({ P: 1 }))) out.push({ uid: u, ability: 'HarvestScrap', label: 'Pay P1, remove an Equipment in your discard from the game: draw a Battle card', cost: cost({ P: 1 }) });
       if (hasEffect(s, u, 'SutureRelocate') && !usedThisTurn(s, `suture:${u}`) && relocations(s, seat, u).length) out.push({ uid: u, ability: 'SutureRelocate', label: 'Relocate an Equipment between this and another unit (pay its move cost): +1 Psionic', cost: null });
+      // Every Robot and Cyborg can switch itself off and on again: it sits this round out, and is clean.
+      if (defOf(s, u).unitType !== 'Creature' && !c.depleted && afflictionsOf(c).length) out.push({ uid: u, ability: 'Reboot', label: 'Reboot: deplete this unit, and it is rid of every affliction', cost: null });
     }
   }
   if (p.kind === 'priority' && (p.info as any)?.point === 'battlePower' && s.battle) {
@@ -1196,6 +1209,15 @@ export function performActivate(ctx: Ctx, seat: Seat, cmd: Extract<Command, { ty
       markUsed(s, `fab:${u}`, u);
       s.turnEffects.push({ kind: 'equipDiscount', source: u, seat });
       break;
+    case 'Reboot':
+      depleteUnit(ctx, u, u);
+      cure(ctx, u, 'reboot');
+      break;
+    case 'Forge':
+      payAbility(ctx, seat, costOfParam(effectOf(s, u, 'Forge')!.params.cost), u, cmd.payment);
+      markUsed(s, `forge:${u}`, u);
+      push(ctx, { k: 'forge', seat, source: u, left: 1 });
+      break;
     case 'HarvestScrap':
       payAbility(ctx, seat, cost({ P: 1 }), u, cmd.payment);
       markUsed(s, `harvest:${u}`, u);
@@ -1214,6 +1236,33 @@ export function performActivate(ctx: Ctx, seat: Seat, cmd: Extract<Command, { ty
     }
   }
 }
+
+/** What a Forge makes. */
+const FORGED = 'EQ_SH';
+export function forgeHosts(s: GameState, seat: Seat): string[] {
+  return s.defs[FORGED] ? player(s, seat).lab.filter((u) => canHoldEquipment(s, u, FORGED)) : [];
+}
+
+/** Forge: a new Servo Harness, made on the spot and put on a unit. From then on it is a card like any other. */
+register('forge', (ctx, t) => {
+  const s = ctx.s;
+  const hosts = forgeHosts(s, t.seat);
+  if (!hosts.length) return;
+  const a = t.answer as Command | undefined;
+  if (!a && (hosts.length > 1 || t.more)) {
+    ask(ctx, { seat: t.seat, kind: 'chooseCard', label: `${name(s, t.source)}: Forge a Servo Harness on ${t.more ? 'another unit?' : 'which unit?'}`, options: t.more ? [...hosts, null] : hosts, info: { source: t.source, zone: 'lab', optional: !!t.more }, resume: strip(t) });
+    return;
+  }
+  const host = a ? (a.type === 'ChooseFromList' ? a.choice : null) : hosts[0]!;
+  if (!host || !hosts.includes(host)) return;
+  const uid = `c${s.nextUid++}`;
+  s.cards[uid] = {
+    uid, cardId: FORGED, owner: t.seat, zone: 'removed', depleted: false, enteredThisTurn: false, equipment: null, attachedTo: null,
+    stackPartner: null, xValue: null, tempMods: { cyber: 0, psionic: 0, physical: 0 }, disoriented: false, trappedBy: null,
+  };
+  attachEquipment(ctx, t.seat, uid, host, 'forge', t.source);
+  if (t.left > 1) push(ctx, { ...strip(t), left: t.left - 1, more: true });
+});
 
 register('harvest', (ctx, t) => {
   const s = ctx.s;
@@ -1396,7 +1445,8 @@ register('castExtras', (ctx, t) => {
     return;
   }
   if (ext.cannibalize) {
-    item.snap = { ...(item.snap ?? {}), consumedPhysical: cannibalize(ctx, ch, t.uid) };
+    const eaten = cannibalize(ctx, ch, t.uid);
+    item.snap = { ...(item.snap ?? {}), consumedPhysical: eaten.physical + eaten.sick };
     return;
   }
   push(ctx, strip(t));
@@ -1493,6 +1543,46 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
         const up = card(ctx.s, e.target).tempMods[ab];
         if (up > 0) addMod(ctx, e.target, ab, -up, 'temp', e.source, name(ctx.s, e.source));
       }
+      if (e.params.afflict) afflict(ctx, e.target, e.params.afflict, e.source);
+    },
+  },
+
+  /** Neural Grip: any unit catches Leech and loses the first point at once. One of your own goes berserk from it. */
+  Afflict: {
+    targets: (s, seat, _u, params) => [...enemyUnits(s, seat), ...(params.own ? player(s, seat).lab.filter((u) => selectable(s, u)) : [])].filter((u) => canCatch(s, u, params.affliction)),
+    run(ctx, t) {
+      const e = t as EffectTask;
+      if (!e.target || !afflict(ctx, e.target, e.params.affliction, e.source, Number(e.params.now ?? 0))) return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
+      if (card(ctx.s, e.target).owner === e.controller) addMod(ctx, e.target, 'physical', Number(e.params.own ?? 0), 'temp', e.source, name(ctx.s, e.source));
+    },
+  },
+
+  /** Repair Circuit: rid of every affliction and of this turn's damage. */
+  Repair: {
+    targets: (s, seat, _u, params) => player(s, seat).lab.filter((u) => matchesV04(defOf(s, u), params.filter)),
+    run(ctx, t) {
+      const e = t as EffectTask;
+      const s = ctx.s;
+      const c = e.target ? s.cards[e.target] : undefined;
+      if (!c || c.zone !== 'lab') return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
+      cure(ctx, c.uid, 'repaired', e.source);
+      const hurt = c.damage ?? 0;
+      if (hurt) {
+        c.tempMods.physical += hurt;
+        delete c.damage;
+        emit(ctx, { type: 'DamageHealed', uid: c.uid, cardId: c.cardId, seat: c.owner, amount: hurt, source: e.source });
+      }
+      s.turnEffects.push({ kind: 'prevent', source: e.source, uids: [c.uid], amount: Number(e.params.amount ?? 1) });
+      emit(ctx, { type: 'ShieldGranted', uid: c.uid, source: e.source, amount: Number(e.params.amount ?? 1) });
+    },
+  },
+
+  /** Stamping Press: Forge on up to N units. */
+  ForgeMany: {
+    canPlay: (s, seat) => forgeHosts(s, seat).length > 0,
+    run(ctx, t) {
+      const e = t as EffectTask;
+      push(ctx, { k: 'forge', seat: e.controller, source: e.source, left: Number(e.params.count ?? 1) });
     },
   },
 
@@ -1868,8 +1958,8 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       }
       const ch = a.type === 'ChooseFromList' ? a.choice : null;
       if (!ch || !opts.includes(ch)) return;
-      cannibalize(ctx, ch, e.source);
-      addMod(ctx, e.source, 'physical', 1, 'permanent', e.source, name(s, e.source));
+      const eaten = cannibalize(ctx, ch, e.source);
+      addMod(ctx, e.source, 'physical', 1 + eaten.sick, 'permanent', e.source, name(s, e.source));
     },
   },
 
@@ -1888,13 +1978,11 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
     },
   },
 
-  /** Foundry Titan: return an Equipment from discard to hand, if you control another Robot. */
+  /** Foundry Titan: return an Equipment from discard to hand. */
   TitanRecall: {
     run(ctx, t) {
       const e = t as EffectTask;
-      const s = ctx.s;
-      if (!player(s, e.controller).lab.some((u) => u !== e.source && defOf(s, u).unitType === 'Robot')) return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'noOtherRobot' });
-      EFFECTS.ReturnFromDiscard!.run(ctx, { ...t, params: { filter: { cardType: 'Equipment' } } });
+      if (player(ctx.s, e.controller).discard.some((u) => defOf(ctx.s, u).cardType === 'Equipment')) EFFECTS.ReturnFromDiscard!.run(ctx, { ...t, params: { filter: { cardType: 'Equipment' } } });
     },
   },
 };
@@ -1910,12 +1998,12 @@ function addBurnAny(c: Cost): Cost {
   return { ...c, burns: [...(c.burns ?? []), [...CU_TYPES]] };
 }
 
-export function attachEquipment(ctx: Ctx, seat: Seat, eq: string, host: string, via: string): void {
+export function attachEquipment(ctx: Ctx, seat: Seat, eq: string, host: string, via: string, source?: string): void {
   const s = ctx.s;
   moveCard(ctx, eq, 'attached');
   card(s, eq).attachedTo = host;
   card(s, host).equipment = eq;
-  emit(ctx, { type: 'EquipmentAttached', seat, uid: eq, cardId: card(s, eq).cardId, unit: host, via });
+  emit(ctx, { type: 'EquipmentAttached', seat, uid: eq, cardId: card(s, eq).cardId, unit: host, via, ...(source ? { source } : {}) });
 }
 
 /**

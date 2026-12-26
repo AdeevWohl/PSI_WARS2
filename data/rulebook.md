@@ -138,7 +138,7 @@ The active player is the attacker. Steps, in order:
   Destroyed units go to their owner's discard pile with their Equipment and stack partners. Then "on win" and "on destroy" abilities resolve.
 - **e) Unblocked attackers.** Each deals damage to the attacked player's Lab equal to its current Physical strength (base + Equipment + Stack + Commander + modifiers). No dice are rolled.
 
-**Damage.** A Battle Unit dealt damage is destroyed if the damage is at least its current Physical strength. Otherwise its Physical strength drops by that much until the end of the turn. A Disoriented unit deals no battle damage. When a surviving Stack takes battle damage, the reduction is spread over its cards, strongest first; a card destroyed by an ability's damage breaks its Stack and the other card stays. Damage to a Lab lowers its HP. After the last fight there is one more window for Reactive Powers before damage heals: the moment to finish off a wounded unit.
+**Damage.** A Battle Unit dealt damage is destroyed if the damage is at least its current Physical strength. Otherwise its Physical strength drops by that much until the end of the turn. A Disoriented unit deals no battle damage. When a surviving Stack takes battle damage, its cards share it: each point goes to whichever of the two is stronger at that moment. One of them can drop to 0 Physical, but it lives as long as the Stack does, and both heal at the end of the turn. *Example: a 1/1/1 stacked with a 1/1 has 2 Physical and wins the Physical battle by 1. The other side is destroyed; the Stack keeps 1 Physical, so one card shows 0 and the other 1 until the end of the turn.* A card destroyed by an ability's damage breaks its Stack and the other card stays. Damage to a Lab lowers its HP. After the last fight there is one more window for Reactive Powers before damage heals: the moment to finish off a wounded unit.
 
 **RULING A8-c:** Disoriented lasts until the end of the current Battle phase and only matters in the battle where it happened.
 
@@ -236,6 +236,26 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 
 ### Fester
 *Creature signature.* **Fester:** combat damage dealt by this unit, or by the Stack it is in, does not heal at the end of the turn. It stays for as long as the wounded unit is in play, adds up over several fights, and always leaves it at least 1 Physical when the turn ends.
+
+### Afflictions
+*Shared.* Three things stay on a unit and make it weaker: **Malware**, **Leech** and **Fester**. A sign on the picture shows what a unit has, and the box of the strength it eats runs dry in the same colour.
+
+- **Malware:** the unit loses 1 Cyber at the start of each of its owner's turns.
+- **Leech:** the unit loses 1 Psionic at the start of each of its owner's turns.
+- **Fester:** see above.
+
+Whoever fights a carrier (Signal Mite, Mind Leech) in a blocked battle is infected: attacking or blocking, win or lose, even if the carrier was Disoriented or destroyed. Both cards of a Stack are infected. The powers Neural Grip and Signal Jam infect without a fight.
+
+**Limits and interactions:** The strength goes down to 0, for a Cyborg down to 1. A unit with nothing to lose cannot catch it: Creatures are safe from Malware, Robots from Leech, and a Cyborg with only 1 from both. A unit has each affliction only once. It ends when the unit leaves play or is cured, and a cure gives back all that was lost.
+
+**Every archetype has its own answer:**
+- **Robots and Cyborgs Reboot:** in your Creation phase, deplete one. Every affliction on it is gone.
+- **Creatures shed:** a Creature that mutates in any way loses every affliction.
+- **Cannibals feed on it:** a Cannibalized unit gives +1 Physical more to whatever eats it, for each affliction it had.
+- **Repair Circuit** cures a Robot or Cyborg at once, and heals all its damage.
+
+### Forge
+*Robot signature.* **Forge:** make a new Servo Harness (+1 Physical) and put it on a Robot or Cyborg under your control that has no Equipment. It does not come from your deck. From then on it is a normal Equipment card. Foundry Titan forges once in each of your Creation phases for two Creation Units (Digital Splicing or Material Animation); Stamping Press does it on up to two units at once.
 
 ### Feast
 *Creature and Cyborg signature.* **Feast:** when this unit, or the Stack it is in, destroys an enemy unit in a blocked battle, it gets the effect written after the word. Surviving is not enough. If a whole Stack was destroyed, choose one of its members. Carrion Foundress feasts by creating a Creature from hand: its printed total cost may not be higher than the destroyed unit's; its depletion costs are waived and its printed burn costs are paid.

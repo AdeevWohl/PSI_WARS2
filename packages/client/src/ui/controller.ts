@@ -40,6 +40,8 @@ export interface ActionButton {
   /** Seat colour for opponent-target chips. */
   color?: string;
   active?: boolean;
+  /** Colour of the one player this is aimed at. */
+  tint?: string;
   /** What the big button does, for its colour. */
   tone?: 'attack' | 'block' | 'quiet';
 }
@@ -55,7 +57,9 @@ export class Controller {
   private attackSel = new Map<string, Seat>();
   private blockSel = new Map<string, string>();
   private pendingBlocker: string | null = null;
-  /** 3–4 players: the opponent newly picked attackers go after (house rule A). */
+  /** 3–4 players: the unit that still has to be told who to attack. */
+  private pendingAttacker: string | null = null;
+  /** 3–4 players: the opponent you chose; units you pick go after them. Nobody until you say so. */
   private attackTarget: Seat | null = null;
   private promptKey = '';
   private modal: ModalHandle | null = null;
@@ -226,6 +230,7 @@ export class Controller {
     this.attackSel.clear();
     this.blockSel.clear();
     this.pendingBlocker = null;
+    this.pendingAttacker = null;
     this.attackTarget = null;
     this.modal?.close();
     this.modal = null;
@@ -238,17 +243,26 @@ export class Controller {
     this.reset();
   }
 
-  /** Current target for new attackers: the chosen one, else the next opponent in turn order. */
-  private currentTarget(): Seat {
-    const la = this.legal!;
-    const targets = la.attack?.targets ?? [];
-    if (this.attackTarget !== null && targets.includes(this.attackTarget)) return this.attackTarget;
-    const n = this.view?.players.length ?? 2;
-    for (let i = 1; i <= n; i++) {
-      const s = (la.seat + i) % n;
-      if (targets.includes(s)) return s;
-    }
-    return targets[0]!;
+  /** Who newly picked attackers go after: the only opponent, or the one you chose. Never a guess. */
+  private target(): Seat | null {
+    const ts = this.legal?.attack?.targets ?? [];
+    return ts.length === 1 ? ts[0]! : this.attackTarget !== null && ts.includes(this.attackTarget) ? this.attackTarget : null;
+  }
+
+  /** 3–4 players, choosing attackers: who can be attacked, who you chose, and whether a unit is waiting to hear it. */
+  aimAt(): { seats: Seat[]; chosen: Seat | null; waiting: boolean } | null {
+    const at = this.legal?.prompt.kind === 'declareAttackers' && this.mode.k === 'none' ? this.legal.attack : null;
+    return at && at.targets.length > 1 && at.eligible.length ? { seats: at.targets, chosen: this.target(), waiting: !!this.pendingAttacker } : null;
+  }
+
+  /** Choose an opponent: the unit waiting for it goes there, and so does every unit you pick from now on. */
+  attackSeat(seat: Seat): boolean {
+    if (!this.aimAt()?.seats.includes(seat)) return false;
+    this.attackTarget = seat;
+    if (this.pendingAttacker) this.attackSel.set(this.pendingAttacker, seat);
+    this.pendingAttacker = null;
+    this.rerender();
+    return true;
   }
 
   tentativeBlocks(): Map<string, string> {
@@ -261,12 +275,12 @@ export class Controller {
 
   /** The unit waiting for an attacker to be chosen (its arrow follows the pointer). */
   get aiming(): string | null {
-    return this.pendingBlocker ?? this.choice()?.picked ?? null;
+    return this.pendingBlocker ?? this.pendingAttacker ?? this.choice()?.picked ?? null;
   }
 
   /** What an arrow from the card you picked would do. */
-  get aimingKind(): 'block' | 'gear' {
-    return this.pendingBlocker ? 'block' : 'gear';
+  get aimingKind(): 'block' | 'attack' | 'gear' {
+    return this.pendingBlocker ? 'block' : this.pendingAttacker ? 'attack' : 'gear';
   }
 
   /** A small menu is open on a card. */
@@ -284,8 +298,7 @@ export class Controller {
     if (!la || this.mode.k !== 'none') return;
     if (la.prompt.kind === 'declareAttackers') {
       const u = [...this.attackSel.keys()].find((x) => this.sameFighter(x, uid));
-      const ts = la.attack!.targets;
-      if (u && ts.length > 1) this.attackSel.set(u, ts[(ts.indexOf(this.attackSel.get(u)!) + 1) % ts.length]!);
+      if (u && la.attack!.targets.length > 1) this.pendingAttacker = this.pendingAttacker === u ? null : u;
       return this.rerender();
     }
     if (la.prompt.kind !== 'declareBlockers') return;
@@ -321,6 +334,10 @@ export class Controller {
   note(): { title: string; text: string } | null {
     const la = this.legal;
     if (la?.prompt.kind !== 'declareAttackers' || this.mode.k !== 'none' || this.attackSel.size) return null;
+    const at = this.aimAt();
+    if (at?.waiting) return { title: 'Who does it attack?', text: 'Click an opponent above' };
+    if (at && at.chosen === null) return { title: 'Who do you attack?', text: 'Click an opponent above, or drag a unit onto one' };
+    if (at) return { title: `Attacking ${this.names(at.chosen!)}`, text: 'Now click your units, or drag them up here' };
     return la.attack!.eligible.length
       ? { title: 'Choose your attackers', text: la.attack!.eligible.length > 1 ? 'Click or drag units up here. They fight from left to right.' : 'Click a unit, or drag it up here' }
       : { title: 'Nobody can attack', text: 'None of your units is ready.' };
@@ -350,28 +367,34 @@ export class Controller {
     return this.queue;
   }
 
-  /** Units with an ability to use right now (Fabricator Drone, Scrap Harvester, Suture Architect, Loquidor Stalker). */
-  private ability(uid: string) {
-    return this.mode.k === 'none' ? this.legal?.activations.find((a) => a.uid === uid) : undefined;
+  /** What a unit can do right now: its own ability (Fabricator Drone, Foundry Titan, ...), and Reboot when it is ill. */
+  private abilities(uid: string) {
+    return this.mode.k === 'none' ? this.legal?.activations.filter((a) => a.uid === uid) ?? [] : [];
   }
 
   /** Clicking such a unit opens a small menu on it: what the ability does, and a button to use it. */
   private openAbility(uid: string): void {
-    const a = this.ability(uid);
+    const all = this.abilities(uid);
     const v = this.view!;
-    if (!a) return;
+    if (!all.length) return;
     const def = v.defs[v.cards[uid]!.cardId]!;
-    const pips = costPips(a.cost ?? undefined);
+    // The card explains its own ability; Reboot comes with being a machine
+    const own = all.some((a) => a.ability !== 'Reboot');
     this.openMenu(uid, `${def.name}: use its ability?`,
       h('h3', null, svg(BOLT), def.name),
-      h('p', null, ...richText(def.text)),
+      own ? h('p', null, ...richText(def.text)) : null,
+      all.some((a) => a.ability === 'Reboot') ? h('p', null, h('b', null, 'Reboot: '), 'it is depleted, and rid of every affliction.') : null,
       h('div', { class: 'ap-acts' },
-        h('button', { class: 'btn primary', onclick: () => { this.closePopover(); void this.send({ type: 'Activate', uid, ability: a.ability }); } }, 'Use ability', pips.length ? h('span', { class: 'pr-cost lf-pips row' }, ...pips.map(pipEl)) : null),
+        ...all.map((a, i) => {
+          const pips = costPips(a.cost ?? undefined);
+          const word = a.ability === 'Reboot' || a.ability === 'Forge' ? a.ability : 'Use ability';
+          return h('button', { class: `btn${i ? '' : ' primary'}`, onclick: () => { this.closePopover(); void this.send({ type: 'Activate', uid, ability: a.ability }); } }, word, pips.length ? h('span', { class: 'pr-cost lf-pips row' }, ...pips.map(pipEl)) : null);
+        }),
         h('button', { class: 'btn ghost', onclick: () => this.closePopover() }, 'Not now')));
   }
 
   /** A small menu standing on a card. */
-  private openMenu(uid: string, label: string, ...kids: Node[]): void {
+  private openMenu(uid: string, label: string, ...kids: (Node | null)[]): void {
     const el = this.host.querySelector<HTMLElement>(`.slot .card[data-uid="${CSS.escape(uid)}"]`);
     // The press that closed the menu was on its own card: that closes it, no more
     if (!el || (this.closed.uid === uid && performance.now() - this.closed.at < 500)) return;
@@ -452,7 +475,7 @@ export class Controller {
       }
       return;
     }
-    if ((ctx.zone === 'lab' || ctx.zone === 'battle') && this.ability(ctx.uid)) {
+    if ((ctx.zone === 'lab' || ctx.zone === 'battle') && this.abilities(ctx.uid).length) {
       el.classList.add('interactive', 'ability-ready');
       el.title = 'Has an ability to use: click it';
       el.append(h('span', { class: 'ability-badge', 'aria-hidden': 'true' }, svg(BOLT)));
@@ -483,6 +506,7 @@ export class Controller {
           el.classList.add('selected', 'attacking-pick');
           el.style.setProperty('--target-color', SEAT_COLORS[picked[1]] ?? '#ff4a4a');
         } else el.style.removeProperty('--target-color');
+        if (this.pendingAttacker && this.sameFighter(this.pendingAttacker, ctx.uid)) el.classList.add('selected', 'aiming');
       }
       return;
     }
@@ -531,7 +555,7 @@ export class Controller {
       }
       return;
     }
-    if ((ctx.zone === 'lab' || ctx.zone === 'battle') && this.ability(ctx.uid)) return this.openAbility(ctx.uid);
+    if ((ctx.zone === 'lab' || ctx.zone === 'battle') && this.abilities(ctx.uid).length) return this.openAbility(ctx.uid);
     if (m.k === 'stack' && mine) {
       const unstack = la.unstacks.find((u) => this.sameFighter(u, ctx.uid));
       if (!m.first && unstack) {
@@ -557,18 +581,21 @@ export class Controller {
 
     const worn = this.wornBy(ctx);
     if (worn) return this.openEquipMenu(worn, this.view!.cards[worn]!.attachedTo ?? ctx.uid);
+    const k = la.prompt.kind;
+    // Anything on an opponent's side of the table stands for that opponent
+    if (k === 'declareAttackers' && !mine && this.attackSeat(ctx.owner)) return;
     if (ctx.zone === 'equip') return;
 
-    const k = la.prompt.kind;
     if (k === 'declareAttackers' && mine) {
       const rep = la.attack!.eligible.find((e) => this.sameFighter(e, ctx.uid));
       if (!rep) return;
       const existing = [...this.attackSel.keys()].find((u) => this.sameFighter(u, rep));
-      const target = this.currentTarget();
-      // Clicking a picked attacker sends it at the currently chosen opponent; clicking again un-picks it.
-      if (existing && this.attackSel.get(existing) !== target) this.attackSel.set(existing, target);
-      else if (existing) this.attackSel.delete(existing);
-      else this.attackSel.set(rep, target);
+      const target = this.target();
+      const waiting = !!this.pendingAttacker && this.sameFighter(this.pendingAttacker, rep);
+      this.pendingAttacker = null;
+      if (existing) this.attackSel.delete(existing);
+      else if (target !== null) this.attackSel.set(rep, target);
+      else if (!waiting) this.pendingAttacker = rep;
       this.rerender();
       return;
     }
@@ -696,6 +723,7 @@ export class Controller {
   cancel(): void {
     this.mode = { k: 'none' };
     this.pendingBlocker = null;
+    this.pendingAttacker = null;
     this.closePopover();
     this.rerender();
   }
@@ -779,13 +807,17 @@ export class Controller {
     }
     if (k === 'declareAttackers' && !targetUid) {
       const rep = la.attack!.eligible.find((e) => this.sameFighter(e, ctx.uid));
-      const target = targetSeat !== undefined && la.attack!.targets.includes(targetSeat) ? targetSeat : this.currentTarget();
-      if (rep) {
+      const onto = targetSeat !== undefined && la.attack!.targets.includes(targetSeat) ? targetSeat : null;
+      if (onto !== null) this.attackTarget = onto;
+      const target = onto ?? this.target();
+      this.pendingAttacker = null;
+      if (rep && target === null && ![...this.attackSel.keys()].some((u) => this.sameFighter(u, rep))) this.pendingAttacker = rep;
+      else if (rep) {
         // Battles are fought left to right: it joins the line where it was let go
         const existing = [...this.attackSel.keys()].find((u) => this.sameFighter(u, rep));
         const line = [...this.attackSel].filter(([u]) => u !== existing);
         const was = existing ? [...this.attackSel.keys()].indexOf(existing) : line.length;
-        line.splice(index ?? was, 0, [existing ?? rep, targetSeat === undefined && existing ? this.attackSel.get(existing)! : target]);
+        line.splice(index ?? was, 0, [existing ?? rep, onto === null && existing ? this.attackSel.get(existing)! : target!]);
         this.attackSel = new Map(line);
       }
       this.rerender();
@@ -814,7 +846,10 @@ export class Controller {
     if (this.mode.k === 'target') return this.view!.defs[this.mode.play.cardId]!.name;
     switch (la.prompt.kind) {
       case 'main': return 'Play your cards';
-      case 'declareAttackers': return '';
+      case 'declareAttackers': {
+        const at = this.aimAt();
+        return !at ? '' : at.waiting ? 'Who does it attack?' : at.chosen === null ? 'Who do you attack?' : `Attacking ${this.names(at.chosen)}`;
+      }
       case 'declareBlockers': return 'Choose blockers';
       case 'priority': return ((la.prompt.info ?? {}) as { stack?: unknown[] }).stack?.length ? 'Respond?' : 'Play a Power?';
       default: return this.modal ? '' : la.prompt.label;
@@ -847,9 +882,7 @@ export class Controller {
         if (la.activations.length) return `Click a unit marked with a bolt to use its ability.`;
         return [la.plays.length ? '' : 'Nothing you can afford this turn.', this.noAttack() ? 'Nobody can attack on the first turn.' : ''].filter(Boolean).join(' ');
       case 'declareAttackers':
-        return la.attack!.targets.length > 1
-          ? this.attackSel.size ? '' : 'Drag a unit onto an opponent, or pick one here first.'
-          : '';
+        return this.aimAt()?.waiting ? 'Click an opponent above.' : this.aimAt() ? 'Units you add go there. Click another opponent to switch.' : '';
       case 'declareBlockers':
         return this.blockSel.size ? '' : la.block!.attackers.length > 1 ? 'Drag a unit to the attacker it should stop.' : 'Click a unit to block with it.';
       case 'priority': {
@@ -872,6 +905,8 @@ export class Controller {
     if (!la) return [];
     const m = this.mode;
     const out: ActionButton[] = [];
+    // A unit is waiting to hear who it attacks: nothing else can be pressed by accident
+    if (this.pendingAttacker) return [{ label: 'Cancel', onClick: () => this.cancel(), key: 'Esc' }];
     if (m.k !== 'none' && m.k !== 'moveEquip' && !this.staged()) out.push({ label: 'Cancel', onClick: () => this.cancel(), key: 'Esc' });
     // Targets that are not cards on the board: a player's Lab ("lab:<seat>") or one of your
     // Creation Units (Resource Fortification). One button each (Creation Units: one per type).
@@ -895,16 +930,14 @@ export class Controller {
         if (m.k === 'none') out.push({ label: this.noAttack() ? 'End turn' : 'Go to Battle', primary: true, key: 'Space', onClick: () => this.confirmAdvance() });
         break;
       case 'declareAttackers': {
-        if (la.attack!.targets.length > 1 && m.k === 'none') {
-          const cur = this.currentTarget();
-          for (const t of la.attack!.targets) out.push({ label: `→ ${this.names(t)}`, color: SEAT_COLORS[t], active: t === cur, onClick: () => { this.attackTarget = t; this.rerender(); } });
-        }
         if (la.stacks.length || la.unstacks.length) out.push({ label: m.k === 'stack' ? 'Done stacking' : 'Stack units', onClick: () => { this.mode = m.k === 'stack' ? { k: 'none' } : { k: 'stack', first: null }; this.rerender(); } });
         const n = this.attackSel.size;
         const all = la.attack!.eligible;
-        if (m.k === 'none' && all.length > 1 && n < all.length) out.push({ label: 'Send everyone', onClick: () => { const t = this.currentTarget(); for (const u of all) if (![...this.attackSel.keys()].some((x) => this.sameFighter(x, u))) this.attackSel.set(u, t); this.rerender(); } });
+        const t = this.target();
+        const several = la.attack!.targets.length > 1;
+        if (m.k === 'none' && all.length > 1 && n < all.length && t !== null) out.push({ label: several ? `Everyone at ${this.names(t)}` : 'Send everyone', onClick: () => { for (const u of all) if (![...this.attackSel.keys()].some((x) => this.sameFighter(x, u))) this.attackSel.set(u, t); this.rerender(); } });
         if (m.k === 'none' && n > 0) out.push({ label: 'Clear', onClick: () => { this.attackSel.clear(); this.rerender(); } });
-        if (m.k === 'none') out.push({ label: n ? `Attack with ${n}` : 'Skip attack', primary: true, tone: n ? 'attack' : 'quiet', key: 'Space', onClick: () => void this.send({ type: 'DeclareAttackers', attacks: [...this.attackSel].map(([uid, target]) => ({ uid, target })) }) });
+        if (m.k === 'none') out.push({ label: !n ? 'Skip attack' : several ? this.whom() : `Attack with ${n}`, tint: several && n && new Set(this.attackSel.values()).size === 1 ? SEAT_COLORS[[...this.attackSel.values()][0]!] : undefined, primary: true, tone: n ? 'attack' : 'quiet', key: 'Space', onClick: () => void this.send({ type: 'DeclareAttackers', attacks: [...this.attackSel].map(([uid, target]) => ({ uid, target })) }) });
         break;
       }
       case 'declareBlockers': {
@@ -920,6 +953,16 @@ export class Controller {
         if (!this.modal && this.view && !this.choice()) out.push({ label: 'Decide…', primary: true, onClick: () => { this.modal = promptModal(this.host, this.view!, la, (c) => this.answerModal(c), this.names); } });
     }
     return out;
+  }
+
+  /** "Attack Bo with 2", or "Attack Bo (2) and Cy (1)": the button says who gets hit. */
+  private whom(): string {
+    const n = new Map<Seat, number>();
+    for (const s of this.attackSel.values()) n.set(s, (n.get(s) ?? 0) + 1);
+    const all = [...n];
+    if (all.length === 1) return `Attack ${this.names(all[0]![0])} with ${all[0]![1]}`;
+    const parts = all.map(([s, k]) => `${this.names(s)} (${k})`);
+    return `Attack ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
   }
 
   /** "Confirm before ending phase" setting: ask only when something is still playable. */
@@ -951,7 +994,7 @@ export class Controller {
         this.takeGear(null);
         return true;
       }
-      if (this.mode.k !== 'none' || this.popover || this.pendingBlocker) {
+      if (this.mode.k !== 'none' || this.popover || this.pendingBlocker || this.pendingAttacker) {
         this.cancel();
         return true;
       }

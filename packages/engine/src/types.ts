@@ -157,6 +157,8 @@ export interface CardInstance {
   damage?: number;
   /** The part of `damage` that festers: it does not heal at end of turn. */
   wound?: number;
+  /** Malware and Leech: how much of its strength each has eaten so far. Present (even at 0) = the unit has it. */
+  sick?: Partial<Record<'malware' | 'leech', number>>;
   /** Lasting changes while in play (e.g. a revived unit: +1 Physical, −1 Psionic). Cleared when it leaves play. */
   permMods?: StatMods;
   disoriented: boolean;
