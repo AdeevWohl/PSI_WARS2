@@ -8,18 +8,18 @@ Goal: no starter deck beats another more than 60/40. Real counters should come f
 
 Win rate of the first deck, computer players on normal (about 700 games per pairing in rounds 1 and 2, 400 to 1,100 in round 3, so give or take 2 points). In round 3 the computer also plans wide attacks better, so its column is not measured with quite the same player. The fifth column is with 20 Lab HP, no attacks on turn 1 and an extra card for the player who goes second (800 games per pairing, 3,800 for Control against Mixed; give or take 3 points). The sixth adds the new mutation keywords and one card swapped in Mixed (800 games per pairing, 3,000 for Control against Industrial). The last adds battle damage, permanent Resource Fortification and the rest of round 5 (700 games per pairing, 2,700 for those of Control):
 
-| Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP | New mutations | Battle damage | Afflictions and Forge |
-|---|---|---|---|---|---|---|---|
-| Control against Industrial | 67% | 54% | 52% | 56% | 57% | 54% | 56% |
-| Control against Swarm | 27% | 45% | 42% | 44% | 45% | 43% | 46% |
-| Control against Evolution | 45% | 59% | 54% | 53% | 58% | 51% | 52% |
-| Control against Mixed | 62% | 57% | 59% | 60% | 54% | 57% | 58% |
-| Industrial against Swarm | 47% | 54% | 47% | 51% | 52% | 49% | 53% |
-| Industrial against Evolution | 57% | 50% | 51% | 48% | 49% | 53% | 57% |
-| Industrial against Mixed | 50% | 54% | 54% | 55% | 46% | 50% | 52% |
-| Swarm against Evolution | 31% | 47% | 51% | 47% | 46% | 46% | 43% |
-| Swarm against Mixed | 39% | 48% | 55% | 52% | 44% | 51% | 49% |
-| Evolution against Mixed | 53% | 47% | 48% | 47% | 46% | 44% | 49% |
+| Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP | New mutations | Battle damage | Afflictions and Forge | Fewer cures |
+|---|---|---|---|---|---|---|---|---|
+| Control against Industrial | 67% | 54% | 52% | 56% | 57% | 54% | 56% | 57% |
+| Control against Swarm | 27% | 45% | 42% | 44% | 45% | 43% | 46% | 48% |
+| Control against Evolution | 45% | 59% | 54% | 53% | 58% | 51% | 52% | 50% |
+| Control against Mixed | 62% | 57% | 59% | 60% | 54% | 57% | 58% | 57% |
+| Industrial against Swarm | 47% | 54% | 47% | 51% | 52% | 49% | 53% | 54% |
+| Industrial against Evolution | 57% | 50% | 51% | 48% | 49% | 53% | 57% | 55% |
+| Industrial against Mixed | 50% | 54% | 54% | 55% | 46% | 50% | 52% | 52% |
+| Swarm against Evolution | 31% | 47% | 51% | 47% | 46% | 46% | 43% | 47% |
+| Swarm against Mixed | 39% | 48% | 55% | 52% | 44% | 51% | 49% | 57% |
+| Evolution against Mixed | 53% | 47% | 48% | 47% | 46% | 44% | 49% | 48% |
 
 - Going first wins about 53% (59% before the first-turn rules).
 - These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
@@ -97,9 +97,9 @@ What it does to a game (computer players): 3.7 winners are hurt per game, 0.7 ti
 
 ## Round 6: afflictions, and an Industrial deck that gets its Equipment
 
-**Afflictions.** Malware eats 1 Cyber, Leech eats 1 Psionic, at the start of each of the owner's turns. Fester belongs to the same family. Fighting a carrier is enough to catch it, win or lose. Each archetype has its own answer: Robots and Cyborgs Reboot (deplete the unit), Creatures shed them when they mutate, Cannibals get +1 Physical for each one they eat, and Repair Circuit cures at once.
+**Afflictions.** Malware eats 1 Cyber, Leech eats 1 Psionic, at the start of each of the owner's turns. Fester belongs to the same family. Fighting a carrier is enough to catch it, win or lose. The cures changed in round 7.
 
-**What was wrong with Industrial.** It had 4 Equipment cards in 30. It saw 2.3 pieces per game, only 37% of its fighters carried any, and each piece gave +1. In the last column, all pairings had 1,000 games (give or take 3 points).
+**What was wrong with Industrial.** It had 4 Equipment cards in 30. It saw 2.3 pieces per game, only 37% of its fighters carried any, and each piece gave +1. In the column "Afflictions and Forge", all pairings had 1,000 games (give or take 3 points).
 
 | Industrial, computer players | Before | Now |
 |---|---|---|
@@ -121,7 +121,20 @@ What it does to a game (computer players): 3.7 winners are hurt per game, 0.7 ti
 - **Industrial** plays 2 Stamping Press and 2 Kranthard Armour instead of 2 Equipment Mechanic, 1 Robo Refurb and 1 Cyber Onslaught.
 - **Evolution** plays Neural Grip instead of Unstable Carapace, **Swarm** instead of a copy of Brood Recall.
 - About one infection in every two games between computer players.
-- **Stacks share battle damage** point by point, the stronger card first each time. One card can drop to 0 Physical and still lives until the damage heals.
+
+## Round 7: afflictions that matter, and damage on a Stack
+
+| Card | Before | Now | Why |
+|---|---|---|---|
+| Purge | New | 1 of any colour, Reactive Power. Cures one of your Battle Units, which gets +2 Physical this turn, +1 more per affliction it had | The cure for every type |
+| Therabot Seeker, Assembly Wisp | Every Robot and Cyborg could Reboot itself | Reboot is printed on these two and on Suture Architect. Each can treat any of your Robots or Cyborgs | A cure everybody has makes the sickness harmless |
+| Suture Architect | 1/1/2 | 2/1/2, Reboot | Mixed Integration has the most Cyborgs, which can catch both sicknesses |
+
+- Malware and Leech now take a **Cyborg to 0**, like everybody else.
+- **Mutating cures nothing**, and Cannibals get nothing extra for a sick unit.
+- **Evolution** plays Purge instead of its Psi Bolster, **Swarm** instead of its Brood Recall.
+- **The owner of a hurt Stack picks which card takes the damage first.** It takes as much as it can, and the rest goes to the other. A card at 0 lives as long as the Stack holds, which is now until the damage has healed at the end of the turn. If the Stack comes apart earlier, that card dies.
+- Measured with 1,000 to 1,200 games per pairing. The pairings with Mixed Integration were measured again after Suture Architect got its Cyber.
 
 ## Mutate and Feast (keywords)
 

@@ -11,7 +11,7 @@ const byId = new Map(cards.map((c) => [c.id, c]));
 describe('cards.json', () => {
   it('has unique ids and all 29 Part B cards enabled', () => {
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
-    expect(cards).toHaveLength(99);
+    expect(cards).toHaveLength(100);
     expect(cards.every((c) => c.enabled)).toBe(true);
   });
 

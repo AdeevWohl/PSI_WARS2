@@ -20,7 +20,7 @@ import { afflict, canCatch } from './afflictions';
 import { addCosts, autoPayment, burnOnly, canAfford, eligibleDestroyTypes, pay, totalCost } from './payment';
 import { shuffleInPlace } from './rng';
 import { canHoldEquipment, fighterStrength, fighterUnits, isDisabled, unitHasAbility, unitStrength } from './stats';
-import { card, defOf, emit, markRevealed, matchesFilter, moveCard, opponentsOf, player } from './state';
+import { card, defOf, emit, markRevealed, matchesFilter, moveCard, opponentsOf, player, unpair } from './state';
 import { ask, push, pushSeq, register } from './tasks';
 import { checkVictory, damageLab } from './victory';
 import type { Ability, Attack, CardDef, Cost, Ctx, GameState, Prompt, Resolution, Restriction, Seat, Task } from './types';
@@ -997,18 +997,17 @@ register('membrane', (ctx, t) => {
   emit(ctx, { type: 'CardReturnedToHand', seat: t.seat, uid: t.eq, cardId: card(s, t.eq).cardId, from: 'discard' });
 });
 
-/** Cannibalize: destroy a Creature/Cyborg under your control as a cost. Returns its permanent Physical, and how many afflictions it had (each is worth +1 to the eater). */
-export function cannibalize(ctx: Ctx, uid: string, source: string): { physical: number; sick: number } {
+/** Cannibalize: destroy a Creature/Cyborg under your control as a cost. Returns its permanent Physical: a sick or wounded unit is worth as much as a healthy one. */
+export function cannibalize(ctx: Ctx, uid: string, source: string): number {
   const s = ctx.s;
   const c = card(s, uid);
   const phys = permanentStrength(s, uid, 'physical');
-  const sick = afflictionsOf(c).length;
   removeFromBattle(ctx, uid, 'cannibalized');
-  emit(ctx, { type: 'Cannibalized', uid, cardId: c.cardId, seat: c.owner, source, permanentPhysical: phys, ...(sick ? { sick } : {}) });
+  emit(ctx, { type: 'Cannibalized', uid, cardId: c.cardId, seat: c.owner, source, permanentPhysical: phys });
   hooks.destroyed?.(ctx, uid, 'cannibalize');
   moveCard(ctx, uid, 'discard');
   emit(ctx, { type: 'UnitDestroyed', uid, cardId: c.cardId, seat: c.owner, attackId: null, cause: 'cannibalize' });
-  return { physical: phys, sick };
+  return phys;
 }
 
 export function cannibalTargets(s: GameState, seat: Seat, except: string | null): string[] {
@@ -1182,8 +1181,7 @@ export function activations(s: GameState, seat: Seat, p: Prompt): Activation[] {
       if (hasEffect(s, u, 'FabricatorDiscount') && !c.depleted && !usedThisTurn(s, `fab:${u}`)) out.push({ uid: u, ability: 'FabricatorDiscount', label: 'Deplete: next Equipment this turn costs 1 less', cost: null });
       if (hasEffect(s, u, 'HarvestScrap') && !usedThisTurn(s, `harvest:${u}`) && player(s, seat).discard.some((x) => defOf(s, x).cardType === 'Equipment') && canAfford(s, seat, cost({ P: 1 }))) out.push({ uid: u, ability: 'HarvestScrap', label: 'Pay P1, remove an Equipment in your discard from the game: draw a Battle card', cost: cost({ P: 1 }) });
       if (hasEffect(s, u, 'SutureRelocate') && !usedThisTurn(s, `suture:${u}`) && relocations(s, seat, u).length) out.push({ uid: u, ability: 'SutureRelocate', label: 'Relocate an Equipment between this and another unit (pay its move cost): +1 Psionic', cost: null });
-      // Every Robot and Cyborg can switch itself off and on again: it sits this round out, and is clean.
-      if (defOf(s, u).unitType !== 'Creature' && !c.depleted && afflictionsOf(c).length) out.push({ uid: u, ability: 'Reboot', label: 'Reboot: deplete this unit, and it is rid of every affliction', cost: null });
+      if (hasEffect(s, u, 'Reboot') && !c.depleted && rebootable(s, seat).length) out.push({ uid: u, ability: 'Reboot', label: 'Reboot: deplete this unit to rid one of your Robots or Cyborgs of every affliction', cost: null });
     }
   }
   if (p.kind === 'priority' && (p.info as any)?.point === 'battlePower' && s.battle) {
@@ -1211,7 +1209,7 @@ export function performActivate(ctx: Ctx, seat: Seat, cmd: Extract<Command, { ty
       break;
     case 'Reboot':
       depleteUnit(ctx, u, u);
-      cure(ctx, u, 'reboot');
+      push(ctx, { k: 'reboot', seat, source: u });
       break;
     case 'Forge':
       payAbility(ctx, seat, costOfParam(effectOf(s, u, 'Forge')!.params.cost), u, cmd.payment);
@@ -1236,6 +1234,24 @@ export function performActivate(ctx: Ctx, seat: Seat, cmd: Extract<Command, { ty
     }
   }
 }
+
+/** Robots and Cyborgs a Reboot could help. */
+function rebootable(s: GameState, seat: Seat): string[] {
+  return player(s, seat).lab.filter((u) => defOf(s, u).unitType !== 'Creature' && afflictionsOf(card(s, u)).length);
+}
+
+register('reboot', (ctx, t) => {
+  const s = ctx.s;
+  const sick = rebootable(s, t.seat);
+  if (!sick.length) return;
+  const a = t.answer as Command | undefined;
+  if (!a && sick.length > 1) {
+    const lost = (u: string) => (card(s, u).sick?.malware ?? 0) + (card(s, u).sick?.leech ?? 0) + (card(s, u).wound ?? 0) + totalCost(defOf(s, u).cost) * 0.3;
+    return ask(ctx, { seat: t.seat, kind: 'chooseCard', label: `${name(s, t.source)}: Reboot which unit?`, options: sick, info: { source: t.source, zone: 'lab', scores: Object.fromEntries(sick.map((u) => [u, lost(u)])) }, resume: strip(t) });
+  }
+  const u = a?.type === 'ChooseFromList' && a.choice && sick.includes(a.choice) ? a.choice : sick[0]!;
+  cure(ctx, u, 'reboot', t.source);
+});
 
 /** What a Forge makes. */
 const FORGED = 'EQ_SH';
@@ -1445,8 +1461,7 @@ register('castExtras', (ctx, t) => {
     return;
   }
   if (ext.cannibalize) {
-    const eaten = cannibalize(ctx, ch, t.uid);
-    item.snap = { ...(item.snap ?? {}), consumedPhysical: eaten.physical + eaten.sick };
+    item.snap = { ...(item.snap ?? {}), consumedPhysical: cannibalize(ctx, ch, t.uid) };
     return;
   }
   push(ctx, strip(t));
@@ -1554,6 +1569,17 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       const e = t as EffectTask;
       if (!e.target || !afflict(ctx, e.target, e.params.affliction, e.source, Number(e.params.now ?? 0))) return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
       if (card(ctx.s, e.target).owner === e.controller) addMod(ctx, e.target, 'physical', Number(e.params.own ?? 0), 'temp', e.source, name(ctx.s, e.source));
+    },
+  },
+
+  /** Purge: any unit of yours is cured, and comes out of it stronger for the turn: +1 Physical, and +1 for each affliction. */
+  Purge: {
+    targets: (s, seat) => player(s, seat).lab.filter((u) => selectable(s, u)),
+    run(ctx, t) {
+      const e = t as EffectTask;
+      if (!e.target || ctx.s.cards[e.target]?.zone !== 'lab') return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
+      const gone = cure(ctx, e.target, 'purged', e.source);
+      addMod(ctx, e.target, 'physical', Number(e.params.boost ?? 1) + gone * Number(e.params.each ?? 1), 'temp', e.source, name(ctx.s, e.source));
     },
   },
 
@@ -1739,8 +1765,7 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       const leave = stay ? s.cards[stay]?.stackPartner : null;
       if (!stay || !leave) return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
       removeFromBattle(ctx, leave, 'separated');
-      card(s, stay).stackPartner = null;
-      card(s, leave).stackPartner = null;
+      unpair(s, stay);
       emit(ctx, { type: 'Unstacked', uids: [stay, leave], reason: 'separation', seat: e.controller });
       if (e.params.boost) addMod(ctx, stay, 'physical', Number(e.params.boost), 'temp', e.source, name(s, e.source));
       else depleteUnit(ctx, leave, e.source);
@@ -1958,8 +1983,8 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       }
       const ch = a.type === 'ChooseFromList' ? a.choice : null;
       if (!ch || !opts.includes(ch)) return;
-      const eaten = cannibalize(ctx, ch, e.source);
-      addMod(ctx, e.source, 'physical', 1 + eaten.sick, 'permanent', e.source, name(s, e.source));
+      cannibalize(ctx, ch, e.source);
+      addMod(ctx, e.source, 'physical', 1, 'permanent', e.source, name(s, e.source));
     },
   },
 
@@ -2018,12 +2043,8 @@ export function depleteUnit(ctx: Ctx, uid: string, source: string | null): void 
   c.depleted = true;
   emit(ctx, { type: 'UnitDepleted', uid, cardId: c.cardId, seat: c.owner, source, sourceCardId: source ? s.cards[source]?.cardId ?? null : null });
   if (engagementOf(s, uid)) {
-    const p = c.stackPartner;
-    if (p) {
-      c.stackPartner = null;
-      card(s, p).stackPartner = null;
-      emit(ctx, { type: 'Unstacked', uids: [uid, p], reason: 'depleted', seat: c.owner });
-    }
+    const p = unpair(s, uid);
+    if (p) emit(ctx, { type: 'Unstacked', uids: [uid, p], reason: 'depleted', seat: c.owner });
     removeFromBattle(ctx, uid, 'depleted');
   }
 }
@@ -2041,12 +2062,8 @@ V04_EFFECTS.Restrict = {
     if (!u || s.cards[u]?.zone !== 'lab' || !selectable(s, u)) return void emit(ctx, { type: 'EffectFizzled', source: e.source, reason: 'targetGone' });
     const kinds = e.params.kinds as Restriction['kinds'];
     if (kinds.includes('attack') || kinds.includes('defend')) {
-      const p = s.cards[u]!.stackPartner;
-      if (p) {
-        card(s, u).stackPartner = null;
-        card(s, p).stackPartner = null;
-        emit(ctx, { type: 'Unstacked', uids: [u, p], reason: 'restricted', seat: card(s, u).owner });
-      }
+      const p = unpair(s, u);
+      if (p) emit(ctx, { type: 'Unstacked', uids: [u, p], reason: 'restricted', seat: card(s, u).owner });
       removeFromBattle(ctx, u, 'restricted');
     }
     card(s, u).escapeFails = 0;

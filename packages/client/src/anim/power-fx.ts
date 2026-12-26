@@ -1290,6 +1290,52 @@ export async function castPower(env: PowerEnv, c: Cast): Promise<boolean> {
       });
       break;
     }
+    case 'PW_PG': {
+      // Purge: it swells, roars, and whatever lived in it is thrown out in every direction.
+      if (!first) break;
+      const o = first.p;
+      const R = first.box.h * 0.5;
+      const cast = Array.from({ length: 7 }, (_, i) => {
+        const a = -Math.PI / 2 + (i - 3) * 0.72 + ((seed >> i) % 7) * 0.03;
+        return { a, far: R * (2.1 + ((seed >> (i + 3)) % 5) * 0.16), spin: (i % 2 ? 1 : -1) * (5 + (i % 3)), leech: i % 2 === 0 };
+      });
+      const bits = chips(seed, 30, () => ({ x: o.x, y: o.y - R * 0.3 }), -Math.PI / 2, 5.4, 640, 9);
+      env.sfx('charge');
+      void swell(first.uid, 3, 520);
+      setTimeout(() => { env.sfx('tear'); env.sfx('squelch'); env.shake(1); void anim(first.uid, [{ transform: 'scale(1.24, 1.16)' }, { transform: 'scale(0.96, 1.02)', offset: 0.4 }, { transform: 'none' }], 460); }, tl.dur(520));
+      await run(1350, (g, t, ms) => {
+        g.globalAlpha = 1 - part(t, 0.88, 1);
+        // Something moves under the skin before it breaks out
+        if (ms < 520) for (let i = 0; i < 3; i++) blob(g, { x: o.x + Math.sin(ms * 0.012 + i * 2.1) * first.box.w * 0.26, y: o.y - R * 0.2 + Math.cos(ms * 0.009 + i * 1.7) * R * 0.34 }, 9 + 5 * (ms / 520), seed + i, ms, '#5b2a63');
+        const k = part(ms, 520, 1250);
+        if (k <= 0) return;
+        for (const s of [0, 0.12, 0.24]) {
+          const q = out(part(k, s, 0.6 + s));
+          if (q > 0 && q < 1) {
+            g.beginPath();
+            g.arc(o.x, o.y - R * 0.2, R * (0.4 + q * 1.7), 0, TAU);
+            g.strokeStyle = '#c79bff';
+            g.lineWidth = 9 * (1 - q);
+            g.stroke();
+          }
+        }
+        drawChips(g, bits, ms - 520, k, '#8d86a8', '#e6defa');
+        for (const c of cast) {
+          const q = out(part(k, 0, 0.85));
+          const p = { x: o.x + Math.cos(c.a) * c.far * q, y: o.y - R * 0.2 + Math.sin(c.a) * c.far * q + 260 * k * k };
+          const turn = c.a + c.spin * q;
+          const len = c.leech ? 30 : 14;
+          const pts = Array.from({ length: 7 }, (_, j): Pt => {
+            const s = j / 6 - 0.5;
+            const w = Math.sin(s * 6 + ms * 0.03) * 8;
+            return { x: p.x + Math.cos(turn) * s * len * 2 - Math.sin(turn) * w, y: p.y + Math.sin(turn) * s * len * 2 + Math.cos(turn) * w };
+          });
+          line(g, pts, INK, c.leech ? 22 : 14);
+          line(g, pts, c.leech ? '#d3558f' : '#a6e22e', c.leech ? 14 : 7);
+        }
+      });
+      break;
+    }
     case 'PW_SR': {
       // Stamping Press: a head of steel comes down twice, and each stroke leaves a piece of armour glowing.
       const o = centre(home?.units ?? card);

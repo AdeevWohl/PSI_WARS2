@@ -1,7 +1,7 @@
 import type { Command, GameEvent, Seat } from '@psi-wars/shared';
 import { validateCommand } from './legal';
 import { performDiscardEquipment, performMoveEquipment, performPlay } from './plays';
-import { card, emit } from './state';
+import { card, emit, unpair } from './state';
 import { push, run } from './tasks';
 import { concede } from './victory';
 import type { Ctx, GameState } from './types';
@@ -78,8 +78,7 @@ export function applyCommand(state: GameState, seat: Seat, cmd: Command): ApplyR
     case 'Unstack': {
       const a = card(s, cmd.uid);
       const b = card(s, a.stackPartner!);
-      a.stackPartner = null;
-      b.stackPartner = null;
+      unpair(s, a.uid);
       emit(ctx, { type: 'Unstacked', seat, uids: [a.uid, b.uid], reason: 'chosen' });
       push(ctx, p.resume);
       break;

@@ -2,8 +2,8 @@
  * Afflictions: Malware (eats Cyber), Leech (eats Psionic) and Fester (a wound that does not heal, see battle.ts).
  *
  * A unit catches Malware or Leech only if it has some of that strength. From then on it loses 1 at the start of each of
- * its owner's turns, down to 0 (a Cyborg: down to 1), for as long as it is in play. Ways out: Robots and Cyborgs Reboot (v04.ts), a Creature
- * that mutates sheds them (mods.ts, addMod), a Cannibal gains from them (v04.ts, cannibalize), and Repair Circuit.
+ * its owner's turns, down to 0, for as long as it is in play. Only a card gets rid of them: a unit with Reboot, Purge or Repair Circuit
+ * (all in v04.ts). Eating the unit (Cannibalize) is worth as much as if it were healthy.
  */
 import type { Seat } from '@psi-wars/shared';
 import { SICKNESS, SICKNESSES, type Sickness } from './mods';

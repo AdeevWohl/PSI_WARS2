@@ -16,7 +16,7 @@ import { onSettings, settings, speedFactor } from '../settings';
 import type { Arena } from '../battle3d/arena';
 import type { GameSource } from '../game/source';
 import { Controller } from './controller';
-import { choicePanel } from './choice-panel';
+import { choicePanel, splitLeft, type TableChoice } from './choice-panel';
 import { DragManager } from './drag';
 import { OddsHud, sideOf } from './odds-hud';
 import { Aim, type AimKind } from './arrows';
@@ -376,17 +376,34 @@ export class GameScreen {
     this.choiceEl = null;
     old?.remove();
     if (!this.controller.aiming) this.aim.hide();
+    this.showSplit(view, c, null);
     if (!c) return;
     const panel = choicePanel(view, c, {
       pick: (uid) => this.controller.pick(uid),
       point: (uid) => {
         for (const el of this.board.elements().values()) el.classList.toggle('pointed', !!uid && el.dataset.uid === uid);
+        this.showSplit(view, c, uid);
       },
     });
     panel.dataset.key = key;
     this.el.appendChild(panel);
     this.choiceEl = panel;
     if (!old && !this.tl.instant) this.tl.animate(panel, [{ opacity: 0, transform: 'translateX(40px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE.outQuint });
+  }
+
+  /** A hurt Stack: each card says what it loses if it is picked; pointing at one shows what that means for both. */
+  private showSplit(view: GameView, c: TableChoice | null, first: string | null): void {
+    for (const [uid, el] of this.board.elements()) {
+      if (!c?.spread?.[uid]) {
+        el.querySelector(':scope > .split-tag')?.remove();
+        continue;
+      }
+      const { take, left } = splitLeft(view, c.spread, first ?? uid, uid);
+      let tag = el.querySelector<HTMLElement>(':scope > .split-tag');
+      if (!tag) el.append((tag = h('span', { class: 'split-tag' })));
+      tag.replaceChildren(h('b', null, take ? `−${take}` : 'Unhurt'), h('small', null, first ? `${left} Physical left` : 'if you pick it'));
+      tag.classList.toggle('none', !take);
+    }
   }
 
   /** True while a batch of events is still animating. */
@@ -1224,6 +1241,11 @@ export class GameScreen {
   /** The full card opens beside the one under the pointer, after a moment's rest on it. */
   private hover(ctx: CardCtx | null, el?: HTMLElement): void {
     clearTimeout(this.hoverTimer);
+    const split = this.controller.choice();
+    if (split?.spread && this.lastView) {
+      this.showSplit(this.lastView, split, ctx && split.spread[ctx.uid] ? ctx.uid : null);
+      if (ctx && split.spread[ctx.uid]) return this.preview.hide();
+    }
     const busy = () => this.curtainFor !== null || this.drag.active || !!this.controller.aiming || this.controller.menuOpen;
     if (!ctx || !el || busy()) return this.preview.hide();
     const open = () => {

@@ -90,17 +90,24 @@ describe('Battle damage', () => {
     expect(at(d, b)).toMatchObject({ physical: 2, damage: 1 });
     expect(d.ofType('UnitDamaged')).toHaveLength(0);
   });
-  it('a Stack spreads the damage over its cards, strongest first', () => {
+  it('a Stack takes the damage together, on the card its owner picks first', () => {
     // Patchwork Initiate 1/1/1 with Chitin Weaver 0/1/3 blocks Tricapia Guardian 3/0/4
     const sc = sc5({ at: 'battle', autoPassNoPlay: false, seats: [{ lab: ['BU_TG'] }, { lab: ['BU_CW', 'BU_PI2'] }], dice: [2, 1, 2, 4] });
     const [cw, pi] = sc.ids[1]!.lab as [string, string];
     sc.state.cards[cw]!.stackPartner = pi;
     sc.state.cards[pi]!.stackPartner = cw;
-    const d = fought(sc);
-    const hurt = d.ofType('UnitDamaged');
-    expect(hurt[0]!.uid).toBe(cw);
+    const d = drive(sc);
+    d.do({ type: 'DeclareAttackers', attacks: [{ uid: sc.ids[0]!.lab[0]!, target: 1 }] });
+    d.passUntil(['declareBlockers']);
+    d.do({ type: 'AssignBlockers', blocks: [{ blocker: cw, attacker: sc.ids[0]!.lab[0]! }] });
+    while (!d.last('BattleResolved')) d.do({ type: 'Pass' });
+    d.expectPrompt('chooseCard', 1);
+    d.do({ type: 'ChooseFromList', choice: cw });
+    expect(d.ofType('UnitDamaged')[0]).toMatchObject({ uid: cw });
     const br = d.last('BattleResolved')!;
-    expect(at(d, cw).physical + at(d, pi).physical).toBe(br.def.physical.total - br.att.physical.total);
+    // 3 and 1 (+1 while Stacked) before the fight; what is left is the difference between the totals
+    expect(d.ofType('UnitDamaged').reduce((n, e) => n + e.amount, 0)).toBe(5 - (br.def.physical.total - br.att.physical.total));
+    expect(d.state.cards[pi]!.zone).toBe('lab');
   });
   it('a Power can finish off the wounded winner before it heals', () => {
     const { sc, a } = pair([2, 4, 2, 2], { seats: [{ lab: ['BU_WR'] }, { lab: ['BU_CW'], hand: ['PW_BP'], cus: { G: 2, B: 2, R: 2 } }] });

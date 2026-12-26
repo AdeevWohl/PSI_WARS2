@@ -746,8 +746,14 @@ export class Presenter {
       } else {
         const reboot = e.reason === 'reboot';
         const body = el.querySelector<HTMLElement>('.card-inner') ?? el;
-        // Off for a moment, then on again; a Creature shakes it out of its skin
+        // Off for a moment, then on again; otherwise it shakes the sickness off
         if (reboot) {
+          const medic = this.el(e.source);
+          if (medic && medic !== el) {
+            const m = this.centre(medic);
+            this.sfx('weld');
+            await this.env.power.wisp({ x: m.cx, y: m.cy }, { x: c.cx, y: c.cy }, '#57dd7f', 340);
+          }
           this.sfx('down');
           await tl.done(tl.animate(body, [{ filter: 'none', transform: 'none' }, { filter: 'brightness(4)', transform: 'scaleY(0.04)', offset: 0.7 }, { filter: 'brightness(0)', transform: 'scale(0, 0.02)' }], { duration: 300, easing: EASE.inQuad }));
           await tl.wait(130);
@@ -758,7 +764,7 @@ export class Presenter {
           tl.animate(body, [{ transform: 'none', filter: 'brightness(1.8)' }, { transform: 'rotate(-3deg) scale(1.05)', offset: 0.3 }, { transform: 'rotate(3deg) scale(1.05)', offset: 0.55 }, { transform: 'none', filter: 'none' }], { duration: 460 });
         }
         for (const k of kinds) this.env.fx.burst(c.cx, c.cy - c.h * 0.2, { color: AFFLICTION[k].color, count: 14, speed: 3.6, size: 3, life: 40 });
-        this.floatNumber(c.cx, c.cy - c.h * 0.12, reboot ? 'REBOOTED' : e.reason === 'mutated' ? 'SHED' : 'REPAIRED', 'stat-num lasts');
+        this.floatNumber(c.cx, c.cy - c.h * 0.12, reboot ? 'REBOOTED' : e.reason === 'purged' ? 'PURGED' : 'REPAIRED', 'stat-num lasts');
         for (const [ab, n] of Object.entries((e.back ?? {}) as Record<string, number>)) {
           const at = n ? el.querySelector(`.lf-box[data-ab="${ab}"]`) : null;
           if (at) this.floatNumber(this.centre(at).cx, this.centre(at).cy - this.centre(at).h, `+${n}`, 'stat-num lasts');

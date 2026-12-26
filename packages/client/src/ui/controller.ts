@@ -155,8 +155,8 @@ export class Controller {
     // "Warend Reaper: you may Cannibalize…": who asks is the title, the question goes under it
     const cut = p.label.indexOf(': ');
     const [title, ask] = cut > 0 ? [p.label.slice(0, cut), p.label.slice(cut + 2)] : [p.label, ''];
-    const text = [ask && ask[0]!.toUpperCase() + ask.slice(1), String(info.text ?? '')].filter(Boolean).join('. ');
-    return { kind: 'unit', title, text, source, moves: [], units: opts, labels: (info.labels ?? {}) as Record<string, string>, picked: null, decline, back: null };
+    const text = [ask && ask[0]!.toUpperCase() + ask.slice(1), String(info.text ?? '')].filter(Boolean).map((x) => (/[.?!]$/.test(x) ? x : `${x}.`)).join(' ');
+    return { kind: 'unit', title, text, source, moves: [], units: opts, labels: (info.labels ?? {}) as Record<string, string>, picked: null, decline, back: null, spread: info.spread as TableChoice['spread'] };
   }
 
   private takeGear(uid: string | null): void {
@@ -367,7 +367,7 @@ export class Controller {
     return this.queue;
   }
 
-  /** What a unit can do right now: its own ability (Fabricator Drone, Foundry Titan, ...), and Reboot when it is ill. */
+  /** What a unit can do right now (Fabricator Drone, Foundry Titan, ...). */
   private abilities(uid: string) {
     return this.mode.k === 'none' ? this.legal?.activations.filter((a) => a.uid === uid) ?? [] : [];
   }
@@ -378,12 +378,9 @@ export class Controller {
     const v = this.view!;
     if (!all.length) return;
     const def = v.defs[v.cards[uid]!.cardId]!;
-    // The card explains its own ability; Reboot comes with being a machine
-    const own = all.some((a) => a.ability !== 'Reboot');
     this.openMenu(uid, `${def.name}: use its ability?`,
       h('h3', null, svg(BOLT), def.name),
-      own ? h('p', null, ...richText(def.text)) : null,
-      all.some((a) => a.ability === 'Reboot') ? h('p', null, h('b', null, 'Reboot: '), 'it is depleted, and rid of every affliction.') : null,
+      h('p', null, ...richText(def.text)),
       h('div', { class: 'ap-acts' },
         ...all.map((a, i) => {
           const pips = costPips(a.cost ?? undefined);

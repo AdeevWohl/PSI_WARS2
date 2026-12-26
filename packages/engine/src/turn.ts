@@ -175,9 +175,19 @@ register('escapes', (ctx) => {
 register('endTurn', (ctx) => {
   const s = ctx.s;
   s.turnEffects = [];
+  // Damage heals first, and only then do Stacks come apart: nobody dies of it here.
   for (const c of Object.values(s.cards)) {
     c.tempMods = { cyber: 0, psionic: 0, physical: 0 };
     delete c.damage;
+  }
+  const pairs: [string, string][] = [];
+  for (const c of Object.values(s.cards)) {
+    if (!c.stackPartner) continue;
+    pairs.push([c.uid, c.stackPartner]);
+    s.cards[c.stackPartner]!.stackPartner = null;
+    c.stackPartner = null;
+  }
+  for (const c of Object.values(s.cards)) {
     clearTempLog(c);
     if (c.restrictions) {
       c.restrictions = c.restrictions.filter((r) => r.until !== 'endOfTurn');
@@ -196,6 +206,7 @@ register('endTurn', (ctx) => {
   }
   s.step = null;
   emit(ctx, { type: 'TurnEnded', seat: s.turn.active });
+  for (const uids of pairs) emit(ctx, { type: 'Unstacked', uids, reason: 'endOfTurn', seat: card(s, uids[0]).owner });
   if (checkVictory(ctx)) return;
   push(ctx, { k: 'startTurn', seat: nextLiveSeat(s, s.turn.active) });
 });

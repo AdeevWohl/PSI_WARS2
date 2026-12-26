@@ -210,5 +210,9 @@
  "PW_SR": {
   "source": "35D_The_First_Stroke_Paint.png",
   "fullIllustration": true
+ },
+ "PW_PG": {
+  "source": "Terror_Paint_BG.png",
+  "fullIllustration": true
  }
 }

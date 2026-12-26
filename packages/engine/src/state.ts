@@ -110,11 +110,7 @@ export function moveCard(
     delete c.link;
     delete c.escapeFails;
     delete c.restrictions;
-    if (c.stackPartner) {
-      const p = s.cards[c.stackPartner];
-      if (p) p.stackPartner = null;
-      c.stackPartner = null;
-    }
+    unpair(s, c.uid);
     if (c.equipment) {
       const eq = c.equipment;
       c.equipment = null;
@@ -134,6 +130,17 @@ export function moveCard(
       }
     }
   }
+}
+
+/** Take a Stack apart. Returns the partner, if there was one. Whoever was at 0 Physical dies once the current step is done (damage.ts). */
+export function unpair(s: GameState, uid: string): string | null {
+  const c = s.cards[uid];
+  const p = c?.stackPartner;
+  if (!c || !p) return null;
+  c.stackPartner = null;
+  if (s.cards[p]) s.cards[p]!.stackPartner = null;
+  (s.split ??= []).push(uid, p);
+  return p;
 }
 
 export function liveSeats(s: GameState): Seat[] {

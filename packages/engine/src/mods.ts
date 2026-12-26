@@ -33,7 +33,7 @@ export function afflictionsOf(c: Pick<CardInstance, 'sick' | 'wound'>): Afflicti
 }
 
 /** Every affliction leaves the unit, and what they had taken comes back. Returns how many there were. */
-export function cure(ctx: Ctx, uid: string, reason: 'reboot' | 'mutated' | 'repaired', source: string | null = null): number {
+export function cure(ctx: Ctx, uid: string, reason: 'reboot' | 'purged' | 'repaired', source: string | null = null): number {
   const c = card(ctx.s, uid);
   const gone = afflictionsOf(c);
   if (!gone.length) return 0;
@@ -65,8 +65,6 @@ export function addMod(ctx: Ctx, uid: string, stat: Ability, amount: number, kin
     type: 'StatModified', uid, cardId: c.cardId, seat: c.owner, stat, amount, kind, source,
     sourceCardId: source && s.cards[source] ? s.cards[source]!.cardId : null, label,
   });
-  // A body that remakes itself leaves its sicknesses behind
-  if (kind === 'mutation') cure(ctx, uid, 'mutated');
 }
 
 /** Drop temporary log lines at end of turn (permanent ones stay while the unit is in play). */

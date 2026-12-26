@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-26T07:52:31.287Z",
+  "generatedAt": "2026-12-26T08:23:54.081Z",
   "cardAspect": 0.7242647058823529,
   "basePath": "art/generated/",
   "assets": {
@@ -2291,6 +2291,32 @@
         }
       },
       "placeholder": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAABwAwCdASoQABgAPu1iqU2ppaOiMAgBMB2JagCw7B4iEUdLcEAA/uNNPxASzyoRphNBncN/p3IHeR3fhKsL1CGl1hsQBbwYIVaxRS77S8YsDwJtSIAAAA=="
+    },
+    "cards/PW_PG": {
+      "hash": "309ddc0f7c93",
+      "width": 1792,
+      "height": 2400,
+      "variants": {
+        "sm": {
+          "w": 256,
+          "h": 343,
+          "webp": "cards/PW_PG-sm.webp",
+          "jpg": "cards/PW_PG-sm.jpg"
+        },
+        "md": {
+          "w": 512,
+          "h": 686,
+          "webp": "cards/PW_PG-md.webp",
+          "jpg": "cards/PW_PG-md.jpg"
+        },
+        "lg": {
+          "w": 1024,
+          "h": 1371,
+          "webp": "cards/PW_PG-lg.webp",
+          "jpg": "cards/PW_PG-lg.jpg"
+        }
+      },
+      "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACQAwCdASoQABUAPu1kqU2ppaQiMAgBMB2JQBOgA2sJm6pO2bxQAP44hr7417gKLqRlwqN0ZAu+2Thgqt9N1uGwUwa2opOqVTXTxncwAAA="
     },
     "cards/PW_PS": {
       "hash": "f29f2aa502ef",

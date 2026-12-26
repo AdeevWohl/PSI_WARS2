@@ -113,6 +113,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
       return { text: `Battle: ${a.units.map((u: string) => n.name(u)).join(' + ')} ${a.physical.total} vs ${d.units.map((u: string) => n.name(u)).join(' + ')} ${d.physical.total}${a.physical.total === d.physical.total ? ', a tie' : ''}.` };
     }
     case 'UnitDestroyed':
+      if (e.cause === 'separated') return { text: `${n.cardName(e.cardId)} had 0 Physical left, and falls without its Stack.`, kind: 'big' };
       return { text: `${n.cardName(e.cardId)} was destroyed.`, kind: 'big' };
     case 'UnblockedHit':
       return null;
@@ -193,7 +194,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'Cured': {
       const gone = (e.afflictions as Affliction[]).map((k) => AFFLICTION[k].name).join(' and ');
       const back = Object.entries(e.back as Record<string, number>).filter(([, v]) => v).map(([k, v]) => `+${v} ${k.replace(/^./, (c) => c.toUpperCase())}`).join(', ');
-      return { text: `${n.name(e.uid as string)} ${e.reason === 'reboot' ? 'reboots' : e.reason === 'mutated' ? 'sheds its sickness' : 'is repaired'}: ${gone} gone${back ? `, ${back} back` : ''}.`, kind: 'big' };
+      return { text: `${n.name(e.uid as string)} ${e.reason === 'reboot' ? 'reboots' : e.reason === 'purged' ? 'is purged' : 'is repaired'}: ${gone} gone${back ? `, ${back} back` : ''}.`, kind: 'big' };
     }
     case 'DamageHealed':
       return { text: `${n.name(e.uid as string)} is repaired: ${e.amount} damage gone.` };

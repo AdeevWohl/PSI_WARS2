@@ -349,6 +349,8 @@ export interface GameState {
   battle: BattleState | null;
   stack: StackItem[];
   turnEffects: TurnEffect[];
+  /** Units whose Stack has just come apart: one that was at 0 Physical dies of it (damage.ts). */
+  split?: string[];
   tasks: Task[];
   prompt: Prompt | null;
   result: GameResult | null;

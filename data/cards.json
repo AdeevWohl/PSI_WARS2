@@ -1150,13 +1150,19 @@
        "G": 1
       }
      }
+    },
+    {
+     "trigger": "Activated",
+     "effect": "Reboot",
+     "params": {}
     }
    ],
-   "text": "Lock-On (deplete G1).",
+   "text": "Lock-On (deplete G1). Reboot: during your Creation, deplete this unit to rid one of your Robots or Cyborgs of every affliction.",
    "keywords": [
-    "Lock-On"
+    "Lock-On",
+    "Reboot"
    ],
-   "implementation": "v0.4: Static → LockOn",
+   "implementation": "v0.4: Static → LockOn; Activated → Reboot",
    "art": "cards/BU_TB",
    "artSource": "22_Therabot.psd",
    "printed": {
@@ -1177,7 +1183,7 @@
    "enabled": true,
    "origin": "partB",
    "role": "Control",
-   "designNote": "Local control; cannot alter a roll outside this unit’s own opposing engagement."
+   "designNote": "Aims for the team, and treats it."
   },
   {
    "id": "EQ_CO",
@@ -2832,16 +2838,24 @@
      "trigger": "OnCreate",
      "effect": "WispRelocate",
      "params": {}
+    },
+    {
+     "trigger": "Activated",
+     "effect": "Reboot",
+     "params": {}
     }
    ],
-   "text": "When created, you may relocate one Equipment between legal units under your control, paying its listed move cost. If you moved it, look at the top card of your Battle Deck.",
-   "implementation": "v0.4: OnCreate → WispRelocate",
+   "text": "When created, you may relocate one Equipment between your units, paying its move cost. If you did, look at the top card of your Battle Deck. Reboot: during your Creation, deplete this unit to rid one of your Robots or Cyborgs of every affliction.",
+   "implementation": "v0.4: OnCreate → WispRelocate; Activated → Reboot",
    "enabled": true,
    "origin": "v0.4",
    "role": "Industrial",
-   "designNote": "Movement uses ordinary Creation timing and costs.",
+   "designNote": "No mind of its own, so nothing to infect: the medic of the line.",
    "art": "cards/BU_AW",
-   "artSource": "painting: 22_The_Last_Procession_Paint.png"
+   "artSource": "painting: 22_The_Last_Procession_Paint.png",
+   "keywords": [
+    "Reboot"
+   ]
   },
   {
    "id": "BU_TN",
@@ -3646,7 +3660,7 @@
     "W": 0
    },
    "stats": {
-    "cyber": 1,
+    "cyber": 2,
     "psionic": 1,
     "physical": 2
    },
@@ -3655,16 +3669,24 @@
      "trigger": "Activated",
      "effect": "SutureRelocate",
      "params": {}
+    },
+    {
+     "trigger": "Activated",
+     "effect": "Reboot",
+     "params": {}
     }
    ],
-   "text": "During your Creation, once per turn, you may relocate one Equipment between this and another legal unit under your control, paying its move cost. If you do, this gains +1 Physical until end of turn.",
-   "implementation": "v0.4: Activated → SutureRelocate",
+   "text": "Once during your Creation, you may relocate one Equipment between this and another of your units, paying its move cost, to give this +1 Physical until end of turn. Reboot: during your Creation, deplete this unit to rid one of your Robots or Cyborgs of every affliction.",
+   "implementation": "v0.4: Activated → SutureRelocate; Activated → Reboot",
    "enabled": true,
    "origin": "v0.4",
    "role": "Mixed / industrial",
    "designNote": "Equipment integration without mid-declaration shuffling.",
    "art": "cards/BU_SA2",
-   "artSource": "painting: 15_Suture_Architect_Strapped_Awake_Paint.png"
+   "artSource": "painting: 15_Suture_Architect_Strapped_Awake_Paint.png",
+   "keywords": [
+    "Reboot"
+   ]
   },
   {
    "id": "BU_NI",
@@ -4118,6 +4140,42 @@
    "designNote": "Useless against Robots, slow death for everything that thinks.",
    "art": "cards/PW_NG",
    "artSource": "painting: Leech_Neural_Grip.png"
+  },
+  {
+   "id": "PW_PG",
+   "name": "Purge",
+   "deck": "battle",
+   "cardType": "Power",
+   "cost": {
+    "G": 0,
+    "B": 0,
+    "R": 0,
+    "P": 0,
+    "W": 0,
+    "A": 1
+   },
+   "timing": "Reactive",
+   "effects": [
+    {
+     "trigger": "OnPlay",
+     "effect": "Purge",
+     "params": {
+      "boost": 2,
+      "each": 1
+     }
+    }
+   ],
+   "text": "Rid one Battle Unit under your control of every affliction. Until end of turn it gets +2 Physical, and +1 more for each affliction it had.",
+   "keywords": [
+    "Reactive"
+   ],
+   "implementation": "v0.6: OnPlay → Purge",
+   "enabled": true,
+   "origin": "v0.6",
+   "role": "Any deck",
+   "designNote": "The cure for everyone. The sicker the unit, the harder it hits back.",
+   "art": "cards/PW_PG",
+   "artSource": "painting: Terror_Paint_BG.png"
   },
   {
    "id": "PW_CI",

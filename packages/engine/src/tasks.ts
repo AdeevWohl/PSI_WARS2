@@ -25,15 +25,20 @@ export function pushSeq(ctx: Ctx, ts: Task[]): void {
   for (let i = ts.length - 1; i >= 0; i--) ctx.s.tasks.push(ts[i]!);
 }
 
+/** What must be settled after every step, before the next one or a question (set by damage.ts, which may not be imported here). */
+export const between: { settle?: (ctx: Ctx) => void } = {};
+
 export function run(ctx: Ctx): void {
   const s = ctx.s;
   let guard = 0;
+  between.settle?.(ctx);
   while (!s.prompt && !s.result && s.tasks.length > 0) {
     if (++guard > 200_000) throw new EngineError('task loop did not settle');
     const t = s.tasks.pop()!;
     const h = handlers[t.k];
     if (!h) throw new EngineError(`no handler for task ${t.k}`);
     h(ctx, t);
+    between.settle?.(ctx);
   }
   if (!s.prompt && !s.result) throw new EngineError('soft-lock: no prompt, no result and no tasks');
 }

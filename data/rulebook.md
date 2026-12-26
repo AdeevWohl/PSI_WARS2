@@ -111,7 +111,7 @@ The active player is the attacker. Steps, in order:
 
 **Step 1 — Attacker's declaration.** You may first move Equipment between your units and form Stacks. Then choose any number of your ready Battle Units that are not restricted from attacking (or Stacks — both members ready) to attack. Attacking does not deplete them (v0.4.1). You may choose not to attack. With several opponents, each attacker picks which opponent it attacks.
 
-**Stacking.** A Stack is exactly two Battle Units fighting as one: one Cyborg and one non-Cyborg. Two Cyborgs cannot stack, and a stack never has more than two units. Each unit keeps its own Equipment. A Stack's strengths are the sum of everything in it. If a Stack is destroyed, everything in it is destroyed. Both units of an attacking Stack must be ready; defending Stacks may use depleted units. Stacks separate at the end of the Battle phase.
+**Stacking.** A Stack is exactly two Battle Units fighting as one: one Cyborg and one non-Cyborg. Two Cyborgs cannot stack, and a stack never has more than two units. Each unit keeps its own Equipment. A Stack's strengths are the sum of everything in it. If a Stack is destroyed, everything in it is destroyed. Both units of an attacking Stack must be ready; defending Stacks may use depleted units. Stacks separate at the end of the turn, after damage has healed.
 
 **Step 2 — Defenders' declaration.** Each attacked player may move Equipment and form Stacks, then assign defenders. Each defending unit or Stack blocks one attacker. Defenders must be ready (both members of a Stack); depleted units and units restricted from defending may not defend. Defending does not deplete (v0.4.1). Any attacker with no defender is unblocked.
 
@@ -138,7 +138,7 @@ The active player is the attacker. Steps, in order:
   Destroyed units go to their owner's discard pile with their Equipment and stack partners. Then "on win" and "on destroy" abilities resolve.
 - **e) Unblocked attackers.** Each deals damage to the attacked player's Lab equal to its current Physical strength (base + Equipment + Stack + Commander + modifiers). No dice are rolled.
 
-**Damage.** A Battle Unit dealt damage is destroyed if the damage is at least its current Physical strength. Otherwise its Physical strength drops by that much until the end of the turn. A Disoriented unit deals no battle damage. When a surviving Stack takes battle damage, its cards share it: each point goes to whichever of the two is stronger at that moment. One of them can drop to 0 Physical, but it lives as long as the Stack does, and both heal at the end of the turn. *Example: a 1/1/1 stacked with a 1/1 has 2 Physical and wins the Physical battle by 1. The other side is destroyed; the Stack keeps 1 Physical, so one card shows 0 and the other 1 until the end of the turn.* A card destroyed by an ability's damage breaks its Stack and the other card stays. Damage to a Lab lowers its HP. After the last fight there is one more window for Reactive Powers before damage heals: the moment to finish off a wounded unit.
+**Damage.** A Battle Unit dealt damage is destroyed if the damage is at least its current Physical strength. Otherwise its Physical strength drops by that much until the end of the turn. A Disoriented unit deals no battle damage. When a surviving Stack takes battle damage, **its owner picks which of the two cards takes it first**: that card takes as much as it has Physical, and the rest goes to the other card. *Example: a 2/2/2 stacked with a 2/2 takes 3 damage. The owner picks one of them, which takes 2 and shows 0; the other takes 1.* A card at 0 Physical lives as long as its Stack holds, and Stacks hold until the damage has healed at the end of the turn. **If the Stack comes apart before that, a damaged card with 0 Physical is destroyed.** It has to stand on its own then: a bonus it only had while Stacked no longer counts. A card destroyed by an ability's damage breaks its Stack and the other card stays. Damage to a Lab lowers its HP. After the last fight there is one more window for Reactive Powers before damage heals: the moment to finish off a wounded unit.
 
 **RULING A8-c:** Disoriented lasts until the end of the current Battle phase and only matters in the battle where it happened.
 
@@ -146,10 +146,11 @@ The active player is the attacker. Steps, in order:
 
 # Cleanup phase
 
-1. Your surviving attackers return to your Lab and are made ready. Stacks separate.
+1. Your surviving attackers return to your Lab and are made ready. Stacks stay together for now.
 2. Restrictions that last "until your next Cleanup" end, and each of your contained units with an escape roll (Grankor Stasis Field) makes one escape attempt. Released units are depleted.
 3. Creation Units are not replenished now — that happens in your next Replenish phase.
-4. Victory is checked; play passes to the next player.
+4. All damage heals (except from Fester). Only then do Stacks separate, so a card that was at 0 is safe.
+5. Victory is checked; play passes to the next player.
 
 **RULING A9-a:** escape attempts happen once per turn, in the contained unit owner's Cleanup phase. A released unit stays in its Lab, depleted.
 
@@ -246,13 +247,14 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 
 Whoever fights a carrier (Signal Mite, Mind Leech) in a blocked battle is infected: attacking or blocking, win or lose, even if the carrier was Disoriented or destroyed. Both cards of a Stack are infected. The powers Neural Grip and Signal Jam infect without a fight.
 
-**Limits and interactions:** The strength goes down to 0, for a Cyborg down to 1. A unit with nothing to lose cannot catch it: Creatures are safe from Malware, Robots from Leech, and a Cyborg with only 1 from both. A unit has each affliction only once. It ends when the unit leaves play or is cured, and a cure gives back all that was lost.
+**Limits and interactions:** The strength goes down to 0, for every type. A unit with nothing to lose cannot catch it: Creatures are safe from Malware, Robots from Leech. A unit has each affliction only once. It ends when the unit leaves play or is cured, and a cure gives back all that was lost.
 
-**Every archetype has its own answer:**
-- **Robots and Cyborgs Reboot:** in your Creation phase, deplete one. Every affliction on it is gone.
-- **Creatures shed:** a Creature that mutates in any way loses every affliction.
-- **Cannibals feed on it:** a Cannibalized unit gives +1 Physical more to whatever eats it, for each affliction it had.
-- **Repair Circuit** cures a Robot or Cyborg at once, and heals all its damage.
+**Only a card that says so cures:**
+- **Reboot** (Therabot Seeker, Assembly Wisp, Suture Architect): during your Creation phase, deplete the unit with Reboot. One of your Robots or Cyborgs, which can be the unit itself, is rid of every affliction.
+- **Purge** (Power, any deck) cures any Battle Unit under your control, and gives it +2 Physical until the end of the turn, plus 1 for each affliction it had.
+- **Repair Circuit** (Power) cures a Robot or Cyborg, and heals all its damage.
+
+Mutating cures nothing. A Cannibalized unit is worth the same sick or healthy: eating it is a way to get something out of a unit that was worn down.
 
 ### Forge
 *Robot signature.* **Forge:** make a new Servo Harness (+1 Physical) and put it on a Robot or Cyborg under your control that has no Equipment. It does not come from your deck. From then on it is a normal Equipment card. Foundry Titan forges once in each of your Creation phases for two Creation Units (Digital Splicing or Material Animation); Stamping Press does it on up to two units at once.

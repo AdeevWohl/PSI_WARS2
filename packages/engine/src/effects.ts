@@ -1,7 +1,7 @@
 import { CU_TYPES, type Command } from '@psi-wars/shared';
 import { shuffleInPlace } from './rng';
 import { isDisabled } from './stats';
-import { card, defOf, emit, isPowerLike, markRevealed, matchesFilter, moveCard, opponentsOf, player } from './state';
+import { card, defOf, emit, isPowerLike, markRevealed, matchesFilter, moveCard, opponentsOf, player, unpair } from './state';
 import { ask, register } from './tasks';
 import { checkVictory, damageLab } from './victory';
 import { damageUnit } from './damage';
@@ -60,13 +60,8 @@ export function removeFromBattle(ctx: Ctx, uid: string, reason: string): void {
 }
 
 function breakStack(ctx: Ctx, uid: string): void {
-  const c = card(ctx.s, uid);
-  if (c.stackPartner) {
-    const p = card(ctx.s, c.stackPartner);
-    p.stackPartner = null;
-    c.stackPartner = null;
-    emit(ctx, { type: 'Unstacked', uids: [uid, p.uid], reason: 'broken' });
-  }
+  const p = unpair(ctx.s, uid);
+  if (p) emit(ctx, { type: 'Unstacked', uids: [uid, p], reason: 'broken' });
 }
 
 export function trapTargets(s: GameState, seat: Seat): string[] {

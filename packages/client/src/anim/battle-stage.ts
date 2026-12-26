@@ -359,7 +359,9 @@ export class BattleStage {
     const names = (side: 'att' | 'def') => (twins ? `${whose(this.names((side === 'att' ? att : def).seat))} ` : '') + cards(side);
     const w = winners.physical;
     const total = damaged.reduce((n, x) => n + Number(x.amount), 0);
-    const cost = total ? `takes ${total} damage${damaged[0]!.festers ? ' that will not heal' : ''}` : '';
+    // A Stack's damage is dealt once its owner has said to which card
+    const due = total || !w ? 0 : Number((e.hurt as Record<string, number> | undefined)?.[w] ?? 0);
+    const cost = total ? `takes ${total} damage${damaged[0]!.festers ? ' that will not heal' : ''}` : due ? `the Stack takes ${due} damage` : '';
     /** What a winner takes: the Physical of the loser, without dice. */
     const dealt = (side: 'att' | 'def') => (side === 'att' ? def : att).physical?.strength;
     let text: string;

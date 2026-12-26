@@ -2,6 +2,7 @@ import type { Command } from '@psi-wars/shared';
 import { ABILITIES } from '@psi-wars/shared';
 import { applyObliteration, dieBonus, face, diePhysicalPlus, dieReroll, newRoll, numericValue, rollSide } from './dice';
 import { fighterStrength, fighterUnits, isDisabled, unitStrength } from './stats';
+import { totalCost } from './payment';
 import { card, defOf, emit, moveCard, noAttacksYet, player, turnOrderFrom } from './state';
 import { ask, push, pushSeq, register } from './tasks';
 import { checkVictory, damageLab } from './victory';
@@ -460,16 +461,18 @@ register('fight', (ctx, t) => {
         att: { seat: attackerSeat, ...side(atk.units, sa, att, ta, r.disoriented.att, r.destroyed.att) },
         def: { seat: defenderSeat, ...side(atk.blockers, sd, def, td, r.disoriented.def, r.destroyed.def) },
         winners: r.winners,
+        // What a side that lives is about to lose (the owner of a Stack still has to say where)
+        hurt: { att: left.att ? fighterStrength(s, atk.units, 'physical', false) - left.att : 0, def: left.def ? fighterStrength(s, atk.blockers, 'physical', false) - left.def : 0 },
       });
       const attUnits = [...atk.units];
       const defUnits = [...atk.blockers];
       if (r.destroyed.def) destroyFighter(ctx, defUnits, atk.id);
       if (r.destroyed.att) destroyFighter(ctx, attUnits, atk.id);
-      for (const w of ['att', 'def'] as const) {
-        if (left[w]) wearDown(ctx, w === 'att' ? attUnits : defUnits, left[w], w === 'att' ? defUnits : attUnits, atk.id);
-      }
       atk.status = 'resolved';
       push(ctx, { k: 'fightTriggers', attackId: atk.id, attUnits, defUnits, attackerSeat, defenderSeat, winners: r.winners, destroyed: r.destroyed, snap: r.snap ?? {} });
+      for (const w of ['def', 'att'] as const) {
+        if (left[w]) push(ctx, { k: 'wearDown', units: w === 'att' ? attUnits : defUnits, left: left[w], foes: w === 'att' ? defUnits : attUnits, attackId: atk.id });
+      }
       b.current = null;
       return;
     }
@@ -498,27 +501,53 @@ function battleDamage(s: GameState, atk: Attack, r: Resolution, total: { att: nu
 }
 
 /**
- * A fighter that lives keeps this much Physical until end of turn. A Stack shares the damage: every point goes to whichever card
- * is stronger at that moment, so one of them drops to 0 only when the pair is down to its last point. Neither dies of it.
+ * A fighter that lives keeps this much Physical until end of turn. For a Stack, its owner picks which card takes the damage first:
+ * as much as it has, and the rest goes to the other card. A card at 0 lives as long as the Stack holds (damage.ts, between.settle).
  * Fester: a wound from such a unit (or its Stack) does not heal when the turn ends.
  */
-function wearDown(ctx: Ctx, units: string[], left: number, foes: string[], attackId: string): void {
+register('wearDown', (ctx, t) => {
   const s = ctx.s;
-  const source = foes[0]!;
+  const units = (t.units as string[]).filter((u) => s.cards[u]?.zone === 'lab');
+  const foes = t.foes as string[];
+  const had = Object.fromEntries(units.map((u) => [u, unitStrength(s, u, 'physical', false)]));
+  const damage = units.reduce((n, u) => n + had[u]!, 0) - Number(t.left);
+  if (damage <= 0) return;
+  const spread = (first: string): Record<string, number> => {
+    let left = damage;
+    return Object.fromEntries([first, ...units.filter((u) => u !== first)].map((u) => {
+      const take = Math.min(left, had[u]!);
+      left -= take;
+      return [u, take];
+    }));
+  };
+  let first = units[0]!;
+  if (units.length > 1 && units.every((u) => had[u]! > 0)) {
+    const a = t.answer as Command | undefined;
+    if (a?.type === 'ChooseFromList' && a.choice && units.includes(a.choice)) first = a.choice;
+    else {
+      // Whoever is left at 0 is lost if the Stack comes apart: better the cheaper one, best neither
+      const worth = (u: string) => totalCost(defOf(s, u).cost) + 1;
+      const score = (f: string) => units.reduce((n, u) => n - (spread(f)[u] === had[u] ? worth(u) : 0), 0);
+      const options = [...units].sort((x, y) => score(y) - score(x));
+      return ask(ctx, {
+        seat: card(s, first).owner, kind: 'chooseCard', label: `${damage} damage to your Stack: Which card takes it first?`, options,
+        info: { zone: 'lab', scores: Object.fromEntries(units.map((u) => [u, score(u)])), spread: Object.fromEntries(units.map((u) => [u, spread(u)])), text: 'It takes as much as it can, the other card takes the rest. A card at 0 Physical lives as long as the Stack holds. All of it heals at the end of the turn.' },
+        resume: { k: 'wearDown', units, left: t.left, foes, attackId: t.attackId },
+      });
+    }
+  }
   const festers = foes.some((u) => hasEffect(s, u, 'Fester'));
-  const share = units.map((u) => unitStrength(s, u, 'physical', false));
-  for (let damage = share.reduce((a, b) => a + b, 0) - left; damage > 0; damage--) share[share.indexOf(Math.max(...share))]!--;
-  for (const [i, u] of units.entries()) {
-    const before = unitStrength(s, u, 'physical', false);
-    const take = before - share[i]!;
+  const share = spread(first);
+  for (const u of units) {
+    const take = share[u]!;
     if (take <= 0) continue;
     const c = card(s, u);
     c.tempMods.physical -= take;
     c.damage = (c.damage ?? 0) + take;
     if (festers) c.wound = (c.wound ?? 0) + take;
-    emit(ctx, { type: 'UnitDamaged', uid: u, cardId: c.cardId, seat: c.owner, amount: take, physicalBefore: before, physicalAfter: before - take, source, cause: 'combat', lethal: false, attackId, ...(festers ? { festers } : {}) });
+    emit(ctx, { type: 'UnitDamaged', uid: u, cardId: c.cardId, seat: c.owner, amount: take, physicalBefore: had[u]!, physicalAfter: had[u]! - take, source: foes[0]!, cause: 'combat', lethal: false, attackId: t.attackId, ...(festers ? { festers } : {}) });
   }
-}
+});
 
 function destroyFighter(ctx: Ctx, units: string[], attackId: string): void {
   const s = ctx.s;
@@ -610,11 +639,8 @@ register('endBattle', (ctx) => {
     // Replenish or explicit effects (combat never depleted them).
     void b;
   }
-  // Stacks separate at the end of the Battle phase; Disoriented ends (RULING A8-c).
-  for (const c of Object.values(s.cards)) {
-    if (c.stackPartner) c.stackPartner = null;
-    c.disoriented = false;
-  }
+  // Disoriented ends (RULING A8-c). Stacks stay together until the damage has healed (endTurn).
+  for (const c of Object.values(s.cards)) c.disoriented = false;
   s.battle = null;
   s.step = null;
   emit(ctx, { type: 'BattleEnded', seat: s.turn.active });

@@ -4,11 +4,9 @@ import type { Ability, GameState, Seat, StatMods } from './types';
 
 /**
  * The most a sickness can eat of a strength: all that lasts of it. An X not rolled yet can come up as high as 4.
- * The other half of a Cyborg always keeps the last point running.
  */
 export function edible(s: GameState, uid: string, ab: Ability): number {
-  const all = (baseValue(s, uid, ab) ?? 4) + equipmentBonus(s, uid, ab) + (card(s, uid).permMods?.[ab] ?? 0);
-  return Math.max(0, defOf(s, uid).unitType === 'Cyborg' ? all - 1 : all);
+  return Math.max(0, (baseValue(s, uid, ab) ?? 4) + equipmentBonus(s, uid, ab) + (card(s, uid).permMods?.[ab] ?? 0));
 }
 
 /** What Malware or Leech takes off a strength right now. */

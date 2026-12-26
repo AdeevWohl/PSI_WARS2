@@ -26,6 +26,8 @@ export interface TableChoice {
   /** Units to choose from (kind "unit"). */
   units: string[];
   labels: Record<string, string>;
+  /** A hurt Stack: what each card loses, by the card that takes the damage first. */
+  spread?: Record<string, Record<string, number>>;
   /** The Equipment chosen so far. */
   picked: string | null;
   decline: { label: string; run: () => void } | null;
@@ -61,6 +63,19 @@ export interface PanelHooks {
   pick(uid: string): void;
   /** Light up the card on the table that a row stands for. */
   point(uid: string | null): void;
+}
+
+/** "0 Physical left", for one card when `first` takes the damage first. */
+export function splitLeft(view: GameView, spread: NonNullable<TableChoice['spread']>, first: string, uid: string): { take: number; left: number } {
+  const take = spread[first]?.[uid] ?? 0;
+  return { take, left: Number(view.unitStats[uid]?.physical ?? 0) - take };
+}
+
+function splitWords(view: GameView, spread: NonNullable<TableChoice['spread']>, first: string): string {
+  return [first, ...Object.keys(spread).filter((u) => u !== first)].map((u) => {
+    const { take, left } = splitLeft(view, spread, first, u);
+    return `${u === first ? 'Takes' : `${nameIn(view, u)} takes`} ${take || 'nothing'}, ${left} left`;
+  }).join('. ');
 }
 
 export function choicePanel(view: GameView, c: TableChoice, hooks: PanelHooks): HTMLElement {
@@ -105,7 +120,7 @@ export function choicePanel(view: GameView, c: TableChoice, hooks: PanelHooks): 
   } else {
     kids.push(h('div', { class: 'pick-rows' }, ...c.units.map((u) => {
       const name = nameIn(view, u);
-      const label = c.labels[u];
+      const label = c.spread ? splitWords(view, c.spread, u) : c.labels[u];
       return row(u, name, label && label !== name ? label.replace(name, '').replace(/^[\s:–-]+/, '') : null);
     })));
   }

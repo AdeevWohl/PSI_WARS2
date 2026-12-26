@@ -212,7 +212,7 @@ class Brain {
 
     // Normal / Hard: keep CUs back for an instant if we hold one.
     const hand = this.v.players[this.me]!.hand ?? [];
-    const reserve = hand.map((u) => this.def(u)).filter((d) => d.timing === 'Reactive' && (isTrapLike(d) || d.effects.some((e) => ['DisableUnits', 'DisableTargets', 'CounterPulse', 'Molting', 'DepleteUnit', 'PreventDamage', 'ReviveToLab', 'CannibalInstinct', 'PowerRoll', 'Afflict', 'Repair'].includes(e.effect)))).sort((a, b) => this.costSize(a) - this.costSize(b))[0] ?? null;
+    const reserve = hand.map((u) => this.def(u)).filter((d) => d.timing === 'Reactive' && (isTrapLike(d) || d.effects.some((e) => ['DisableUnits', 'DisableTargets', 'CounterPulse', 'Molting', 'DepleteUnit', 'PreventDamage', 'ReviveToLab', 'CannibalInstinct', 'PowerRoll', 'Afflict', 'Repair', 'Purge'].includes(e.effect)))).sort((a, b) => this.costSize(a) - this.costSize(b))[0] ?? null;
 
     let best: { score: number; cmd: Command } | null = null;
     for (const p of la.plays) {
@@ -391,6 +391,13 @@ class Brain {
           const mad = [...mine].sort((a, b) => rage(b) - rage(a))[0];
           if (mad && rage(mad) > 1.2 && (!t || rage(mad) + 1.5 > worth(t))) return { score: 2 + rage(mad), target: mad };
           return t ? { score: 1.5 + worth(t), target: t } : { score: -Infinity, target: null };
+        }
+        case 'Purge': {
+          const ills = (u: string) => { const c = this.v.cards[u]!; return Number(!!c.sick?.malware || c.sick?.malware === 0) + Number(!!c.sick?.leech || c.sick?.leech === 0) + Number(!!c.wound); };
+          const lost = (u: string) => { const c = this.v.cards[u]!; return (c.sick?.malware ?? 0) + (c.sick?.leech ?? 0) + (c.wound ?? 0); };
+          const gain = (u: string) => this.pumpGain(u, { physical: Number(e.params.boost ?? 1) + ills(u) * Number(e.params.each ?? 1) }) + ills(u) * 0.5 + lost(u);
+          const t = [...mine].sort((a, b) => gain(b) - gain(a))[0];
+          return t && gain(t) > 1.2 ? { score: 2 + gain(t), target: t } : { score: -Infinity, target: null };
         }
         case 'Repair': {
           const need = (u: string) => (this.v.cards[u]!.sick ? 1 + (this.v.cards[u]!.sick!.malware ?? 0) + (this.v.cards[u]!.sick!.leech ?? 0) : 0) + (engaged(u) ? this.v.cards[u]!.damage ?? 0 : 0) + (this.v.cards[u]!.wound ?? 0);
@@ -823,7 +830,7 @@ class Brain {
       if (d.cardType === 'Power' && info.point === 'battlePower') {
         const e = d.effects.find((x) => x.trigger === 'OnPlay');
         // v0.4 combat Pulses: pump an engaged unit, cannibalize for a burst, jam, disable or ping.
-        if (e && ['PowerRoll', 'Gamble', 'ForceMutation', 'SplitStack', 'StackBuff', 'CannibalInstinct', 'DamageTargets', 'DisableTargets', 'SignalJam', 'DepleteUnit', 'Afflict', 'Repair'].includes(e.effect) && pending.length) {
+        if (e && ['PowerRoll', 'Gamble', 'ForceMutation', 'SplitStack', 'StackBuff', 'CannibalInstinct', 'DamageTargets', 'DisableTargets', 'SignalJam', 'DepleteUnit', 'Afflict', 'Repair', 'Purge'].includes(e.effect) && pending.length) {
           const pick = this.powerPick(d, p.targets);
           if (pick.score >= 3 && pick.target) return this.playCmd(p.uid, pick.target, this.pickPayment(p.payments, p.suggested));
         }
@@ -865,6 +872,9 @@ class Brain {
       const typeOf = (id: string) => this.v.defs[id]?.cuType as CUType;
       return [...opts].sort((a, b) => (need[typeOf(b)] ?? 0) - have[typeOf(b)] - ((need[typeOf(a)] ?? 0) - have[typeOf(a)]))[0]!;
     }
+    // The engine has weighed the options itself (which card of a Stack is hurt, which unit to Reboot)
+    const scores = (info as { scores?: Record<string, number> }).scores;
+    if (scores) return [...opts].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0))[0]!;
     const value = (uid: string) => this.cardStaticValue(this.def(uid));
     if ((info as { pickLow?: boolean }).pickLow) {
       // Costs (Cannibalize, discards, removal): give up the least valuable card — or decline if optional.
@@ -907,10 +917,14 @@ class Brain {
   private mainActivation(): Command | null {
     const me = this.v.players[this.me]!;
     for (const a of this.la.activations ?? []) {
-      const sick = this.v.cards[a.uid]!.sick;
-      const st = this.strength(a.uid, false);
+      // The one it would help most
+      const ill = a.ability === 'Reboot' ? me.lab.filter((u) => this.def(u).unitType !== 'Creature' && (this.v.cards[u]!.sick || this.v.cards[u]!.wound)) : [];
       // Reboot once the sickness has really bitten: two points gone, or nothing left to think with
-      const reboot = a.ability === 'Reboot' && this.level !== 'easy' && ((sick?.malware ?? 0) + (sick?.leech ?? 0) + (this.v.cards[a.uid]!.wound ?? 0) >= 2 || (!!sick?.malware && st.cyber === 0) || (!!sick?.leech && st.psionic === 0));
+      const reboot = a.ability === 'Reboot' && this.level !== 'easy' && ill.some((u) => {
+        const c = this.v.cards[u]!;
+        const st = this.strength(u, false);
+        return (c.sick?.malware ?? 0) + (c.sick?.leech ?? 0) + (c.wound ?? 0) >= 2 || (!!c.sick?.malware && st.cyber === 0) || (!!c.sick?.leech && st.psionic === 0);
+      });
       if (reboot || (a.ability === 'FabricatorDiscount' && (me.hand ?? []).some((u) => this.def(u).cardType === 'Equipment'))) {
         // Depleting it costs its attack and its block this round: only worth it when we can spare the body.
         const ready = this.opponents().flatMap((o) => this.v.players[o]!.lab.filter((u) => !this.v.cards[u]!.depleted));
