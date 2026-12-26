@@ -99,13 +99,14 @@ export class Fx {
 
   private kick(): void {
     if (this.raf || document.hidden) return;
-    this.last = performance.now();
+    this.last = 0;
     this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
   private frame(t: number): void {
     this.raf = 0;
-    const dt = Math.min(3, (t - this.last) / 16.67);
+    // From frame to frame: measured from the end of the last one, a busy page gets no time at all and sparks hang in the air
+    const dt = this.last ? Math.min(3, Math.max(0, (t - this.last) / 16.67)) : 1;
     this.last = t;
     const g = this.g;
     g.clearRect(0, 0, 1920, 1080);
@@ -157,7 +158,7 @@ export class Fx {
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
-    if (n > 0) this.kick();
+    if (n > 0 && !document.hidden) this.raf = requestAnimationFrame((next) => this.frame(next));
   }
 
   clear(): void {
