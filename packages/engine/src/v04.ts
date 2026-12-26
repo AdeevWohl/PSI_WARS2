@@ -14,7 +14,7 @@ import { numericValue, rollSide } from './dice';
 import { damageUnit } from './damage';
 import { EFFECTS, removeFromBattle, type EffectImpl, type EffectTask } from './effects';
 import {
-  addMod, addRestriction, canUseAbilities, effectOf, FADE_MAX, fadeOf, hasEffect, hatchOf, hooks, isJammed, isRestricted, markUsed, permanentStrength, removeRestrictions, selectable, usedThisTurn,
+  addMod, addRestriction, canUseAbilities, effectOf, fadeOf, hasEffect, hatchOf, hooks, isJammed, isRestricted, markUsed, permanentStrength, removeRestrictions, selectable, usedThisTurn,
 } from './mods';
 import { addCosts, autoPayment, burnOnly, canAfford, eligibleDestroyTypes, pay, totalCost } from './payment';
 import { shuffleInPlace } from './rng';
@@ -722,15 +722,18 @@ export function afterEngagement(ctx: Ctx, t: Task): Task[] {
     const survivors = mine.filter((u) => s.cards[u]?.zone === 'lab');
     for (const u of survivors) {
       if (b) (b.survivors ??= {})[u] = lostPsi || !!b.survivors?.[u];
-      // Awaken: a mind that was broken into and lived comes back stronger.
-      if (hasEffect(s, u, 'Awaken') && card(s, u).disoriented) addMod(ctx, u, 'psionic', 1, 'mutation', u, `${name(s, u)}: Awaken`);
+      // Defy: it fought off the disorientation, and its mind is stronger for it.
+      if (hasEffect(s, u, 'Defy') && card(s, u).disoriented) addMod(ctx, u, 'psionic', 1, 'mutation', u, `${name(s, u)}: Defy`);
       // Harden: neither side could destroy the other.
       if (hasEffect(s, u, 'Harden') && !killed && survivors.length === mine.length) addMod(ctx, u, 'physical', 1, 'mutation', u, `${name(s, u)}: Harden`);
-      // Fade: every block it walks away from teaches it to slip past small units.
-      if (side === 'att' && hasEffect(s, u, 'Fade') && fadeOf(card(s, u)) < FADE_MAX) {
-        const f = (card(s, u).flags ??= {});
-        f.fade = Number(f.fade ?? 0) + 1;
-        emit(ctx, { type: 'Faded', uid: u, cardId: card(s, u).cardId, seat: card(s, u).owner, fade: f.fade });
+      // Fade: whoever failed to stop it once will not get a second chance.
+      if (side === 'att' && hasEffect(s, u, 'Fade')) {
+        const known = fadeOf(card(s, u));
+        const learned = [...new Set(theirs.map((v) => card(s, v).cardId))].filter((id) => !known.includes(id));
+        if (learned.length) {
+          (card(s, u).flags ??= {}).fade = [...known, ...learned].join(' ');
+          emit(ctx, { type: 'Faded', uid: u, cardId: card(s, u).cardId, seat: card(s, u).owner, from: learned });
+        }
       }
       // Hatch N: every survived battle cracks the shell; the last one opens it, once.
       const egg = hatchOf(s, u);

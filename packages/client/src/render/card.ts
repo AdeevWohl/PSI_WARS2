@@ -104,7 +104,7 @@ export function pipEl(p: Pip): HTMLElement {
   return h('div', { class: `lf-pip${p.burn ? ' burn' : ''}`, title, 'aria-label': title }, many ? h('span', { class: 'lf-n' }, String(p.n)) : null, Array.from({ length: many ? 1 : p.n }, () => symbolEl(p.types, p.burn)));
 }
 
-const KEYWORDS = ['Lock-On', 'Calibrate', 'Protocol', 'Mutate', 'Awaken', 'Harden', 'Inherit', 'Fade', 'Feast', 'Cannibalize', 'Reanimated', 'Relocate', 'Reactive', 'Creation Power', 'Assault', 'Guard', 'Precision', 'Scan', 'Stacked', 'Stack', 'Contain', 'Disoriented', 'Obliterate', 'Psionic X', 'Cyber X'];
+const KEYWORDS = ['Lock-On', 'Calibrate', 'Protocol', 'Mutate', 'Defy', 'Harden', 'Fester', 'Inherit', 'Fade', 'Feast', 'Cannibalize', 'Reanimated', 'Relocate', 'Reactive', 'Creation Power', 'Assault', 'Guard', 'Precision', 'Scan', 'Stacked', 'Stack', 'Contain', 'Disoriented', 'Obliterate', 'Psionic X', 'Cyber X'];
 const KW = `${KEYWORDS.map((k) => k.replace(/[-]/g, '\\-')).join('|')}|Hatch \\d+`;
 const KW_RE = new RegExp(`(${KW})`, 'g');
 const IS_KW = new RegExp(`^(?:${KW})$`);
@@ -344,11 +344,10 @@ function updateMarks(el: HTMLElement, def: CardDef, stats?: UnitStats): void {
   }
   const fade = el.querySelector<HTMLElement>('.lf-fade');
   if (fade) {
-    const n = stats?.fade ?? 0;
-    fade.classList.toggle('on', n > 0);
-    fade.dataset.n = String(n);
-    fade.replaceChildren('Fade ', h('b', null, String(n)));
-    fade.title = n ? `Units with Physical ${n} or less can’t block it` : 'Fade: each block it survives makes it harder to block';
+    const past = stats?.fade ?? [];
+    fade.classList.toggle('on', past.length > 0);
+    fade.replaceChildren('Fade', ...(past.length ? [h('b', null, String(past.length))] : []));
+    fade.title = past.length ? `Can never be blocked again by: ${past.join(', ')}` : 'Fade: a card that blocks it and fails to stop it can never block it again';
   }
 }
 
@@ -381,13 +380,15 @@ export function updateOverlays(el: HTMLElement, def: CardDef, opts: CardRenderOp
       if (temp) box.dataset.temp = `${temp > 0 ? '+' : '−'}${Math.abs(temp)}`;
       else delete box.dataset.temp;
       // Damage empties the box like a health bar and leaves a red hit mark; it heals when the turn ends.
+      const wound = hurt ? opts.stats?.wound ?? 0 : 0;
       box.classList.toggle('hurt', !!hurt);
+      box.classList.toggle('festers', !!wound);
       if (hurt) {
         box.dataset.hurt = `−${hurt}`;
         box.style.setProperty('--left', `${Math.round((Number(current) / whole) * 100)}%`);
       } else delete box.dataset.hurt;
       const plain = `${ABILITY_NAME[a]} ${text}${text !== String(printed) ? ` (printed ${printed}; original art ${printedStats[a]})` : ''}`;
-      const parts = [...(temp ? [`${temp > 0 ? '+' : '−'}${Math.abs(temp)} is temporary`] : []), ...(hurt ? [`${hurt} damage, heals at end of turn`] : [])];
+      const parts = [...(temp ? [`${temp > 0 ? '+' : '−'}${Math.abs(temp)} is temporary`] : []), ...(hurt ? [!wound ? `${hurt} damage, heals at end of turn` : wound < hurt ? `${hurt} damage: ${wound} festers and does not heal, the rest heals at end of turn` : `${hurt} damage that festers: it does not heal`] : [])];
       box.title = parts.length ? `${ABILITY_NAME[a]} ${text}. Its own strength is ${whole - temp}; ${parts.join('; ')}.` : plain;
     }
   }

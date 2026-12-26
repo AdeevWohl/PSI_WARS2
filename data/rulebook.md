@@ -128,10 +128,16 @@ The active player is the attacker. Steps, in order:
 - **b) Cyber battle.** Total = Cyber strength + surviving Cyber die. The lower total becomes **Disoriented**. Ties: nothing.
 - **c) Psionic battle.** The same with Psionic: the lower total is also **Disoriented**, and the higher total is the *Psionic win* (its abilities trigger).
 - **No strength to fight with.** A Creature or Cyborg (or a Stack with one) with **Psionic 0** against an opponent with Psionic 1 or more is instantly Disoriented, and the opponent wins the Psionic battle; no Psionic dice are rolled. The same for a Robot or Cyborg with **Cyber 0** against Cyber 1 or more. (Robot vs Creature battles are unaffected.) Strengths never go below 0.
-- **d) Physical battle.** For each surviving re-roll icon a player *may* re-roll their Physical die once (the attacker decides first, then the defender; the new result replaces the old). Physical Obliteration is checked after all re-rolls. Total = Physical strength + surviving Physical die + 1 for each surviving Cyber/Psionic side 5. The higher total destroys the other side — unless the winner is Disoriented. Then **nothing is destroyed** and neither side takes damage. A Disoriented unit still adds its full Physical total and can be destroyed. Ties, or both sides Disoriented: nothing is destroyed. Destroyed units go to their owner's discard pile with their Equipment and stack partners. Then "on win" and "on destroy" abilities resolve.
+- **d) Physical battle.** For each surviving re-roll icon a player *may* re-roll their Physical die once (the attacker decides first, then the defender; the new result replaces the old). Physical Obliteration is checked after all re-rolls. Total = Physical strength + surviving Physical die + 1 for each surviving Cyber/Psionic side 5. Each side that is **not Disoriented** hits the other for its whole total. The other side's own total takes that hit first, and what is left is its Physical until the end of the turn, never more than it had before the fight. Nothing left: it is destroyed. So:
+  - The higher total destroys the other side, and keeps only the difference. *Example: 3 + 3 = 6 against 3 + 2 = 5. The second unit is destroyed, the first has 1 Physical left this turn.*
+  - **Equal totals destroy both.**
+  - A Disoriented side deals nothing: if it wins or ties, the other side takes no damage. It can still be hurt or destroyed itself. If both are Disoriented, nothing happens.
+  - Dice never heal: a unit already down to 2 Physical that wins easily stays at 2.
+
+  Destroyed units go to their owner's discard pile with their Equipment and stack partners. Then "on win" and "on destroy" abilities resolve.
 - **e) Unblocked attackers.** Each deals damage to the attacked player's Lab equal to its current Physical strength (base + Equipment + Stack + Commander + modifiers). No dice are rolled.
 
-**Damage.** A Battle Unit dealt damage is destroyed if the damage is at least its current Physical strength. Otherwise its Physical strength drops by that much until the end of the turn. A Disoriented unit deals no battle damage. When a surviving Stack takes battle damage, the reduction is spread over its cards, strongest first; a card destroyed by an ability's damage breaks its Stack and the other card stays. Damage to a Lab lowers its HP.
+**Damage.** A Battle Unit dealt damage is destroyed if the damage is at least its current Physical strength. Otherwise its Physical strength drops by that much until the end of the turn. A Disoriented unit deals no battle damage. When a surviving Stack takes battle damage, the reduction is spread over its cards, strongest first; a card destroyed by an ability's damage breaks its Stack and the other card stays. Damage to a Lab lowers its HP. After the last fight there is one more window for Reactive Powers before damage heals: the moment to finish off a wounded unit.
 
 **RULING A8-c:** Disoriented lasts until the end of the current Battle phase and only matters in the battle where it happened.
 
@@ -219,13 +225,16 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 ### Mutate
 *Creature signature.* To mutate is to gain strength for good: it lasts while the unit stays in play. Creatures mutate in different ways, and each has its own word. Attacking without being blocked never counts. A few cards make a Creature mutate directly (Forced Evolution, Siana Commander).
 
-- **Awaken:** when this unit is Disoriented in a blocked battle and survives, it gains +1 permanent Psionic.
+- **Defy:** when this unit is Disoriented in a blocked battle and survives, it gains +1 permanent Psionic.
 - **Harden:** when neither side is destroyed in a blocked battle, this unit gains +1 permanent Physical.
 - **Hatch N:** after this unit has survived N blocked battles, it gets the effect written after the number, once. Eggs on the card show N, and break open one by one.
 - **Inherit:** when this unit is destroyed, choose another Creature under your control. It gets all the permanent strength this unit gained from mutating and feasting. Reanimated bonuses, Equipment and damage do not pass on.
 
 ### Fade
-*Creature signature.* **Fade:** each time this unit attacks, is blocked and survives, its Fade goes up by 1, to 3 at most. A unit whose Physical is equal to its Fade or less cannot block it. A Stack counts its Physical together. Blocking with this unit does not raise its Fade, and leaving play resets it.
+*Creature signature.* **Fade:** each time this unit attacks, is blocked and survives, it learns the card that blocked it. No card with that name can ever block it again, on either side of a Stack. There is no limit to how many names it learns. Blocking with this unit teaches it nothing, and leaving play resets it.
+
+### Fester
+*Creature signature.* **Fester:** combat damage dealt by this unit, or by the Stack it is in, does not heal at the end of the turn. It stays for as long as the wounded unit is in play, adds up over several fights, and always leaves it at least 1 Physical when the turn ends.
 
 ### Feast
 *Creature and Cyborg signature.* **Feast:** when this unit, or the Stack it is in, destroys an enemy unit in a blocked battle, it gets the effect written after the word. Surviving is not enough. If a whole Stack was destroyed, choose one of its members. Carrion Foundress feasts by creating a Creature from hand: its printed total cost may not be higher than the destroyed unit's; its depletion costs are waived and its printed burn costs are paid.
@@ -233,7 +242,7 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 **Limits and interactions:** One unit can both survive and destroy, so a Stack can mutate and feast in the same battle. Total cost = all printed required Creation Units (a burn counts as 1); Equipment and permanent modifiers never add to it. Apex Aberration counts Creatures that have mutated in any way or feasted. Fade is not a mutation.
 
 ### Reading a unit's strength
-- **Damage** is the only thing shown in red: the Physical box empties like a health bar and a red burst shows how much was taken, for example "−2". It heals at the end of the turn.
+- **Damage** is the only thing shown in red: the Physical box empties like a health bar and a red burst shows how much was taken, for example "−2". It heals at the end of the turn. A mark in sickly green is a wound that festers: it stays.
 - **Temporary change** (an ability roll, a boost, a Stack bonus): a dashed frame with the borrowed part beside the number, for example "+2 now". Amber for more, violet for less.
 - **Lasting change** (Mutate, Feast, Equipment): a solid frame with a small arrow. Green for more, violet for less.
 

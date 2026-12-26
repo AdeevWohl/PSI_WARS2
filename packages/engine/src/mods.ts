@@ -54,9 +54,8 @@ export function hasEffect(s: GameState, uid: string, effect: string): boolean {
   return defOf(s, uid).effects.some((e) => e.effect === effect);
 }
 
-/** Fade: a fighter with this much Physical or less cannot block it. Grows with every block it survives. */
-export const FADE_MAX = 3;
-export const fadeOf = (c: { flags?: CardInstance['flags'] }): number => Number(c.flags?.fade ?? 0);
+/** Fade: the cards (by id) this unit has slipped away from. A unit with one of those names, or a Stack holding one, cannot block it. */
+export const fadeOf = (c: { flags?: CardInstance['flags'] }): string[] => (c.flags?.fade ? String(c.flags.fade).split(' ') : []);
 
 export function effectOf(s: GameState, uid: string, effect: string) {
   return defOf(s, uid).effects.find((e) => e.effect === effect);

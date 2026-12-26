@@ -71,8 +71,10 @@ export interface UnitStats {
   damage?: number;
   /** Hatch N: battles it must survive, and how many of them are left. */
   hatch?: { of: number; left: number };
-  /** Fade: fighters with this much Physical or less cannot block it. */
-  fade?: number;
+  /** The part of `damage` that will not heal at end of turn. */
+  wound?: number;
+  /** Fade: the names of the cards that can no longer block it. */
+  fade?: string[];
 }
 
 export function unitStatsFor(s: GameState): Record<string, UnitStats> {
@@ -95,13 +97,14 @@ export function unitStatsFor(s: GameState): Record<string, UnitStats> {
           st[ab] = now;
           const hurt = ab === 'physical' ? c.damage ?? 0 : 0;
           if (hurt) st.damage = hurt;
+          if (hurt && c.wound) st.wound = c.wound;
           if (now + hurt !== lasting) (st.temp ??= {})[ab] = now + hurt - lasting;
         }
       }
       const egg = hatchOf(s, uid);
       if (egg) st.hatch = egg;
       const fade = fadeOf(s.cards[uid]!);
-      if (fade) st.fade = fade;
+      if (fade.length) st.fade = fade.map((id) => s.defs[id]!.name);
       out[uid] = st;
     }
   }

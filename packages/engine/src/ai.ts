@@ -381,7 +381,7 @@ class Brain {
           const value = (u: string) => {
             const c = this.v.cards[u]!;
             const up = Math.max(0, c.tempMods.physical) * 2 + Math.max(0, c.tempMods.psionic) + Math.max(0, c.tempMods.cyber);
-            const key = this.def(u).effects.some((x) => ['LockOn', 'PayBoost', 'ModifyRollTable', 'MorphicShift', 'SelfShift', 'CalibrateSelf', 'MarrowMutation', 'Awaken', 'Harden', 'Hatch', 'Feeding', 'StatBonus'].includes(x.effect));
+            const key = this.def(u).effects.some((x) => ['LockOn', 'PayBoost', 'ModifyRollTable', 'MorphicShift', 'SelfShift', 'CalibrateSelf', 'MarrowMutation', 'Defy', 'Harden', 'Hatch', 'Feeding', 'StatBonus'].includes(x.effect));
             return up + (key ? 2 : 0);
           };
           const t = [...enemy.filter(engaged)].sort((a, b) => value(b) - value(a))[0];
@@ -562,9 +562,9 @@ class Brain {
     return best ? { type: 'Stack', a: best.a, b: best.b } : null;
   }
 
-  /** Units that grow by surviving blocked battles (Awaken, Harden, Feast, Alloy upgrades) are worth exposing to blocks. */
+  /** Units that grow by surviving blocked battles (Defy, Harden, Feast, Alloy upgrades) are worth exposing to blocks. */
   private growthBonus(uid: string): number {
-    const growth = this.def(uid).effects.some((e) => ['Awaken', 'Harden', 'Fade', 'MarrowMutation', 'AlloyUpgrade', 'Feeding'].includes(e.effect));
+    const growth = this.def(uid).effects.some((e) => ['Defy', 'Harden', 'Fade', 'MarrowMutation', 'AlloyUpgrade', 'Feeding'].includes(e.effect));
     return growth ? 0.25 : 0;
   }
 
@@ -640,9 +640,9 @@ class Brain {
 
   /** Stealth and Fade: attackers some units cannot block. */
   private slipsPast(attacker: string, blocker: string): boolean {
-    const fade = Math.max(...this.fighter(attacker).map((u) => fadeOf(this.v.cards[u]!)));
+    const fade = this.fighter(attacker).flatMap((u) => fadeOf(this.v.cards[u]!));
     const units = this.fighter(blocker);
-    if (fade && this.fighterStrength(units, false).physical <= fade) return true;
+    if (units.some((u) => fade.includes(this.v.cards[u]!.cardId))) return true;
     return units.length === 1 && this.def(blocker).stats?.physical === 1 && this.fighter(attacker).some((u) => this.def(u).effects.some((e) => e.effect === 'StealthBlock'));
   }
 
@@ -780,6 +780,13 @@ class Brain {
         }
         const threshold = this.level === 'hard' ? (info.point === 'battlePower' || info.point === 'afterAttackersDeclared' ? 5 : 9) : 6;
         if (best && best.score >= threshold) return this.playCmd(p.uid, best.uid, this.pickPayment(p.payments, p.suggested));
+      }
+      // The fights are over: finish off what they left wounded.
+      if (d.cardType === 'Power' && info.point === 'beforeCleanupEscapes' && p.targets) {
+        const e = d.effects.find((x) => x.trigger === 'OnPlay');
+        const hurt = e && ['DamageTargets', 'DealDamage'].includes(e.effect) ? p.targets.filter((u) => this.v.cards[u]?.damage && this.v.cards[u]!.owner !== this.me) : [];
+        const falls = hurt.filter((u) => this.strength(u, false).physical <= Number(e!.params.amount ?? 1)).sort((a, b) => this.unitValue(b) - this.unitValue(a))[0];
+        if (falls && this.unitValue(falls) >= 4) return this.playCmd(p.uid, falls, this.pickPayment(p.payments, p.suggested));
       }
       if (d.cardType === 'Power' && info.point === 'battlePower') {
         const e = d.effects.find((x) => x.trigger === 'OnPlay');

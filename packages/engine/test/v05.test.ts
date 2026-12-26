@@ -33,9 +33,104 @@ describe('Lock-On on a normal die', () => {
   });
 });
 
+describe('Battle damage', () => {
+  const at = (d: ReturnType<typeof drive>, u: string) => viewFor(d.state, 0).unitStats[u]!;
+  /** Fights, and stops while the turn is still going: the window after the battles. */
+  const fought = (sc: ReturnType<typeof scenario>) => {
+    const d = drive(sc);
+    const a = sc.ids[0]!.lab[0]!;
+    d.do({ type: 'DeclareAttackers', attacks: [{ uid: a, target: 1 }] });
+    d.passUntil(['declareBlockers']);
+    d.do({ type: 'AssignBlockers', blocks: [{ blocker: sc.ids[1]!.lab[0]!, attacker: a }] });
+    while (!d.last('BattleResolved')) d.do({ type: 'Pass' });
+    d.expectPrompt('priority');
+    return d;
+  };
+  // Warend Reaper and Chitin Weaver are both 0/1/3: the dice decide everything
+  const pair = (dice: number[], over: Partial<Parameters<typeof scenario>[0]> = {}) => {
+    const sc = sc5({ at: 'battle', autoPassNoPlay: false, seats: [{ lab: ['BU_WR'] }, { lab: ['BU_CW'] }], dice, ...over });
+    return { sc, a: sc.ids[0]!.lab[0]!, b: sc.ids[1]!.lab[0]! };
+  };
+  it('the winner is left with the difference, and heals when the turn ends', () => {
+    const { sc, a, b } = pair([2, 2, 2, 4]); // 3+2 against 3+3
+    const d = fought(sc);
+    expect(d.state.cards[a]!.zone).toBe('discard');
+    expect(at(d, b)).toMatchObject({ physical: 1, damage: 2 });
+    d.passUntil(['main']);
+    expect(at(d, b).physical).toBe(3);
+    expect(at(d, b).damage).toBeUndefined();
+  });
+  it('equal totals destroy both', () => {
+    const { sc, a, b } = pair([2, 2, 2, 2]);
+    const d = fought(sc);
+    expect([a, b].map((u) => d.state.cards[u]!.zone)).toEqual(['discard', 'discard']);
+  });
+  it('an enemy it Disoriented deals no damage, and alone is destroyed by a tie', () => {
+    for (const mine of [2, 4]) {
+      const { sc, a, b } = pair([4, mine, 2, 2]);
+      const d = fought(sc);
+      expect(d.state.cards[b]!.zone).toBe('discard');
+      expect(at(d, a).physical).toBe(3);
+      expect(d.ofType('UnitDamaged')).toHaveLength(0);
+    }
+  });
+  it('dice never heal: a hurt unit that wins easily keeps the damage it had', () => {
+    const { sc, b } = pair([], { seats: [{ lab: ['BU_JPA'] }, { lab: ['BU_CW'] }], dice: [2, 1, 2, 5] });
+    sc.state.cards[b]!.tempMods.physical = -1;
+    sc.state.cards[b]!.damage = 1;
+    const d = fought(sc);
+    expect(at(d, b)).toMatchObject({ physical: 2, damage: 1 });
+    expect(d.ofType('UnitDamaged')).toHaveLength(0);
+  });
+  it('a Stack spreads the damage over its cards, strongest first', () => {
+    // Patchwork Initiate 1/1/1 with Chitin Weaver 0/1/3 blocks Tricapia Guardian 3/0/4
+    const sc = sc5({ at: 'battle', autoPassNoPlay: false, seats: [{ lab: ['BU_TG'] }, { lab: ['BU_CW', 'BU_PI2'] }], dice: [2, 1, 2, 4] });
+    const [cw, pi] = sc.ids[1]!.lab as [string, string];
+    sc.state.cards[cw]!.stackPartner = pi;
+    sc.state.cards[pi]!.stackPartner = cw;
+    const d = fought(sc);
+    const hurt = d.ofType('UnitDamaged');
+    expect(hurt[0]!.uid).toBe(cw);
+    const br = d.last('BattleResolved')!;
+    expect(at(d, cw).physical + at(d, pi).physical).toBe(br.def.physical.total - br.att.physical.total);
+  });
+  it('a Power can finish off the wounded winner before it heals', () => {
+    const { sc, a } = pair([2, 4, 2, 2], { seats: [{ lab: ['BU_WR'] }, { lab: ['BU_CW'], hand: ['PW_BP'], cus: { G: 2, B: 2, R: 2 } }] });
+    const d = fought(sc);
+    while (d.prompt!.seat !== 1) d.do({ type: 'Pass' });
+    expect(at(d, a).physical).toBe(1);
+    const play = getLegalActions(d.state, 1)!.plays!.find((p) => p.cardId === 'PW_BP')!;
+    expect(play.targets).toContain(a);
+    d.do({ type: 'PlayCard', uid: play.uid, target: a, payment: play.suggested } as never);
+    d.passUntil(['main']);
+    expect(d.state.cards[a]!.zone).toBe('discard');
+  });
+  it('Fester: the wound outlives the turn, but never takes the last point', () => {
+    // Carrion Sprinter 0/2/1 loses to Warend Reaper 0/1/3 on Physical; its mind is stronger, so nothing dies
+    const wound = (lent: number) => {
+      const sc = sc5({ at: 'battle', autoPassNoPlay: false, seats: [{ lab: ['BU_CS'] }, { lab: ['BU_WR'] }], dice: [2, 4, 2, 2] });
+      const wr = sc.ids[1]!.lab[0]!;
+      sc.state.cards[wr]!.tempMods.physical = lent;
+      const d = fought(sc);
+      return { d, wr };
+    };
+    const { d, wr } = wound(0); // 1+3 against 3+2: 1 left
+    expect(d.last('UnitDamaged')).toMatchObject({ uid: wr, amount: 2, festers: true });
+    d.passUntil(['main']);
+    expect(at(d, wr)).toMatchObject({ physical: 1, damage: 2, wound: 2 });
+    const more = wound(1); // 4 for the turn, 2 left: healed of the loan, still down 2
+    more.d.passUntil(['main']);
+    expect(at(more.d, more.wr)).toMatchObject({ physical: 1, damage: 2, wound: 2 });
+    const lent = wound(0);
+    lent.d.state.cards[lent.wr]!.wound = 5;
+    lent.d.passUntil(['main']);
+    expect(at(lent.d, lent.wr).physical).toBe(1);
+  });
+});
+
 describe('Creatures', () => {
   it('Hatch 2: two survived battles, then +2/+2 for good, once', () => {
-    // 0/2/1 against Jingwa 0/3/1: equal dice, Physical tie, both survive.
+    // 0/2/2 against Jingwa 0/3/1, equal dice: it wins on Physical but is Disoriented, so both survive.
     const fight = (survived: number) => {
       const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_PH'] }, { lab: ['BU_JPA'] }], dice: [2, 2, 2, 2] });
       const ph = sc.ids[0]!.lab[0]!;
@@ -56,7 +151,7 @@ describe('Creatures', () => {
     expect(third.c.permMods).toBeUndefined();
     expect(third.d.ofType('HatchCracked')).toHaveLength(0);
   });
-  it('Awaken: +1 Psionic only after surviving Disoriented', () => {
+  it('Defy: +1 Psionic only after surviving Disoriented', () => {
     // Morphic Adept 0/1/2 against Jingwa 0/3/1 (stronger mind), then against Rupture Brute 0/0/2 (no mind).
     const mind = (foe: string) => {
       const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_MA'] }, { lab: [foe] }], dice: [2, 2, 2, 2] });
@@ -66,7 +161,7 @@ describe('Creatures', () => {
         else d.passUntil(['decide', 'main']);
       }
       expect(d.state.cards[sc.ids[0]!.lab[0]!]!.zone).toBe('lab');
-      return d.ofType('StatModified').filter((e) => String(e.label).endsWith('Awaken'));
+      return d.ofType('StatModified').filter((e) => String(e.label).endsWith('Defy'));
     };
     expect(mind('BU_JPA')).toMatchObject([{ stat: 'psionic', amount: 1, kind: 'mutation' }]);
     expect(mind('BU_BB')).toHaveLength(0);
@@ -98,41 +193,41 @@ describe('Creatures', () => {
     expect(d.state.cards[lab[2]!]!.permMods).toMatchObject({ physical: 2, psionic: 1 });
     expect(die([]).d.prompt.kind).toBe('main'); // nothing grown, nothing asked
   });
-  it('Fade: every block it survives as an attacker makes bigger units miss it, up to 3', () => {
-    // Shadow Assassin 0/X/1 attacks Jingwa 0/3/1: the physical dice tie
-    const attack = (fade: number) => {
-      const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_SA'] }, { lab: ['BU_JPA'] }], dice: [3, 2, 2, 2, 2] });
-      if (fade) sc.state.cards[sc.ids[0]!.lab[0]!]!.flags = { fade };
-      return { sc, d: drive(sc), sa: sc.ids[0]!.lab[0]! };
-    };
-    const a = attack(0);
-    a.d.do({ type: 'DeclareAttackers', attacks: [{ uid: a.sa, target: 1 }] });
-    a.d.do({ type: 'AssignBlockers', blocks: [{ blocker: a.sc.ids[1]!.lab[0]!, attacker: a.sa }] });
-    a.d.passUntil(['main']);
-    expect(a.d.last('Faded')).toMatchObject({ uid: a.sa, fade: 1 });
-    expect(viewFor(a.d.state, 1).unitStats[a.sa]!.fade).toBe(1);
+  it('Fade: a card that blocks it and fails to stop it can never block it again', () => {
+    // Shadow Assassin 0/X/1 (X = 4, a stronger mind) attacks Jingwa 0/3/1, which wins on Physical but is Disoriented
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_SA'] }, { lab: ['BU_JPA'] }], dice: [4, 2, 1, 2, 4] });
+    const d = blocked(sc);
+    d.passUntil(['main']);
+    const sa = sc.ids[0]!.lab[0]!;
+    expect(d.state.cards[sa]!.zone).toBe('lab');
+    expect(d.last('Faded')).toMatchObject({ uid: sa, from: ['BU_JPA'] });
+    expect(viewFor(d.state, 1).unitStats[sa]!.fade).toEqual(['Jingwa Psi Avenger']);
 
-    // Fade 2: Physical 1 and 2 cannot block it, Physical 3 can, and so can a Stack that adds up to 3
-    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_SA', 'BU_TS'] }, { lab: ['BU_SD', 'BU_HB', 'BU_WR', 'BU_PI2', 'BU_BB'] }] });
-    const [sa, ts] = sc.ids[0]!.lab as [string, string];
-    const foe = sc.ids[1]!.lab;
-    sc.state.cards[sa]!.flags = { fade: 2 };
-    sc.state.cards[foe[3]!]!.stackPartner = foe[4]!;
-    sc.state.cards[foe[4]!]!.stackPartner = foe[3]!;
-    const d = drive(sc);
-    d.do({ type: 'DeclareAttackers', attacks: [sa, ts].map((uid) => ({ uid, target: 1 })) });
-    const no = getLegalActions(d.state, 1)!.block!;
-    const lane = d.state.battle!.attacks.find((x) => x.units.includes(sa))!.id;
-    expect(no.forbidden!.map((f) => f.blocker).sort()).toEqual([foe[0], foe[1]].sort());
-    expect(no.forbidden!.every((f) => f.attacker === lane)).toBe(true);
+    // It knows two names: no copy of either can block it, alone or in a Stack. Every other card can, whatever its size.
+    const next = sc5({ at: 'battle', seats: [{ lab: ['BU_SA', 'BU_TS'] }, { lab: ['BU_SD', 'BU_SD', 'BU_HB', 'BU_WR', 'BU_PI2', 'BU_BB'] }] });
+    const [again, ts] = next.ids[0]!.lab as [string, string];
+    const foe = next.ids[1]!.lab;
+    next.state.cards[again]!.flags = { fade: 'BU_SD BU_BB' };
+    next.state.cards[foe[4]!]!.stackPartner = foe[5]!;
+    next.state.cards[foe[5]!]!.stackPartner = foe[4]!;
+    const e = drive(next);
+    e.do({ type: 'DeclareAttackers', attacks: [again, ts].map((uid) => ({ uid, target: 1 })) });
+    const no = getLegalActions(e.state, 1)!.block!.forbidden!;
+    const lane = e.state.battle!.attacks.find((x) => x.units.includes(again))!.id;
+    expect(no.every((f) => f.attacker === lane)).toBe(true);
+    const names = new Set(no.map((f) => f.blocker));
+    expect([foe[0], foe[1]].every((u) => names.has(u!))).toBe(true);
+    expect(names.has(foe[4]!) || names.has(foe[5]!)).toBe(true);
+    expect(names.has(foe[2]!) || names.has(foe[3]!)).toBe(false);
   });
   it('blocking teaches nothing about slipping past blockers', () => {
-    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_JPA'] }, { lab: ['BU_SA'] }], dice: [3, 2, 2, 2, 2] });
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_JPA'] }, { lab: ['BU_SA'] }], dice: [4, 2, 4, 2, 1] });
     const d = blocked(sc);
     while (d.prompt.kind !== 'main') {
       if (d.prompt.kind === 'decide') d.do({ type: 'ChooseFromList', choice: d.prompt.options!.find((o) => o)! });
       else d.passUntil(['decide', 'main']);
     }
+    expect(d.state.cards[sc.ids[1]!.lab[0]!]!.zone).toBe('lab');
     expect(d.ofType('Faded')).toHaveLength(0);
   });
   it('Rupture Brute deals 1 damage to what destroyed it', () => {
@@ -319,7 +414,7 @@ describe('Temporary strengths', () => {
     const d = blocked(sc);
     d.passUntil(['main']);
     const s = viewFor(d.state, 0).unitStats[sc.ids[0]!.lab[0]!]!;
-    expect(s).toMatchObject({ psionic: 4, physical: 3 });
+    expect(s).toMatchObject({ psionic: 4, physical: 4 });
     expect(s.temp).toBeUndefined();
   });
 });

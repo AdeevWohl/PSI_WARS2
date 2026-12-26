@@ -1,11 +1,10 @@
 import type { Command } from '@psi-wars/shared';
 import { ABILITIES } from '@psi-wars/shared';
 import { applyObliteration, dieBonus, face, diePhysicalPlus, dieReroll, newRoll, numericValue, rollSide } from './dice';
-import { fighterStrength, fighterUnits, isDisabled } from './stats';
+import { fighterStrength, fighterUnits, isDisabled, unitStrength } from './stats';
 import { card, defOf, emit, moveCard, noAttacksYet, player, turnOrderFrom } from './state';
 import { ask, push, pushSeq, register } from './tasks';
 import { checkVictory, damageLab } from './victory';
-import { damageUnit } from './damage';
 import { openWindow } from './windows';
 import { othersFrom } from './plays';
 import type { Ability, Attack, Ctx, DieRoll, GameState, Resolution, Seat, SideDice, Task } from './types';
@@ -438,13 +437,9 @@ register('fight', (ctx, t) => {
       const sd = strengths(s, atk.blockers, false);
       const ta = physTotal(s, sa, att);
       const td = physTotal(s, sd, def);
-      if (ta > td) {
-        r.winners.physical = 'att';
-        if (!r.disoriented.att) r.destroyed.def = true;
-      } else if (td > ta) {
-        r.winners.physical = 'def';
-        if (!r.disoriented.def) r.destroyed.att = true;
-      }
+      if (ta !== td) r.winners.physical = ta > td ? 'att' : 'def';
+      const left = battleDamage(s, atk, r, { att: ta, def: td }, { att: sa.physical, def: sd.physical });
+      r.destroyed = { att: left.att === 0, def: left.def === 0 };
       const side = (units: string[], str: Record<Ability, number>, d: SideDice, physicalTotal: number, dis: boolean, destroyed: boolean) => ({
         units,
         cyber: d.cyber ? { strength: str.cyber, die: d.cyber.side, obliterated: d.cyber.obliterated, total: str.cyber + dieBonus(s, 'cyber', d.cyber) } : null,
@@ -470,38 +465,8 @@ register('fight', (ctx, t) => {
       const defUnits = [...atk.blockers];
       if (r.destroyed.def) destroyFighter(ctx, defUnits, atk.id);
       if (r.destroyed.att) destroyFighter(ctx, attUnits, atk.id);
-      // B3, optional and off by default: a Disoriented Physical winner can't destroy, and the non-Disoriented loser deals damage
-      // equal to its Physical strength (no dice). A Stack takes it on its strongest card.
-      const w = r.winners.physical;
-      if (w && (s.rules.combat?.disorientedWinnerTakesDamage ?? false) && r.disoriented[w] && !r.disoriented[w === 'att' ? 'def' : 'att']) {
-        const loserStr = w === 'att' ? sd.physical : sa.physical;
-        const winnerUnits = w === 'att' ? atk.units : atk.blockers;
-        const loserUnits = w === 'att' ? atk.blockers : atk.units;
-        const winnerStr = w === 'att' ? sa.physical : sd.physical;
-        if (loserStr > 0) {
-          if (loserStr >= winnerStr) {
-            // Enough to destroy the whole fighter.
-            emit(ctx, { type: 'UnitDamaged', uid: winnerUnits[0], cardId: card(s, winnerUnits[0]!).cardId, seat: card(s, winnerUnits[0]!).owner, amount: loserStr, physicalBefore: winnerStr, physicalAfter: 0, source: loserUnits[0] ?? null, cause: 'combat', lethal: true, attackId: atk.id });
-            destroyFighter(ctx, winnerUnits, atk.id);
-            if (w === 'att') r.destroyed.att = true;
-            else r.destroyed.def = true;
-          } else {
-            if (winnerUnits.length === 1) damageUnit(ctx, winnerUnits[0]!, loserStr, loserUnits[0] ?? null, 'combat', atk.id);
-            else {
-              // A surviving Stack spreads the reduction over its cards, strongest first.
-              let left = loserStr;
-              for (const u of [...winnerUnits].sort((a, b) => fighterStrength(s, [b], 'physical', false) - fighterStrength(s, [a], 'physical', false))) {
-                const before = fighterStrength(s, [u], 'physical', false);
-                const take = Math.min(left, before);
-                if (!take) continue;
-                card(s, u).tempMods.physical -= take;
-                card(s, u).damage = (card(s, u).damage ?? 0) + take;
-                left -= take;
-                emit(ctx, { type: 'UnitDamaged', uid: u, cardId: card(s, u).cardId, seat: card(s, u).owner, amount: take, physicalBefore: before, physicalAfter: fighterStrength(s, [u], 'physical', false), source: loserUnits[0] ?? null, cause: 'combat', lethal: false, attackId: atk.id });
-              }
-            }
-          }
-        }
+      for (const w of ['att', 'def'] as const) {
+        if (left[w]) wearDown(ctx, w === 'att' ? attUnits : defUnits, left[w], w === 'att' ? defUnits : attUnits, atk.id);
       }
       atk.status = 'resolved';
       push(ctx, { k: 'fightTriggers', attackId: atk.id, attUnits, defUnits, attackerSeat, defenderSeat, winners: r.winners, destroyed: r.destroyed, snap: r.snap ?? {} });
@@ -510,6 +475,48 @@ register('fight', (ctx, t) => {
     }
   }
 });
+
+/**
+ * What each side has left after the Physical battle: null = not hit, 0 = destroyed.
+ * A side that is not Disoriented hits for its whole Physical total (strength and dice). The other side's own
+ * total takes that hit first, so it is left with the difference, and never with more than it had: a tie leaves nothing.
+ */
+function battleDamage(s: GameState, atk: Attack, r: Resolution, total: { att: number; def: number }, strength: { att: number; def: number }): { att: number | null; def: number | null } {
+  const mode = s.rules.combat?.battleDamage ?? 'leftover';
+  const after = (me: 'att' | 'def'): number | null => {
+    const foe = me === 'att' ? 'def' : 'att';
+    if (r.disoriented[foe]) return null;
+    const margin = total[me] - total[foe];
+    if (mode === 'none') return margin < 0 ? 0 : null;
+    if (margin <= 0) return 0;
+    const had = fighterStrength(s, me === 'att' ? atk.units : atk.blockers, 'physical', false);
+    if (mode === 'die') return Math.max(0, had - (total[foe] - strength[foe]));
+    return Math.max(1, Math.min(had, margin));
+  };
+  return { att: after('att'), def: after('def') };
+}
+
+/**
+ * A fighter that lives keeps this much Physical until end of turn. A Stack spreads the damage over its cards, strongest first.
+ * Fester: a wound from such a unit (or its Stack) does not heal when the turn ends.
+ */
+function wearDown(ctx: Ctx, units: string[], left: number, foes: string[], attackId: string): void {
+  const s = ctx.s;
+  const source = foes[0]!;
+  const festers = foes.some((u) => hasEffect(s, u, 'Fester'));
+  let damage = fighterStrength(s, units, 'physical', false) - left;
+  for (const u of [...units].sort((a, b) => unitStrength(s, b, 'physical', false) - unitStrength(s, a, 'physical', false))) {
+    const before = unitStrength(s, u, 'physical', false);
+    const take = Math.min(damage, before);
+    if (take <= 0) continue;
+    damage -= take;
+    const c = card(s, u);
+    c.tempMods.physical -= take;
+    c.damage = (c.damage ?? 0) + take;
+    if (festers) c.wound = (c.wound ?? 0) + take;
+    emit(ctx, { type: 'UnitDamaged', uid: u, cardId: c.cardId, seat: c.owner, amount: take, physicalBefore: before, physicalAfter: before - take, source, cause: 'combat', lethal: false, attackId, ...(festers ? { festers } : {}) });
+  }
+}
 
 function destroyFighter(ctx: Ctx, units: string[], attackId: string): void {
   const s = ctx.s;

@@ -130,7 +130,7 @@
 /* Crop: image width = z × window; the focus point fy sits mid-window, clamped so the image always covers it. */
 .card .lf .lf-img { --img-h: calc(var(--z) * 96cqw * 1.3807); position: absolute; width: calc(var(--z) * 100%); height: auto; max-width: none; right: 0; left: auto;
   top: clamp(calc(var(--art-h) - var(--img-h) * var(--bot, 0.76)), calc(var(--art-h) / 2 - var(--fy) * var(--img-h)), 0cqw); object-fit: fill; background: none; }
-/* Hatch: one egg per battle to survive, broken open as they are survived. Fade: how small a unit must be to miss it. */
+/* Hatch: one egg per battle to survive, broken open as they are survived. Fade: how many cards can no longer block it. */
 .lf-hatch, .lf-fade { position: absolute; right: 1.6cqw; bottom: 1.6cqw; z-index: 1; display: flex; align-items: center; gap: 0.8cqw; padding: 0.8cqw 2cqw 0.8cqw 1.4cqw; border-radius: 3cqw; pointer-events: auto;
   background: rgba(8, 7, 5, 0.82); box-shadow: inset 0 0 0 0.4cqw rgba(255, 214, 140, 0.55); color: #ffe9c2; font: 800 5cqw / 1 var(--font-display); text-transform: uppercase; white-space: nowrap; }
 .lf-hatch b { margin-left: 0.8cqw; font-weight: 800; }
@@ -184,6 +184,9 @@
   font: 900 5.6cqw / 1 var(--font-display); text-shadow: 0 0.4cqw 0.6cqw #5a0010; filter: drop-shadow(0 0 0.5cqw #fff) drop-shadow(0 0.6cqw 1cqw #000);
   clip-path: polygon(50% 0, 60% 14%, 76% 4%, 78% 21%, 97% 20%, 89% 36%, 100% 50%, 89% 64%, 97% 80%, 78% 79%, 76% 96%, 60% 86%, 50% 100%, 40% 86%, 24% 96%, 22% 79%, 3% 80%, 11% 64%, 0 50%, 11% 36%, 3% 20%, 22% 21%, 24% 4%, 40% 14%); }
 .lf-box.hurt.temp::after { top: 4.4cqw; }
+/* Fester: a wound that stays. The mark turns from fresh red to rot. */
+.lf-box.festers { background-image: linear-gradient(100deg, transparent var(--left), rgba(20, 26, 2, 0.9) calc(var(--left) + 1%)); }
+.lf-box.festers::before { background: #7d8f12; text-shadow: 0 0.4cqw 0.6cqw #232a00; }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box:is(.up, .down):not(.hurt)::before { font-size: 7.5cqw; right: 2.4cqw; }
 :is(.slot .card, .bs-cards .card, .anim-ghost:is(.unit, .equip)) .lf-box.hurt::before { width: 25cqw; height: 21cqw; right: -3.4cqw; top: -15cqw; font-size: 11.5cqw; }
 .lf-box.x { box-shadow: inset 0 0 0 1cqw #b9a6ff; }

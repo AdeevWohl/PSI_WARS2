@@ -72,7 +72,7 @@ const ROUTINE = new Set(['CardDrawn', 'CUEntered', 'CUDepleted', 'CUDestroyed', 
 const PACE = [1, 0.7, 0.55];
 /** What a lasting gain is called as it lands. */
 const GROWTH: Record<string, string> = { mutation: 'MUTATE', feast: 'FEAST' };
-const GROWTH_BY: Record<string, string> = { Awaken: 'AWAKEN', Harden: 'HARDEN', Hatch: 'HATCHED', Inherit: 'INHERIT' };
+const GROWTH_BY: Record<string, string> = { Defy: 'DEFY', Harden: 'HARDEN', Hatch: 'HATCHED', Inherit: 'INHERIT' };
 /** The keyword behind a lasting gain ends its label: "Chitin Weaver: Harden". */
 const growthWord = (e: GameEvent): string => GROWTH_BY[String(e.label ?? '').split(': ').pop()!] ?? GROWTH[String(e.kind)] ?? 'FOR GOOD';
 const LASTING = new Set(['mutation', 'feast', 'permanent', 'reanimated']);
@@ -473,8 +473,8 @@ export class Presenter {
         }
       }
       if (stage) {
-        // A strike back takes a sentence to explain
-        await stage.close(damaged.length ? 1900 : dead.size ? 250 : 700);
+        // Leave time to read what the fight cost
+        await stage.close(damaged.length ? 1100 : dead.size ? 250 : 700);
         this.stage = null;
       } else if (!this.tl.instant) await this.tl.done(this.tl.animate(bare!, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.std, easing: EASE.inQuad, fill: 'forwards' }));
       arena.hide();
@@ -727,7 +727,7 @@ export class Presenter {
     await tl.wait(hatch ? 260 : 120);
     this.env.fx.burst(r.cx, r.cy, { color, count: e.left === 0 ? 26 : 10, speed: e.left === 0 ? 3.4 : 2, size: 3, life: 34, ring: e.left === 0 });
     const c = this.centre(el);
-    if (!hatch) this.floatNumber(c.cx, c.cy, `FADE ${e.fade}`, 'stat-num fades');
+    if (!hatch) this.floatNumber(c.cx, c.cy, 'FADED', 'stat-num fades');
     else if (e.left) this.floatNumber(c.cx, c.cy, `${e.left} LEFT TO HATCH`, 'stat-num hatches');
     await tl.wait(e.left === 0 ? 260 : 620);
     if (e.left !== 0) lane?.classList.remove('growing');
@@ -1669,13 +1669,16 @@ export class Presenter {
       }
       case 'BattleResolved': {
         this.env.onBattle(e);
+        // Decided: its odds have nothing more to say
+        this.el((e.att as { units: string[] }).units[0]!)?.closest('.bf-col')?.querySelector('.forecast')?.remove();
         const stage = this.openStage(String(e.attackId));
         const in3d = !!this.arena();
+        const cost = this.batch.slice(this.idx + 1).filter((x) => x.type === 'UnitDamaged' && x.cause === 'combat' && x.attackId === e.attackId);
         if (stage) {
-          await stage.resolved(e, !in3d, (n, voice) => this.sfx(n, voice));
+          await stage.resolved(e, !in3d, (n, voice) => this.sfx(n, voice), cost);
           await tl.wait(500);
           if (in3d && !(await this.playClash(e, stage))) {
-            stage.outcome(e);
+            stage.outcome(e, cost);
             await tl.wait(500);
           }
           this.diceBox?.remove();

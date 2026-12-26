@@ -106,7 +106,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'BattleResolved': {
       const a = e.att as any;
       const d = e.def as any;
-      return { text: `Battle: ${a.units.map((u: string) => n.name(u)).join(' + ')} ${a.physical.total} vs ${d.units.map((u: string) => n.name(u)).join(' + ')} ${d.physical.total}.` };
+      return { text: `Battle: ${a.units.map((u: string) => n.name(u)).join(' + ')} ${a.physical.total} vs ${d.units.map((u: string) => n.name(u)).join(' + ')} ${d.physical.total}${a.physical.total === d.physical.total ? ', a tie' : ''}.` };
     }
     case 'UnitDestroyed':
       return { text: `${n.cardName(e.cardId)} was destroyed.`, kind: 'big' };
@@ -135,7 +135,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'GameOver':
       return { text: (e.draw ? 'The game is a draw.' : `${(e.winners as number[]).map(names).join(', ')} win${(e.winners as number[]).length === 1 && e.winners !== viewer ? 's' : ''}!`), kind: 'big' };
     case 'UnitDamaged':
-      if (e.cause === 'combat' && e.source) return { text: `${n.cardName(e.cardId)} won on Physical but is Disoriented, so it can’t destroy: ${n.name(e.source as string)} strikes back for ${e.amount}${e.lethal ? ' and destroys it' : ` (${e.physicalAfter} Physical left this turn)`}.`, kind: 'big' };
+      if (e.cause === 'combat') return { text: `${n.cardName(e.cardId)} takes ${e.amount} damage in the fight: ${e.physicalAfter} Physical left${e.festers ? '. The wound festers and will not heal' : ' this turn'}.`, kind: 'big' };
       return { text: e.lethal ? `${n.cardName(e.cardId)} takes ${e.amount} damage — destroyed.` : `${n.cardName(e.cardId)} takes ${e.amount} damage — ${e.physicalAfter} Physical left this turn.`, kind: 'big' };
     case 'SweepDamage':
       return { text: `${n.name(e.source)} hits ${(e.uids as string[]).length} unit${(e.uids as string[]).length === 1 ? '' : 's'} for ${e.amount} damage.` };
@@ -158,14 +158,14 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
         const name = n.name(e.uid as string);
         const cause = String(e.label ?? '').split(':')[0]!; // another card made it grow: say which
         const word = String(e.label ?? '').split(': ').pop()!;
-        const did = e.kind === 'feast' ? 'feasts' : ({ Awaken: 'awakens', Harden: 'hardens', Hatch: 'hatches', Inherit: 'inherits' } as Record<string, string>)[word] ?? 'mutates';
+        const did = e.kind === 'feast' ? 'feasts' : ({ Defy: 'defies', Harden: 'hardens', Hatch: 'hatches', Inherit: 'inherits' } as Record<string, string>)[word] ?? 'mutates';
         return { text: `${name} ${did}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} permanent ${String(e.stat).replace(/^./, (c) => c.toUpperCase())}${cause && cause !== name ? ` (${cause})` : ''}.` };
       }
       return { text: `${n.name(e.uid as string)}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} ${e.stat}${e.kind === 'reanimated' ? ' (Reanimated, permanent)' : e.kind === 'permanent' ? ' (permanent)' : e.kind === 'stack' ? ' (until the Stack separates)' : ' (this turn)'} — ${e.label}.` };
     case 'HatchCracked':
       return e.left ? { text: `${n.name(e.uid as string)}'s shell cracks: ${e.left} more blocked ${e.left === 1 ? 'battle' : 'battles'} to survive.` } : null; // the strength it gains says it hatched
     case 'Faded':
-      return { text: `${n.name(e.uid as string)} fades: units with Physical ${e.fade} or less can't block it.` };
+      return { text: `${n.name(e.uid as string)} fades: ${(e.from as string[]).map((id) => n.cardName(id)).join(' and ')} can never block it again.` };
     case 'LockOn':
       return { text: `${n.name(e.uid as string)} uses Lock-On: ${n.name(e.target as string)}'s ${e.die === 'physical' ? 'Physical die is fixed on face 1 (+1)' : `ability roll is set to face ${e.side}`}.` };
     case 'Calibrated':

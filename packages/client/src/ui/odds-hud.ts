@@ -42,7 +42,7 @@ export class OddsHud {
   private view: GameView | null = null;
   private memo: { key: string; odds: BattleOdds } | null = null;
   private built = false;
-  private parts!: { name: HTMLElement[]; num: Record<Ab, HTMLButtonElement>[]; type: Record<string, HTMLButtonElement>[]; bar: HTMLElement; good: HTMLElement; none: HTMLElement; bad: HTMLElement; rows: Record<Ab, HTMLElement>; pick: HTMLButtonElement; note: HTMLElement };
+  private parts!: { name: HTMLElement[]; num: Record<Ab, HTMLButtonElement>[]; type: Record<string, HTMLButtonElement>[]; bar: HTMLElement; good: HTMLElement; both: HTMLElement; none: HTMLElement; bad: HTMLElement; rows: Record<Ab, HTMLElement>; pick: HTMLButtonElement; note: HTMLElement };
 
   /** `changed`: the table shows which units are in the calculator. */
   constructor(private changed: () => void) {}
@@ -149,21 +149,22 @@ export class OddsHud {
       title: t === 'Robot' ? 'A Robot with 0 Cyber loses to any Cyber' : t === 'Creature' ? 'A Creature with 0 Psionic loses to any Psionic' : 'A Cyborg with 0 Cyber or 0 Psionic loses to any',
       onclick: () => { const ts = this.sides[i]!.types; if (!ts.delete(t)) ts.add(t); this.draw(); },
     }, t))));
-    const bar = h('div', { class: 'oh-bar', role: 'img' }, h('i', { class: 'g' }), h('i', { class: 'n' }), h('i', { class: 'b' }));
+    const bar = h('div', { class: 'oh-bar', role: 'img' }, h('i', { class: 'g' }), h('i', { class: 't' }), h('i', { class: 'n' }), h('i', { class: 'b' }));
     const big = (cls: string, what: string) => h('div', { class: `oh-big ${cls}` }, h('b', null, '–'), h('span', null, what));
-    const good = big('g', 'yours destroys theirs');
+    const good = big('g', 'only theirs is destroyed');
+    const both = big('n', 'both destroyed');
     const none = big('n', 'nobody destroyed');
-    const bad = big('b', 'theirs destroys yours');
+    const bad = big('b', 'only yours is destroyed');
     const row = (ab: Ab) => h('div', { class: `oh-row ${ab}` }, h('b'), h('div', { class: 'oh-track' }, h('i', { class: 'l' }), h('span', null, `${AB_NAME[ab]} battle`), h('i', { class: 'r' })), h('b'));
     const rows = { cyber: row('cyber'), psionic: row('psionic'), physical: row('physical') };
     const pick = h('button', { class: 'oh-pick', onclick: () => { this.picking = !this.picking; this.draw(); this.changed(); } }, 'Click cards to fill the sides');
     const note = h('p', { class: 'oh-note' });
-    this.parts = { name, num, type, bar, good, none, bad, rows, pick, note };
+    this.parts = { name, num, type, bar, good, both, none, bad, rows, pick, note };
     const head = h('div', { class: 'oh-head' }, h('h2', null, 'Battle odds'), h('button', { class: 'oh-x', 'aria-label': 'Close', onclick: () => this.close() }, '×'));
     this.el.append(
       head,
       h('div', { class: 'oh-sides' }, name[0]!, name[1]!, ...ABS.flatMap((ab) => [stepper(0, ab), stepper(1, ab)]), chips(0), chips(1)),
-      h('div', { class: 'oh-out' }, h('div', { class: 'oh-bigs' }, good, none, bad), bar, rows.cyber, rows.psionic, rows.physical, note),
+      h('div', { class: 'oh-out' }, h('div', { class: 'oh-bigs' }, good, both, none, bad), bar, rows.cyber, rows.psionic, rows.physical, note),
       h('div', { class: 'oh-foot' }, pick, h('button', { class: 'oh-clear', onclick: () => { this.sides = [empty(), empty()]; this.draw(); this.changed(); } }, 'Clear')),
     );
     this.movable(head);
@@ -219,21 +220,23 @@ export class OddsHud {
     this.el.classList.toggle('blank', !ready);
     if (!ready) {
       p.note.textContent = 'Drag one of your units onto an enemy unit, click cards on the table or in your hand, or set the numbers above.';
-      for (const x of [p.good, p.none, p.bad]) x.firstElementChild!.textContent = '–';
+      for (const x of [p.good, p.both, p.none, p.bad]) x.firstElementChild!.textContent = '–';
       for (const i of p.bar.children) (i as HTMLElement).style.width = '0';
       return;
     }
     const key = JSON.stringify([v.config.diceVariant, st]);
     if (this.memo?.key !== key) this.memo = { key, odds: battleOdds(rules, v.config.diceVariant, st[0], st[1]) };
     const o = this.memo.odds;
-    const good = Math.round(o.defDestroyed * 100);
-    const bad = Math.round(o.attDestroyed * 100);
-    const none = Math.max(0, 100 - good - bad);
+    const both = Math.round(o.bothDestroyed * 100);
+    const good = Math.round((o.defDestroyed - o.bothDestroyed) * 100);
+    const bad = Math.round((o.attDestroyed - o.bothDestroyed) * 100);
+    const none = Math.max(0, 100 - good - bad - both);
     p.good.firstElementChild!.textContent = `${good}%`;
+    p.both.firstElementChild!.textContent = `${both}%`;
     p.none.firstElementChild!.textContent = `${none}%`;
     p.bad.firstElementChild!.textContent = `${bad}%`;
-    [good, none, bad].forEach((n, i) => ((p.bar.children[i] as HTMLElement).style.width = `${n}%`));
-    p.bar.setAttribute('aria-label', `Yours destroys theirs ${good}%, nobody is destroyed ${none}%, theirs destroys yours ${bad}%`);
+    [good, both, none, bad].forEach((n, i) => ((p.bar.children[i] as HTMLElement).style.width = `${n}%`));
+    p.bar.setAttribute('aria-label', `Only theirs is destroyed ${good}%, both are ${both}%, nobody is ${none}%, only yours is ${bad}%`);
     const wins: Record<Ab, [number, number]> = { cyber: [o.attCyberWin, o.defCyberWin], psionic: [o.attPsionicWin, o.defPsionicWin], physical: [o.attPhysicalWin, o.defPhysicalWin] };
     for (const ab of ABS) {
       const [a, d] = wins[ab].map((x) => Math.round(x * 100)) as [number, number];
@@ -246,6 +249,6 @@ export class OddsHud {
       (row.querySelector('.r') as HTMLElement).style.width = `${d / 2}%`;
       row.title = off ? `No ${AB_NAME[ab]} battle: one side has none` : `Chance to win the ${AB_NAME[ab]} battle: yours ${a}%, theirs ${d}%`;
     }
-    p.note.textContent = 'Losing Cyber or Psionic means you cannot destroy anything in that fight. Powers, abilities and re-rolls can still change the result.';
+    p.note.textContent = 'Equal Physical totals destroy both. Losing Cyber or Psionic means you cannot destroy or hurt anything in that fight. Powers, abilities and re-rolls can still change the result.';
   }
 }

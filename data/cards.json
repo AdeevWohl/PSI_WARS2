@@ -218,14 +218,14 @@
    "cost": {
     "G": 0,
     "B": 1,
-    "R": 0,
+    "R": 1,
     "P": 0,
     "W": 0
    },
    "stats": {
     "cyber": 0,
     "psionic": 2,
-    "physical": 1
+    "physical": 2
    },
    "effects": [
     {
@@ -243,7 +243,7 @@
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Evolution / flexible",
-   "designNote": "An egg you protect: survive two fights and the weakest Creature becomes a real threat.",
+   "designNote": "An egg you protect: survive two fights and it becomes a real threat.",
    "art": "cards/BU_PH",
    "artSource": "painting: 02_Psi_Hatchling.jpg",
    "keywords": [
@@ -286,7 +286,7 @@
      "params": {}
     }
    ],
-   "text": "Psionic X. If X rolls 1 or 2, +2 Physical until end of turn. Fade: each block it survives makes it harder to block.",
+   "text": "Psionic X. If X rolls 1 or 2, +2 Physical until end of turn. Fade: a card that blocks it and fails to stop it can never block it again.",
    "implementation": "v0.5: RollX → RollX; AfterEngagement → Fade",
    "art": "cards/BU_SA",
    "artSource": "02_Shadow Assassin.psd",
@@ -3306,7 +3306,7 @@
    "stats": {
     "cyber": 2,
     "psionic": 0,
-    "physical": 2
+    "physical": 3
    },
    "protocols": {
     "Scan": "Robots under your control have Lock-On (deplete G1).",
@@ -3406,16 +3406,24 @@
      "trigger": "Static",
      "effect": "SprinterHunger",
      "params": {}
+    },
+    {
+     "trigger": "AfterEngagement",
+     "effect": "Fester",
+     "params": {}
     }
    ],
-   "text": "Whenever another Creature is destroyed during a Battle phase, on either side, this smells blood: +1 Physical until end of turn.",
-   "implementation": "v0.4: Static → SprinterHunger",
+   "text": "When another Creature on either side is destroyed in the Battle phase, +1 Physical until end of turn. Fester: combat damage it deals does not heal.",
+   "implementation": "v0.5: Static → SprinterHunger; AfterEngagement → Fester",
    "enabled": true,
    "origin": "v0.4",
    "role": "Swarm",
    "designNote": "Order your battles so that the deaths come first.",
    "art": "cards/BU_CS",
-   "artSource": "painting: 07_Carrion_Sprinter.jpg"
+   "artSource": "painting: 07_Carrion_Sprinter.jpg",
+   "keywords": [
+    "Fester"
+   ]
   },
   {
    "id": "BU_MA",
@@ -3454,12 +3462,12 @@
     },
     {
      "trigger": "AfterEngagement",
-     "effect": "Awaken",
+     "effect": "Defy",
      "params": {}
     }
    ],
-   "text": "Before its combat dice, you may move 1 Psionic to Physical, or 1 Physical to Psionic, until end of turn (Physical minimum 1). Awaken: +1 permanent Psionic.",
-   "implementation": "v0.5: BeforeDice → MorphicShift; AfterEngagement → Awaken",
+   "text": "Before its combat dice, you may move 1 Psionic to Physical, or 1 Physical to Psionic, until end of turn (Physical minimum 1). Defy: +1 permanent Psionic.",
+   "implementation": "v0.5: BeforeDice → MorphicShift; AfterEngagement → Defy",
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
@@ -3467,7 +3475,7 @@
    "art": "cards/BU_MA",
    "artSource": "painting: 08_Morphic_Adept_Paint.png",
    "keywords": [
-    "Awaken"
+    "Defy"
    ]
   },
   {
@@ -3487,7 +3495,7 @@
    "stats": {
     "cyber": 0,
     "psionic": 1,
-    "physical": 2
+    "physical": 3
    },
    "effects": [
     {

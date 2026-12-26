@@ -36,7 +36,7 @@
     },
     "A8-c": {
       "title": "Disoriented",
-      "text": "Lasts until the end of the Battle phase. A Disoriented unit cannot destroy, but still adds its full Physical total and can be destroyed."
+      "text": "Lasts until the end of the Battle phase. A Disoriented unit cannot destroy or deal battle damage, but still adds its full Physical total and can be hurt or destroyed."
     },
     "A8-d": {
       "title": "Re-roll",

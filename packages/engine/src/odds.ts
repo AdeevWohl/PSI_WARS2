@@ -20,6 +20,8 @@ export interface BattleOdds {
   attDestroyed: number;
   /** Probability the defending side is destroyed. */
   defDestroyed: number;
+  /** Probability both are (counted in the two above as well). */
+  bothDestroyed: number;
   /** Probability the attacker wins the Psionic battle (for on-win triggers). */
   attPsionicWin: number;
   defPsionicWin: number;
@@ -42,11 +44,11 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
   const f = (die: Ability, side: number) => table[die][String(side)]!;
   const combat = rules.combat ?? {};
   const psionicDisorients = combat.psionicLossDisorients ?? true;
-  const strikesBack = combat.disorientedWinnerTakesDamage ?? false;
+  const damage = combat.battleDamage ?? 'leftover';
   const zero = combat.zeroStrengthDisorients ?? { psionic: ['Creature', 'Cyborg'], cyber: ['Robot', 'Cyborg'] };
   const helpless = (side: SideStrength, ab: 'cyber' | 'psionic') => (side.types ?? []).some((t) => (zero[ab] ?? []).includes(t));
   const [zeroA, zeroD] = [att, def].map((s) => ({ cyber: helpless(s, 'cyber'), psionic: helpless(s, 'psionic') })) as [Record<'cyber' | 'psionic', boolean>, Record<'cyber' | 'psionic', boolean>];
-  const out: BattleOdds = { attDestroyed: 0, defDestroyed: 0, attPsionicWin: 0, defPsionicWin: 0, attCyberWin: 0, defCyberWin: 0, attPhysicalWin: 0, defPhysicalWin: 0 };
+  const out: BattleOdds = { attDestroyed: 0, defDestroyed: 0, bothDestroyed: 0, attPsionicWin: 0, defPsionicWin: 0, attCyberWin: 0, defCyberWin: 0, attPhysicalWin: 0, defPhysicalWin: 0 };
   for (const ac of xValues(rules, att.cyber)) for (const ap of xValues(rules, att.psionic)) for (const ah of xValues(rules, att.physical))
   for (const dc of xValues(rules, def.cyber)) for (const dp of xValues(rules, def.psionic)) for (const dh of xValues(rules, def.physical)) {
     const weight = ac.p * ap.p * ah.p * dc.p * dp.p * dh.p;
@@ -59,7 +61,7 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
     const autoA = { cyber: zeroA.cyber && !A.cyber && D.cyber >= 1, psionic: zeroA.psionic && !A.psionic && D.psionic >= 1 };
     const autoD = { cyber: zeroD.cyber && !D.cyber && A.cyber >= 1, psionic: zeroD.psionic && !D.psionic && A.psionic >= 1 };
     let n = 0;
-    const acc = { ad: 0, dd: 0, apw: 0, dpw: 0, acw: 0, dcw: 0, aph: 0, dph: 0 };
+    const acc = { ad: 0, dd: 0, both: 0, apw: 0, dpw: 0, acw: 0, dcw: 0, aph: 0, dph: 0 };
     for (const acs of dieSets(cy)) for (const dcs of dieSets(cy)) for (const aps of dieSets(ps)) for (const dps of dieSets(ps)) for (const ahs of SIDES) for (const dhs of SIDES) {
       n++;
       // Obliteration per die type
@@ -104,18 +106,18 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
       }
       const pa = A.physical + bonus('physical', ahs, ahX) + plus('cyber', acs, acX) + plus('psionic', aps, apX);
       const pd = D.physical + bonus('physical', dhs, dhX) + plus('cyber', dcs, dcX) + plus('psionic', dps, dpX);
-      if (pa > pd) {
-        acc.aph++;
-        if (!attDis) acc.dd++;
-        else if (strikesBack && !defDis && D.physical >= A.physical) acc.ad++;
-      } else if (pd > pa) {
-        acc.dph++;
-        if (!defDis) acc.ad++;
-        else if (strikesBack && !attDis && A.physical >= D.physical) acc.dd++;
-      }
+      if (pa > pd) acc.aph++;
+      else if (pd > pa) acc.dph++;
+      const falls = (mine: number, theirs: number, had: number, foeHad: number) => mine < theirs || (damage !== 'none' && mine === theirs) || (damage === 'die' && theirs - foeHad >= had);
+      const attFalls = !defDis && falls(pa, pd, A.physical, D.physical);
+      const defFalls = !attDis && falls(pd, pa, D.physical, A.physical);
+      if (attFalls) acc.ad++;
+      if (defFalls) acc.dd++;
+      if (attFalls && defFalls) acc.both++;
     }
     out.attDestroyed += (weight * acc.ad) / n;
     out.defDestroyed += (weight * acc.dd) / n;
+    out.bothDestroyed += (weight * acc.both) / n;
     out.attPsionicWin += (weight * acc.apw) / n;
     out.defPsionicWin += (weight * acc.dpw) / n;
     out.attCyberWin += (weight * acc.acw) / n;

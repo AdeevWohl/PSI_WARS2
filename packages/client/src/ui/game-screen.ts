@@ -1,5 +1,5 @@
 import type { Command, GameEvent, Plan, Seat } from '@psi-wars/shared';
-import { battleOdds, chooseCommand, seedRng, waveBonuses, type GameView, type LegalView, type RngState } from '@psi-wars/engine';
+import { battleOdds, chooseCommand, seedRng, waveBonuses, type BattleOdds, type GameView, type LegalView, type RngState } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { Fx } from '../anim/fx';
 import { PowerFx } from '../anim/power-fx';
@@ -872,8 +872,8 @@ export class GameScreen {
     this.aim.show({ x: a.cx, y: a.cy }, { x: to.cx, y: to.cy }, target ? kind : 'free', !!target, tip);
   }
 
-  private oddsMemo = new Map<string, { attDestroyed: number; defDestroyed: number }>();
-  private laneOdds(att: string[], def: string[]): { attDestroyed: number; defDestroyed: number } | null {
+  private oddsMemo = new Map<string, BattleOdds>();
+  private laneOdds(att: string[], def: string[]): BattleOdds | null {
     const view = this.lastView;
     if (!view) return null;
     const a = sideOf(view, att);
@@ -892,9 +892,10 @@ export class GameScreen {
     const mineAttacks = minePlaysFirst || view.cards[att[0]!]?.owner === view.viewer;
     const good = Math.round((mineAttacks ? o.defDestroyed : o.attDestroyed) * 100);
     const bad = Math.round((mineAttacks ? o.attDestroyed : o.defDestroyed) * 100);
-    return h('div', { class: 'forecast', title: `Chance your unit destroys the other: about ${good}%. Chance yours is destroyed: about ${bad}%. Cards and abilities can change this.` },
+    const both = Math.round(o.bothDestroyed * 100);
+    return h('div', { class: 'forecast', title: `Chance the other unit is destroyed: about ${good}%. Chance yours is destroyed: about ${bad}%. ${both ? `Both at once: about ${both}%, included in each. ` : ''}Cards and abilities can change this.` },
       h('span', { class: 'fc-good' }, `${good}%`),
-      h('span', { class: 'fc-bar', 'aria-hidden': 'true' }, h('i', { class: 'g', style: { width: `${good}%` } }), h('i', { class: 'b', style: { width: `${bad}%` } })),
+      h('span', { class: 'fc-bar', 'aria-hidden': 'true' }, h('i', { class: 'g', style: { width: `${good - both}%` } }), h('i', { class: 't', style: { left: `${good - both}%`, width: `${both}%` } }), h('i', { class: 'b', style: { width: `${bad - both}%` } })),
       h('span', { class: 'fc-bad' }, `${bad}%`));
   }
 

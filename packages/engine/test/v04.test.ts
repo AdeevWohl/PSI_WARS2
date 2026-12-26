@@ -123,7 +123,7 @@ describe('v0.4 Mutate and Feast', () => {
   it('every card that says a growth keyword lists it, and none still says Mutation', () => {
     for (const c of Object.values(defsV04)) {
       expect(c.text ?? '', c.id).not.toMatch(/Mutation/);
-      for (const k of ['Mutate', 'Awaken', 'Harden', 'Hatch', 'Inherit', 'Fade', 'Feast']) if ((c.text ?? '').includes(`${k}`)) expect(c.keywords ?? [], `${c.id} ${k}`).toContain(k);
+      for (const k of ['Mutate', 'Defy', 'Harden', 'Hatch', 'Inherit', 'Fade', 'Feast', 'Fester']) if ((c.text ?? '').includes(`${k}`)) expect(c.keywords ?? [], `${c.id} ${k}`).toContain(k);
     }
   });
 });
@@ -138,7 +138,7 @@ describe('v0.4 Swarm Caller', () => {
   };
 
   it('offers the revealed Creatures with total cost 1, shows all three, creates the one chosen for free', () => {
-    const { d, deck } = call(['BU_PH', 'BU_SD', 'BU_CW', 'BU_HB']);
+    const { d, deck } = call(['BU_ML', 'BU_SD', 'BU_CW', 'BU_HB']);
     d.expectPrompt('chooseCard', 0);
     expect(d.prompt!.options).toEqual([deck[0], null]);
     const shown = (d.prompt!.info as { revealed: { uid: string; fits: boolean }[] }).revealed;
@@ -151,14 +151,14 @@ describe('v0.4 Swarm Caller', () => {
   });
 
   it('may take none: all three go to the bottom', () => {
-    const { d, deck } = call(['BU_PH', 'BU_SD', 'BU_CW', 'BU_HB']);
+    const { d, deck } = call(['BU_ML', 'BU_SD', 'BU_CW', 'BU_HB']);
     d.do({ type: 'ChooseFromList', choice: null });
     d.passUntil(['main']);
     expect(d.state.players[0]!.battleDeck).toEqual([deck[3], deck[0], deck[1], deck[2]]);
   });
 
   it('with nothing to take it does not ask, and says so', () => {
-    const { d, deck } = call(['BU_SD', 'BU_CW', 'BU_SD', 'BU_PH']);
+    const { d, deck } = call(['BU_SD', 'BU_CW', 'BU_SD', 'BU_ML']);
     d.expectPrompt('main', 0);
     expect(d.ofType('CardsRevealed')[0]).toMatchObject({ chosenNext: false, wanted: 'Creature with total cost 1' });
     expect(d.state.players[0]!.battleDeck).toEqual([deck[3], deck[0], deck[1], deck[2]]);
@@ -177,15 +177,15 @@ describe('v0.4 Cannibalize', () => {
     d.do({ type: 'ChooseFromList', choice: hatch });
     d.passUntil(['main']);
     expect(d.state.cards[hatch]!.zone).toBe('discard');
-    expect(d.state.cards[brute]!.tempMods.physical).toBe(3); // printed 1 + permanent 2
-    expect(d.ofType('Cannibalized')[0]).toMatchObject({ permanentPhysical: 3 });
+    expect(d.state.cards[brute]!.tempMods.physical).toBe(4); // printed 2 + permanent 2
+    expect(d.ofType('Cannibalized')[0]).toMatchObject({ permanentPhysical: 4 });
   });
 });
 
 describe('v0.4 Carrion Foundress', () => {
   it('after destroying a unit in Physical combat it creates a Creature from hand of no greater total cost, free of depletion', () => {
-    // Foundress 0/2/3 attacks Scout Drone 2/0/1 (cost 1); hand: Psi Hatchling (B1, total 1).
-    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_CF'], hand: ['BU_PH'] }, { lab: ['BU_SD'] }], dice: [3, 1] });
+    // Foundress 0/2/3 attacks Scout Drone 2/0/1 (cost 1); hand: Mind Leech (B1, total 1).
+    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_CF'], hand: ['BU_ML'] }, { lab: ['BU_SD'] }], dice: [3, 1] });
     const d = blocked(sc);
     d.expectPrompt('chooseCard', 0);
     const hatch = sc.ids[0]!.hand[0]!;
@@ -198,8 +198,8 @@ describe('v0.4 Carrion Foundress', () => {
 
 describe('v0.4.1 Battle Unit readiness', () => {
   it('attacking and defending do not deplete; Cleanup does not ready; Replenish does', () => {
-    // Psi Hatchling 0/2/1 attacks Psi Hatchling; a tie on every die destroys nothing.
-    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_PH', { id: 'BU_SD', depleted: true }] }, { lab: ['BU_PH'] }], dice: [3, 3, 3, 3] });
+    // Psi Hatchling 0/2/2 attacks Psi Hatchling: it wins on Physical but is Disoriented, so both live.
+    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_PH', { id: 'BU_SD', depleted: true }] }, { lab: ['BU_PH'] }], dice: [2, 4, 4, 2] });
     const [att, tired] = sc.ids[0]!.lab as [string, string];
     const def = sc.ids[1]!.lab[0]!;
     const d = drive(sc);

@@ -17,7 +17,7 @@ export function readerParts(def: CardDef, size: number, stats?: UnitStats): { ca
   const extra = [
     long ? h('div', null, def.text!) : null,
     def.protocols ? h('div', { class: 'pv-protocols' }, ...Object.entries(def.protocols).map(([m, d]) => h('div', null, h('b', null, `${m}: `), d))) : null,
-    ...keywordsFor(def).map((k) => h('div', { class: 'pv-kw' }, h('b', null, `${k}: `), KEYWORD_HELP[k]!)),
+    ...keywordsFor(def).map((k) => h('div', { class: 'pv-kw' }, h('b', null, `${k}: `), KEYWORD_HELP[k]!, k === 'Fade' && stats?.fade ? h('div', null, h('b', null, 'Can’t block it any more: '), stats.fade.join(', ')) : null)),
   ].filter((x): x is HTMLDivElement => !!x);
   return { card, text: extra.length ? h('div', { class: 'pv-text panel' }, ...extra) : null };
 }

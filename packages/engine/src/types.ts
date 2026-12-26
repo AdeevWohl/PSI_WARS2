@@ -102,8 +102,8 @@ export interface RulesData {
     psionicLossDisorients?: boolean;
     /** Unit types instantly Disoriented with 0 in the ability against an opponent with >= 1 (B2). */
     zeroStrengthDisorients?: Partial<Record<'cyber' | 'psionic', string[]>>;
-    /** A Disoriented Physical winner takes damage from the loser instead of nothing happening (B3). Off by default. */
-    disorientedWinnerTakesDamage?: boolean;
+    /** What a fight costs the winner. leftover: it keeps the difference between the totals, and a tie destroys both. die: it takes the loser's dice. none: nothing. */
+    battleDamage?: 'leftover' | 'die' | 'none';
   };
   instantWindows: Record<string, boolean | string>;
 }
@@ -155,6 +155,8 @@ export interface CardInstance {
   tempMods: StatMods;
   /** How much of tempMods.physical is damage taken this turn (shown apart from other changes; no rule reads it). */
   damage?: number;
+  /** The part of `damage` that festers: it does not heal at end of turn. */
+  wound?: number;
   /** Lasting changes while in play (e.g. a revived unit: +1 Physical, −1 Psionic). Cleared when it leaves play. */
   permMods?: StatMods;
   disoriented: boolean;

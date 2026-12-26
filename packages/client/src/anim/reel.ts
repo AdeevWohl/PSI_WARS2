@@ -345,9 +345,10 @@ export class Reel {
           if (e.type === 'UnitDamaged' && e.uid === u) {
             if (typeof st.physical === 'number') st.damage = (st.damage ?? 0) + Math.max(0, st.physical - Number(e.physicalAfter));
             st.physical = Number(e.physicalAfter);
+            if (e.festers) st.wound = (st.wound ?? 0) + Number(e.amount);
           }
           if (e.type === 'HatchCracked' && e.uid === u) st.hatch = { of: Number(e.of), left: Number(e.left) };
-          if (e.type === 'Faded' && e.uid === u) st.fade = Number(e.fade);
+          if (e.type === 'Faded' && e.uid === u) st.fade = [...(st.fade ?? []), ...(e.from as string[]).map((id) => this.final.defs[id]?.name ?? id)];
           if (e.type === 'StatModified' && e.uid === u) {
             const ab = e.stat as 'cyber';
             const v = st[ab];

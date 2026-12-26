@@ -311,7 +311,7 @@ export class Controller {
     const units = v.battle?.attacks.find((a) => a.id === attackId)?.units ?? [];
     const faded = units.find((u) => v.unitStats[u]?.fade);
     const name = v.defs[v.cards[faded ?? units[0]!]!.cardId]!.name;
-    toast(faded ? `${name} has Fade ${v.unitStats[faded]!.fade}: only Physical ${v.unitStats[faded]!.fade! + 1} or more can block it` : `This unit can't block ${name}`, 'warn');
+    toast(faded ? `${name} has slipped past this card before (Fade): it can’t block it again` : `This unit can't block ${name}`, 'warn');
     this.pendingBlocker = null;
     this.rerender();
     return true;

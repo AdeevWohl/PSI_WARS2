@@ -185,6 +185,14 @@ register('endTurn', (ctx) => {
     }
     c.xValue = null;
     c.disoriented = false;
+    // Damage has healed, except a wound that festers. It never takes the last point: strength lent for the turn may have gone.
+    if (c.wound) {
+      c.wound = Math.min(c.wound, unitStrength(s, c.uid, 'physical', false) - 1);
+      if (c.wound > 0) {
+        c.damage = c.wound;
+        c.tempMods.physical = -c.wound;
+      } else delete c.wound;
+    }
   }
   s.step = null;
   emit(ctx, { type: 'TurnEnded', seat: s.turn.active });

@@ -2,7 +2,7 @@ import type { Command, Payment, Seat } from '@psi-wars/shared';
 import { attacksAgainst, eligibleAttackers, eligibleBlockers } from './battle';
 import { discardableEquipment, movableEquipment, playOptions, unplayableReasons, validatePlay, type PlayOption } from './plays';
 import { fadeOf } from './mods';
-import { fighterStrength, fighterUnits } from './stats';
+import { fighterUnits } from './stats';
 import { card, defOf, opponentsOf, player } from './state';
 import type { GameState, Prompt } from './types';
 import { activations, type Activation } from './v04';
@@ -87,7 +87,7 @@ export function getLegalActions(s: GameState, seat: Seat): LegalActions | null {
 
 const sameFighter = (s: GameState, a: string, b: string) => a === b || card(s, a).stackPartner === b;
 
-/** Who cannot block whom. Stealth Skyfire: not by a lone unit with printed Physical 1. Fade N: not by a fighter with Physical N or less. */
+/** Who cannot block whom. Stealth Skyfire: not by a lone unit with printed Physical 1. Fade: not by a card it has slipped away from before. */
 function blockInfo(s: GameState, seat: Seat): NonNullable<LegalActions['block']> {
   const attackers = attacksAgainst(s, seat).map((a) => a.id);
   const blockers = eligibleBlockers(s, seat);
@@ -95,11 +95,11 @@ function blockInfo(s: GameState, seat: Seat): NonNullable<LegalActions['block']>
   for (const a of attackers) {
     const atk = s.battle!.attacks.find((x) => x.id === a)!;
     const stealth = atk.units.some((u) => defOf(s, u).effects.some((e) => e.effect === 'StealthBlock'));
-    const fade = Math.max(...atk.units.map((u) => fadeOf(card(s, u))));
-    if (!stealth && !fade) continue;
+    const fade = atk.units.flatMap((u) => fadeOf(card(s, u)));
+    if (!stealth && !fade.length) continue;
     for (const b of blockers) {
       const units = fighterUnits(s, b);
-      if ((stealth && units.length === 1 && defOf(s, b).stats?.physical === 1) || (fade && fighterStrength(s, units, 'physical', false) <= fade)) forbidden.push({ attacker: a, blocker: b });
+      if ((stealth && units.length === 1 && defOf(s, b).stats?.physical === 1) || units.some((u) => fade.includes(card(s, u).cardId))) forbidden.push({ attacker: a, blocker: b });
     }
   }
   return { attackers, blockers, forbidden };

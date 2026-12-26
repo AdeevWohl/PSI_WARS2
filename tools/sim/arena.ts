@@ -2,7 +2,7 @@
  * Fast balance arena: every pairing of the chosen decks, spread over all processor cores.
  *
  *   npx esbuild tools/sim/arena.ts --bundle --platform=node --format=esm --outfile=<tmp>/arena.mjs
- *   node <tmp>/arena.mjs --games 200 [--ai normal|hard] [--decks a,b,c] [--focus deck] [--data path] [--first '{"noAttack":true}'] [--hp 20] [--seed s] [--json out.json]
+ *   node <tmp>/arena.mjs --games 200 [--ai normal|hard] [--decks a,b,c] [--focus deck] [--data path] [--first '{"noAttack":true}'] [--hp 20] [--damage leftover|die|none] [--seed s] [--json out.json]
  *
  * --focus plays only the pairings of one deck, for testing a change to its cards.
  *
@@ -20,9 +20,10 @@ type Row = Record<string, number>;
 interface Out { games: { a: number; b: number; win: number | null; first: number; turns: number; reason: string; hp: number }[]; cards: Record<string, Row>; mech: Record<string, Row>; errors: string[] }
 interface Job { a: number; b: number; seed: string }
 
-function play(jobs: Job[], names: string[], data: string, ai: AiLevel, first: string, hp: number): Out {
+function play(jobs: Job[], names: string[], data: string, ai: AiLevel, first: string, hp: number, damage: string): Out {
   const defs = buildDefs(read(data));
   const rules = read('data/rules.json') as RulesData;
+  if (damage) rules.combat = { ...rules.combat, battleDamage: damage as 'leftover' };
   // --first: try other rules for going first (setup.firstTurn; skipDraw overrides firstPlayerSkipsBattleDraw)
   if (first) { const { skipDraw, ...ft } = JSON.parse(first); rules.setup.firstTurn = ft; if (skipDraw !== undefined) rules.setup.firstPlayerSkipsBattleDraw = skipDraw; }
   const decks = names.map((n) => read(`data/decks/${n}.json`));
@@ -81,8 +82,8 @@ function play(jobs: Job[], names: string[], data: string, ai: AiLevel, first: st
 }
 
 if (!isMainThread) {
-  const w = workerData as { jobs: Job[]; names: string[]; data: string; ai: AiLevel; first: string; hp: number };
-  parentPort!.postMessage(play(w.jobs, w.names, w.data, w.ai, w.first, w.hp));
+  const w = workerData as { jobs: Job[]; names: string[]; data: string; ai: AiLevel; first: string; hp: number; damage: string };
+  parentPort!.postMessage(play(w.jobs, w.names, w.data, w.ai, w.first, w.hp, w.damage));
 } else {
   const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
   const N = Number(arg('games', '100'));
@@ -94,7 +95,7 @@ if (!isMainThread) {
   const cores = Math.max(1, Math.min(Number(arg('cores', '0')) || cpus().length - 4, jobs.length));
   const t0 = Date.now();
   const parts = await Promise.all(Array.from({ length: cores }, (_, k) => new Promise<Out>((ok, no) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % cores === k), names, data: arg('data', 'data/cards.json'), ai: arg('ai', 'normal'), first: arg('first', ''), hp: Number(arg('hp', '0')) } });
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % cores === k), names, data: arg('data', 'data/cards.json'), ai: arg('ai', 'normal'), first: arg('first', ''), hp: Number(arg('hp', '0')), damage: arg('damage', '') } });
     w.on('message', ok); w.on('error', no);
   })));
   const defs = buildDefs(read(arg('data', 'data/cards.json')));

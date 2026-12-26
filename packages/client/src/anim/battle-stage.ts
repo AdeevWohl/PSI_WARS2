@@ -230,7 +230,8 @@ export class BattleStage {
           }
         }
       } else {
-        r.note.textContent = ab === 'physical' ? 'Tie on Physical — nothing is destroyed' : 'Tie — nobody is Disoriented';
+        const fallen = [resolved?.att, resolved?.def].filter((x) => x?.destroyed).length;
+        r.note.textContent = ab !== 'physical' ? 'Tie — nobody is Disoriented' : `Tie on Physical${['', ' — only the Disoriented side is destroyed', ' — both are destroyed'][fallen]}`;
         r.note.classList.add('show');
       }
       await this.tl.wait(ab === 'physical' ? 450 : 800); // Physical: the result line follows, and holds
@@ -312,7 +313,7 @@ export class BattleStage {
   }
 
   /** Reveal each battle's maths in turn, then say what happened (unless the 3D clash will show it). */
-  async resolved(e: GameEvent, tell = true, sfx: Hear = () => {}): Promise<void> {
+  async resolved(e: GameEvent, tell = true, sfx: Hear = () => {}, damaged: GameEvent[] = []): Promise<void> {
     type Part = { strength: number; die: number; total: number; side5?: number } | null;
     const att = e.att as Record<string, any>;
     const def = e.def as Record<string, any>;
@@ -345,7 +346,7 @@ export class BattleStage {
       if (w) await this.strike(ab, w, (w === 'att' ? a : d).strength < (w === 'att' ? d : a).strength, sfx);
       await this.tl.wait(260);
     }
-    if (tell) this.outcome(e);
+    if (tell) this.outcome(e, damaged);
   }
 
   /** Say how the battle ended, in words. */
@@ -356,23 +357,19 @@ export class BattleStage {
     const cards = (side: 'att' | 'def') => ((side === 'att' ? att : def).units as string[]).map((u) => this.cardName(u)).join(' + ');
     const twins = cards('att') === cards('def');
     const names = (side: 'att' | 'def') => (twins ? `${whose(this.names((side === 'att' ? att : def).seat))} ` : '') + cards(side);
+    const w = winners.physical;
+    const total = damaged.reduce((n, x) => n + Number(x.amount), 0);
+    const cost = total ? `takes ${total} damage${damaged[0]!.festers ? ' that will not heal' : ''}` : '';
     let text: string;
-    if (att.destroyed && def.destroyed) text = 'Both are destroyed';
-    else if (def.destroyed) text = `${names('att')} destroys ${names('def')}`;
-    else if (att.destroyed) text = `${names('def')} destroys ${names('att')}`;
-    else if (att.disoriented && def.disoriented) text = 'Both are Disoriented — nothing is destroyed';
-    else if (winners.physical && (winners.physical === 'att' ? att.disoriented : def.disoriented)) text = `${names(winners.physical)} wins on Physical but is Disoriented — nothing is destroyed`;
+    if (att.destroyed && def.destroyed) text = w ? 'Both are destroyed' : 'A tie on Physical — both are destroyed';
+    else if (att.destroyed || def.destroyed) {
+      const [lives, dies] = def.destroyed ? (['att', 'def'] as const) : (['def', 'att'] as const);
+      text = w ? `${names(lives)} destroys ${names(dies)}${cost && ` and ${cost}`}` : `A tie on Physical, but ${names(dies)} is Disoriented — only it is destroyed`;
+    } else if (att.disoriented && def.disoriented) text = 'Both are Disoriented — nothing is destroyed';
+    else if (w) text = `${names(w)} wins on Physical but is Disoriented — it can’t destroy${cost && `, and ${cost}`}`;
     else text = 'A tie on Physical — nothing is destroyed';
-    const hit = damaged[0];
-    if (hit) {
-      const total = damaged.reduce((n, d) => n + Number(d.amount), 0);
-      const w = winners.physical ?? 'att';
-      const l = w === 'att' ? 'def' : 'att';
-      const [won, lost] = [w === 'att' ? att : def, l === 'att' ? att : def];
-      // The one result nobody expects, so it says why
-      text = `${names(w)} rolled higher (${won.physical?.total} to ${lost.physical?.total}) but is Disoriented, so it can’t destroy. ${names(l)} strikes back with its ${total} Physical${hit.lethal ? ' and destroys it' : ''}`;
-    }
     this.say(text);
+    for (const x of damaged) this.damaged(x);
     for (const side of ['att', 'def'] as const) {
       if ((side === 'att' ? att : def).destroyed) {
         const t = this.cols[side].tag;
@@ -383,15 +380,13 @@ export class BattleStage {
     }
   }
 
-  /** Battle damage (B3): "takes N damage — M Physical left". */
+  /** What the fight cost a side that lives. The result line has already said it. */
   damaged(e: GameEvent): void {
-    const side = (['att', 'def'] as const).find((s) => this.cols[s].col.querySelector(`.card`) && this.sideHas(s, String(e.uid)));
-    if (side) {
-      const t = this.cols[side].tag;
-      t.textContent = e.lethal ? `STRUCK BACK FOR ${e.amount} — DESTROYED` : `STRUCK BACK FOR ${e.amount} — ${e.physicalAfter} PHYSICAL LEFT`;
-      t.classList.add('show', 'hurt');
-    }
-    this.say(`${this.cardName(String(e.uid))} takes ${e.amount} damage${e.lethal ? ' and is destroyed' : ` — ${e.physicalAfter} Physical for the rest of the turn`}`);
+    const side = (['att', 'def'] as const).find((s) => this.sideHas(s, String(e.uid)));
+    if (!side) return;
+    const t = this.cols[side].tag;
+    t.textContent = `−${e.amount}: ${e.physicalAfter} PHYSICAL LEFT`;
+    t.classList.add('show', 'hurt');
   }
 
   private sides: Record<'att' | 'def', Set<string>> = { att: new Set(), def: new Set() };

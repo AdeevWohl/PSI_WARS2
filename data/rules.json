@@ -201,7 +201,7 @@
     "beforeCleanupEscapes": true
   },
   "combat": {
-    "comment": "Change Request 1. psionicLossDisorients: losing the Psionic battle disorients like losing the Cyber battle. zeroStrengthDisorients: these unit types are instantly Disoriented with 0 in that ability against an opponent with 1 or more. disorientedWinnerTakesDamage: false = when the Physical winner is Disoriented nothing is destroyed and nobody takes damage; true = the loser strikes back for its Physical strength.",
+    "comment": "Change Request 1. psionicLossDisorients: losing the Psionic battle disorients like losing the Cyber battle. zeroStrengthDisorients: these unit types are instantly Disoriented with 0 in that ability against an opponent with 1 or more. battleDamage: what a fight costs the winner until end of turn. leftover = it keeps the difference between the two Physical totals (never more than it had) and a tie destroys both; die = it takes the number the loser rolled, and a tie destroys both; none = no damage, and a tie destroys nobody. A Disoriented unit never deals damage.",
     "psionicLossDisorients": true,
     "zeroStrengthDisorients": {
       "psionic": [
@@ -213,6 +213,6 @@
         "Cyborg"
       ]
     },
-    "disorientedWinnerTakesDamage": false
+    "battleDamage": "leftover"
   }
 }
