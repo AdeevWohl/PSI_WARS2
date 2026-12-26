@@ -38,6 +38,8 @@ export interface Settings {
   placeholderSounds: boolean;
   // Gameplay
   startingHP: number;
+  /** Which defaults this copy was saved under (see load). */
+  version: number;
   diceVariant: 'standard' | 'noModifier';
   autoPass: boolean;
   trapWindowSec: number;
@@ -80,7 +82,8 @@ export const DEFAULTS: Settings = {
   volMusic: 0.5,
   volSfx: 0.8,
   placeholderSounds: true,
-  startingHP: 15,
+  startingHP: 20, // same as data/rules.json
+  version: 2,
   diceVariant: 'standard',
   autoPass: true,
   trapWindowSec: 3,
@@ -105,7 +108,12 @@ const listeners = new Set<Listener>();
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<Settings>;
+      // The default Lab HP went from 15 to 20: a copy saved before that still holds the old default.
+      if ((saved.version ?? 1) < 2 && saved.startingHP === 15) saved.startingHP = DEFAULTS.startingHP;
+      return { ...DEFAULTS, ...saved, version: DEFAULTS.version };
+    }
   } catch {
     /* private mode / blocked storage: defaults */
   }

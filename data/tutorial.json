@@ -6,5 +6,5 @@
   "playerDeck": "creature-commander",
   "aiDeck": "robot-commander",
   "aiLevel": "easy",
-  "startingHP": 15
+  "startingHP": 20
 }

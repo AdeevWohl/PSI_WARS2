@@ -15,6 +15,9 @@ export function defOf(s: GameState, uid: string): CardDef {
   return d;
 }
 
+/** Nobody may attack on the very first turn of the game (rules.json, setup.firstTurn.noAttack). */
+export const noAttacksYet = (s: GameState): boolean => s.turn.number === 1 && !!s.rules.setup.firstTurn?.noAttack;
+
 export function player(s: GameState, seat: Seat): PlayerState {
   const p = s.players[seat];
   if (!p) throw new EngineError(`unknown seat ${seat}`);

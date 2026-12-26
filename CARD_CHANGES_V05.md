@@ -6,22 +6,22 @@ Strengths are written Cyber/Psionic/Physical. Costs: G Digital Splicing, B Neuro
 
 Goal: no starter deck beats another more than 60/40. Real counters should come from decks built for it, not from the base archetypes.
 
-Win rate of the first deck, computer players on normal (about 700 games per pairing in rounds 1 and 2, 400 to 1,100 in round 3, so give or take 2 points). In round 3 the computer also plans wide attacks better, so its column is not measured with quite the same player:
+Win rate of the first deck, computer players on normal (about 700 games per pairing in rounds 1 and 2, 400 to 1,100 in round 3, so give or take 2 points). In round 3 the computer also plans wide attacks better, so its column is not measured with quite the same player. The last column is with 20 Lab HP, no attacks on turn 1 and an extra card for the player who goes second (800 games per pairing, 3,800 for Control against Mixed; give or take 3 points):
 
-| Pairing | After round 1 | After round 2 | After round 3 |
-|---|---|---|---|
-| Control against Industrial | 67% | 54% | 52% |
-| Control against Swarm | 27% | 45% | 42% |
-| Control against Evolution | 45% | 59% | 54% |
-| Control against Mixed | 62% | 57% | 59% |
-| Industrial against Swarm | 47% | 54% | 47% |
-| Industrial against Evolution | 57% | 50% | 51% |
-| Industrial against Mixed | 50% | 54% | 54% |
-| Swarm against Evolution | 31% | 47% | 51% |
-| Swarm against Mixed | 39% | 48% | 55% |
-| Evolution against Mixed | 53% | 47% | 48% |
+| Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP |
+|---|---|---|---|---|
+| Control against Industrial | 67% | 54% | 52% | 56% |
+| Control against Swarm | 27% | 45% | 42% | 44% |
+| Control against Evolution | 45% | 59% | 54% | 53% |
+| Control against Mixed | 62% | 57% | 59% | 60% |
+| Industrial against Swarm | 47% | 54% | 47% | 51% |
+| Industrial against Evolution | 57% | 50% | 51% | 48% |
+| Industrial against Mixed | 50% | 54% | 54% | 55% |
+| Swarm against Evolution | 31% | 47% | 51% | 47% |
+| Swarm against Mixed | 39% | 48% | 55% | 52% |
+| Evolution against Mixed | 53% | 47% | 48% | 47% |
 
-- Going first wins about 59%.
+- Going first wins about 53% (59% before the first-turn rules).
 - These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
 - To measure again: `npx tsx tools/sim/arena.ts --games 700`. To measure skill against deck choice: `npx tsx tools/sim/skill.ts --levels search:normal --games 40`
 

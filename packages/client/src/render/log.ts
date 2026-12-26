@@ -42,8 +42,11 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
       return { text: 'Game started.', kind: 'big' };
     case 'FirstPlayerRoll':
       return brief ? null : { text: `First-player roll: ${(e.rolls as any[]).map((r) => `${names(r.seat)} ${r.value}`).join(', ')}` };
-    case 'FirstPlayerChosen':
-      return { text: `${who(e.seat)} go${e.seat === viewer ? '' : 'es'} first.`, kind: 'big' };
+    case 'FirstPlayerChosen': {
+      const extra = Number(e.extraCards ?? 0);
+      const evened = [e.noAttack ? 'nobody can attack on the first turn' : '', extra ? `everyone else starts with ${extra} extra card${extra === 1 ? '' : 's'}` : ''].filter(Boolean).join(', and ');
+      return { text: `${who(e.seat)} go${e.seat === viewer ? '' : 'es'} first.${evened ? ` To make up for it, ${evened}.` : ''}`, kind: 'big' };
+    }
     case 'TurnStarted':
       return { text: `Turn ${e.turn} — ${names(e.seat)}`, kind: 'turn' };
     case 'PhaseChanged':

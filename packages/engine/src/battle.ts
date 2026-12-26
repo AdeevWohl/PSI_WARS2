@@ -2,7 +2,7 @@ import type { Command } from '@psi-wars/shared';
 import { ABILITIES } from '@psi-wars/shared';
 import { applyObliteration, dieBonus, face, diePhysicalPlus, dieReroll, newRoll, numericValue, rollSide } from './dice';
 import { fighterStrength, fighterUnits, isDisabled } from './stats';
-import { card, defOf, emit, moveCard, player, turnOrderFrom } from './state';
+import { card, defOf, emit, moveCard, noAttacksYet, player, turnOrderFrom } from './state';
 import { ask, push, pushSeq, register } from './tasks';
 import { checkVictory, damageLab } from './victory';
 import { damageUnit } from './damage';
@@ -17,7 +17,7 @@ import { hasEffect, hooks, isRestricted, markUsed, usedThisTurn } from './mods';
 /** One uid per fighter: ready, untrapped, not disabled; both units of an attacking stack must be ready (§A8). */
 export function eligibleAttackers(s: GameState, seat: Seat): string[] {
   const ft = s.rules.setup.firstTurn ?? {};
-  if (ft.noAttack && s.turn.number === 1) return [];
+  if (noAttacksYet(s)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const uid of player(s, seat).lab) {
@@ -56,7 +56,7 @@ register('battle', (ctx) => {
   const s = ctx.s;
   s.phase = 'battle';
   s.step = null;
-  emit(ctx, { type: 'PhaseChanged', phase: 'battle', seat: s.turn.active });
+  emit(ctx, { type: 'PhaseChanged', phase: 'battle', seat: s.turn.active, ...(noAttacksYet(s) ? { noAttack: true } : {}) });
   if (checkVictory(ctx)) return;
   s.battle = { attacker: s.turn.active, attacks: [], current: null };
   pushSeq(ctx, [

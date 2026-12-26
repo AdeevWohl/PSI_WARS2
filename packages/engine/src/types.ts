@@ -80,6 +80,7 @@ export interface RulesData {
     firstPlayerSkipsBattleDraw: boolean;
     /** Ways to soften going first (all optional; left out = off). */
     firstTurn?: {
+      comment?: string;
       /** Nobody attacks on the very first turn of the game. */
       noAttack?: boolean;
       /** Every other player starts with this many more Battle cards. */

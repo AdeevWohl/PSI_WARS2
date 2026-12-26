@@ -39,11 +39,13 @@ const PERSON = { value: 'human' as SeatKindChoice, label: 'Person', title: 'Some
 // ---------- the last line-up ----------
 
 const KEY = 'psiwars.lastGame';
-type Saved = { seats: { kind: SeatKindChoice; name: string; deck: string | null }[]; startingHP: number; diceVariant: LocalConfig['diceVariant'] };
+type Saved = { seats: { kind: SeatKindChoice; name: string; deck: string | null }[]; startingHP: number; diceVariant: LocalConfig['diceVariant']; version?: number };
 
 function recall(preset: Preset): Saved | null {
   try {
     const s = JSON.parse(localStorage.getItem(`${KEY}.${preset}`) ?? 'null') as Saved | null;
+    // Saved while 15 was the default Lab HP: move on to the new one.
+    if (s && !s.version && s.startingHP === 15) s.startingHP = rules.setup.startingHP.default;
     return s && Array.isArray(s.seats) && s.seats.length >= 2 && s.seats.length <= 4 ? s : null;
   } catch {
     return null;
@@ -51,7 +53,7 @@ function recall(preset: Preset): Saved | null {
 }
 function remember(preset: Preset, cfg: { seats: Draft[]; startingHP: number; diceVariant: LocalConfig['diceVariant'] }): void {
   try {
-    localStorage.setItem(`${KEY}.${preset}`, JSON.stringify({ ...cfg, seats: cfg.seats.map((s) => ({ ...s, deck: s.deck?.id ?? null })) }));
+    localStorage.setItem(`${KEY}.${preset}`, JSON.stringify({ ...cfg, version: 2, seats: cfg.seats.map((s) => ({ ...s, deck: s.deck?.id ?? null })) }));
   } catch {
     /* storage full or blocked */
   }

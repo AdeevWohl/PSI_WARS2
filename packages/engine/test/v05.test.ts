@@ -247,9 +247,21 @@ describe('ways to soften going first (switches in rules.json)', () => {
     expect([one.a.hand.length, one.b.hand.length]).toEqual([rules.setup.startingHandSize, rules.setup.startingHandSize + 1]);
     expect(start({ othersExtraCreationUnits: 1 }).b.cus).toHaveLength(1);
   });
+  it('as set in rules.json: no attack on turn 1, one extra card for the other player', () => {
+    expect(rules.setup.firstTurn).toMatchObject({ noAttack: true, othersExtraCards: 1 });
+    const { s } = start(rules.setup.firstTurn);
+    expect(s.prompt).toMatchObject({ kind: 'main', seat: s.turn.firstPlayer, info: { noAttack: true } });
+    // With a unit ready, the turn still passes without asking for attackers.
+    const sc = sc5({ at: 'creation', turnNumber: 1, seats: [{ lab: ['BU_WR'] }, {}] });
+    const d = drive(sc);
+    d.do({ type: 'AdvancePhase' });
+    d.expectPrompt('main', 1);
+    expect(d.prompt!.info).toBeUndefined();
+  });
   it('nobody attacks on turn 1, or a new unit waits a turn', () => {
     const attackers = (firstTurn: object, turnNumber: number, fresh: boolean) => {
-      const sc = sc5({ at: 'battle', turnNumber, seats: [{ lab: ['BU_WR'] }, {}] });
+      const sc = sc5({ at: 'battle', turnNumber: 5, seats: [{ lab: ['BU_WR'] }, {}] });
+      sc.state.turn.number = turnNumber;
       sc.state.rules = { ...rules, setup: { ...rules.setup, firstTurn } };
       sc.state.cards[sc.ids[0]!.lab[0]!]!.enteredThisTurn = fresh;
       return eligibleAttackers(sc.state, 0).length;

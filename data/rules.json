@@ -145,7 +145,7 @@
   "setup": {
     "startingHandSize": 5,
     "startingHP": {
-      "default": 15,
+      "default": 20,
       "presets": [
         10,
         15,
@@ -154,7 +154,12 @@
       "min": 10,
       "max": 20
     },
-    "firstPlayerSkipsBattleDraw": true
+    "firstPlayerSkipsBattleDraw": true,
+    "firstTurn": {
+      "comment": "Softens going first. noAttack: nobody attacks on turn 1. othersExtraCards: every other player starts with this many more Battle cards. Also possible, not used: othersExtraCreationUnits (number) and newUnitsWait (true = a unit cannot attack on the turn it was created). Measurements: DECISIONS.md, entry 141.",
+      "noAttack": true,
+      "othersExtraCards": 1
+    }
   },
   "deckLimits": {
     "battle": {

@@ -49,7 +49,7 @@ const STEPS: Step[] = [
     when: (c) => myPrompt(c, 'main') && !canPlay(c, 'BattleUnit'),
     skip: (c) => c.view.turn.number > 1 || canPlay(c, 'BattleUnit'),
     until: (c) => c.view.phase !== 'creation' || c.view.turn.active !== c.me,
-    text: 'Nothing in your hand is affordable yet — hover a dimmed card to see what it is missing. Click Go to Battle (or press Space). With no units there is nothing to attack with, so your turn ends.',
+    text: 'Nothing in your hand is affordable yet — hover a dimmed card to see what it is missing. Click End turn (or press Space). Nobody can attack on the first turn of the game, and whoever goes second starts with an extra card.',
   },
   {
     id: 'their', title: 'Their turn', when: (c) => c.view.turn.active !== c.me,

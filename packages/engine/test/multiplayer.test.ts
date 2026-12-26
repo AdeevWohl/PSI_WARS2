@@ -100,7 +100,7 @@ describe('3–4 player house rules', () => {
     }
     const second = state.prompt!.seat;
     const battleCards = state.players[second]!.hand.filter((u) => state.cards[u]!.cardId.startsWith('RS_') === false).length;
-    expect(battleCards).toBe(6);
+    expect(battleCards).toBe(7); // 5, the extra card for not going first, and this turn's draw
   });
 
   it('a non-active player can concede mid-turn; the game continues with the rest', () => {

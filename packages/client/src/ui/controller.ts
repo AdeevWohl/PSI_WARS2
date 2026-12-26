@@ -801,6 +801,11 @@ export class Controller {
     }
   }
 
+  /** The first turn of the game: nobody attacks, so the turn ends after the Creation phase. */
+  private noAttack(): boolean {
+    return !!(this.legal?.prompt.info as { noAttack?: boolean } | undefined)?.noAttack;
+  }
+
   hint(): string {
     const la = this.legal;
     if (!la) return '';
@@ -820,7 +825,7 @@ export class Controller {
     switch (la.prompt.kind) {
       case 'main':
         if (la.activations.length) return `Click a unit marked with a bolt to use its ability.`;
-        return la.plays.length ? '' : 'Nothing you can afford this turn.';
+        return [la.plays.length ? '' : 'Nothing you can afford this turn.', this.noAttack() ? 'Nobody can attack on the first turn.' : ''].filter(Boolean).join(' ');
       case 'declareAttackers':
         return la.attack!.targets.length > 1
           ? this.attackSel.size ? '' : 'Drag a unit onto an opponent, or pick one here first.'
@@ -867,7 +872,7 @@ export class Controller {
     }
     switch (la.prompt.kind) {
       case 'main':
-        if (m.k === 'none') out.push({ label: 'Go to Battle', primary: true, key: 'Space', onClick: () => this.confirmAdvance() });
+        if (m.k === 'none') out.push({ label: this.noAttack() ? 'End turn' : 'Go to Battle', primary: true, key: 'Space', onClick: () => this.confirmAdvance() });
         break;
       case 'declareAttackers': {
         if (la.attack!.targets.length > 1 && m.k === 'none') {
@@ -907,7 +912,7 @@ export class Controller {
     let m: ModalHandle;
     m = openModal(this.host, 'End the Creation phase?', `You can still play ${la.plays.length} card${la.plays.length > 1 ? 's' : ''}.`, null, [
       { label: 'Keep playing', onClick: () => m.close() },
-      { label: 'Go to Battle', primary: true, onClick: () => { m.close(); void this.send({ type: 'AdvancePhase' }); } },
+      { label: this.noAttack() ? 'End turn' : 'Go to Battle', primary: true, onClick: () => { m.close(); void this.send({ type: 'AdvancePhase' }); } },
     ], { dismissable: true });
   }
 

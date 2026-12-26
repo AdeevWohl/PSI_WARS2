@@ -125,7 +125,7 @@ function play(jobs: Job[], report: (d: Done) => void): void {
   const rules = read('data/rules.json') as RulesData;
   for (const job of jobs) {
     const t0 = Date.now();
-    let state = createGame({ defs, rules, seed: job.seed, autoPassNoPlay: true, maxTurns: 120, startingHP: 15, players: job.decks.map((d, k) => ({ name: `P${k}`, deck: read(`data/decks/${d}.json`) })) }).state;
+    let state = createGame({ defs, rules, seed: job.seed, autoPassNoPlay: true, maxTurns: 120, players: job.decks.map((d, k) => ({ name: `P${k}`, deck: read(`data/decks/${d}.json`) })) }).state;
     const rngs = [0, 1].map((k) => seedRng(`${job.seed}:ai${k}`));
     for (let g = 0; !state.result; g++) {
       if (g > 30000) throw new Error('soft-lock');

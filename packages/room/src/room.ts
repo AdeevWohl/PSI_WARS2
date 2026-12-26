@@ -124,7 +124,7 @@ interface GameRecord {
   players: { name: string; deck: DeckPayload; kind: string }[];
 }
 
-const DEFAULT_CONFIG: RoomConfig = { seats: 2, startingHP: 15, diceVariant: 'standard', trapWindowSec: 3, fastWindows: false, turnTimerSec: 0 };
+const DEFAULT_CONFIG: RoomConfig = { seats: 2, startingHP: 20, diceVariant: 'standard', trapWindowSec: 3, fastWindows: false, turnTimerSec: 0 };
 const RATE = { burst: 60, perSec: 25 };
 /** A response window waits this long for the player's screen to finish playing out what happened. */
 const SHOW_LIMIT_MS = 60_000;
@@ -162,6 +162,7 @@ export class Room {
     this.aiRng = seedRng(`ai:${code}:${host.randomSeed()}`);
     this.graceMs = opts.graceMs ?? 120_000;
     this.idleMs = opts.idleMs ?? 2 * 3600_000;
+    this.config.startingHP = opts.rules.setup.startingHP.default;
     this.resizeSeats(this.config.seats);
   }
 

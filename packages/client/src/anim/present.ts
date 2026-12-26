@@ -1209,7 +1209,7 @@ export class Presenter {
       case 'PhaseChanged': {
         const now = document.querySelector('.phase.now');
         if (now && !tl.instant) tl.animate(now, [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: DUR.std * 1.5, easing: EASE.outBack });
-        if (e.phase === 'battle' && e.seat === v.turn.active && settings().speed !== 'fast') await this.banner('BATTLE', null, '#ff4a4a');
+        if (e.phase === 'battle' && !e.noAttack && e.seat === v.turn.active && settings().speed !== 'fast') await this.banner('BATTLE', null, '#ff4a4a');
         return;
       }
       case 'CardDrawn': {

@@ -2,7 +2,7 @@ import type { Command } from '@psi-wars/shared';
 import { numericValue, rollSide } from './dice';
 import { equipmentBonus, unitStrength } from './stats';
 import { addMod, clearTempLog } from './mods';
-import { card, defOf, emit, moveCard, nextLiveSeat, player } from './state';
+import { card, defOf, emit, moveCard, nextLiveSeat, noAttacksYet, player } from './state';
 import { ask, push, pushSeq, register } from './tasks';
 import { checkVictory, endGameByTurnLimit } from './victory';
 import { openWindow } from './windows';
@@ -118,7 +118,7 @@ register('creation', (ctx) => {
 
 register('creationMain', (ctx) => {
   const s = ctx.s;
-  ask(ctx, { seat: s.turn.active, kind: 'main', label: 'Creation phase', resume: { k: 'creationMain' } });
+  ask(ctx, { seat: s.turn.active, kind: 'main', label: 'Creation phase', ...(noAttacksYet(s) ? { info: { noAttack: true } } : {}), resume: { k: 'creationMain' } });
 });
 
 register('cleanup', (ctx) => {

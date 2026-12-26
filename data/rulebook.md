@@ -43,10 +43,11 @@ Each player has one die of each ability. Faces:
 # Setup
 
 1. Each player chooses a deck (Battle Deck + Resource Deck). Both are shuffled.
-2. Choose starting Lab HP for everyone: 10 (short, ~30 min), 15 (default) or 20 (long, 45–60 min); any value 10–20 is allowed.
+2. Choose starting Lab HP for everyone: 20 (default), or less for a shorter game: 15, or 10 for a quick one. Any value 10–20 is allowed.
 3. Each player draws **5 cards from their Battle Deck**. No Resource cards are drawn.
 4. Everyone rolls the red die (Obliterate = 4); highest goes first; ties re-roll.
-5. Turns pass in seat order. On the **first player's very first turn** they do not draw from the Battle Deck (they still draw a Resource card).
+5. Turns pass in seat order. On the **first player's very first turn** they do not draw from the Battle Deck (they still draw a Resource card), and **nobody can attack**.
+6. Every other player starts with **1 extra Battle card**, to make up for not going first.
 
 **RULING A5-a:** there is no mulligan and no maximum hand size.
 
@@ -172,7 +173,7 @@ Free-for-all; last player standing wins.
 - **Power-card window:** every player may act, in turn order starting with the attacker, until everyone passes in succession.
 - **Elimination:** an eliminated player's cards all leave the game; restrictions their cards placed on other units end.
 - **"Opponent" in card text** means the player on the other side of that battle: Blade Master's 1 damage hits the Lab of the player whose unit it destroyed; Lodner Predator mills the defender's Resource Deck. High-Energy Pulse affects everyone.
-- **Starting HP and first turn:** the same starting HP as two players; only the first player skips their first Battle-Deck draw.
+- **Starting HP and first turn:** the same starting HP as two players; only the first player skips their first Battle-Deck draw, and nobody attacks on the first turn. Every other player starts with 1 extra Battle card.
 
 # Keywords
 

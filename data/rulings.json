@@ -112,7 +112,7 @@
     },
     "HR-G": {
       "title": "Starting HP and first turn",
-      "text": "Same starting HP as 2-player; only the first player skips their first Battle-Deck draw."
+      "text": "Same starting HP as 2-player; only the first player skips their first Battle-Deck draw. Nobody attacks on the first turn, and every other player starts with 1 extra Battle card."
     },
     "HR-J": {
       "title": "Timers",

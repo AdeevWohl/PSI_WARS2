@@ -173,15 +173,16 @@ Decisions not settled by the build prompt, the Q&A or the spec. Each one is reve
 138. **Mutate and Feast are keywords.** Mutate: after surviving a blocked battle. Feast: after destroying an enemy unit in one. The effect follows the word on the card. Marrow Parasite now feasts, as do the other cards that reward a kill. Apex Aberration counts growth from either, but no longer another Apex Aberration's own bonus.
 139. **A choice from revealed cards stays on screen until it is made.** Swarm Caller shows all three cards; those that cannot be taken are dimmed with the reason. If none fits, that is written under the cards.
 140. **Players read "Power", never "Trap".** Some names in the code and the settings files still say trap.
-141. **Going first: measured, not yet changed.** `setup.firstTurn` in `data/rules.json` has four switches, all off. 3,000 games each, computer players on normal, give or take 2 points:
+141. **Going first is softened: nobody attacks on turn 1, and every other player starts with 1 extra Battle card.** `setup.firstTurn` in `data/rules.json` has four switches; these two are on. On turn 1 the button reads "End turn" and says why. What was measured before choosing (15 Lab HP, 3,000 games each, computer players on normal, give or take 2 points):
 
     | Option | First player wins | Median turns |
     |---|---|---|
-    | As it is now | 58.6% | 11 |
+    | None (as it was) | 58.6% | 11 |
     | No attacks on turn 1 (`noAttack`) | 57.3% | 12 |
     | The other player starts with 1 more card (`othersExtraCards`) | 55.0% | 11 |
-    | Both of these | 53.3% | 11 |
+    | Both of these (chosen) | 53.3% | 11 |
     | New units wait a turn before attacking, all game (`newUnitsWait`) | 54.8% | 17 |
     | The other player starts with 1 Creation Unit (`othersExtraCreationUnits`) | 36.3% | 11 |
 
     The damage on turn 1 is small (0.6 Lab HP per game), so forbidding it is about fairness of feel; the extra card is what evens out the results. A free Creation Unit is far too strong.
+142. **Default Lab HP is 20** (was 15); 10 to 20 can still be chosen. Settings and line-ups saved while 15 was the default move to 20 once. Measured with 8,000 games: the median game goes from 12 turns to 13, the first player wins 53.1%, and every pairing of the starter decks stays within 60/40 (`CARD_CHANGES_V05.md`).

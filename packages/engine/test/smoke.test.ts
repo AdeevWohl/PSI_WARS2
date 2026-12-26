@@ -7,7 +7,8 @@ describe('smoke', () => {
     const { state, events } = newGame('smoke');
     expect(state.prompt).not.toBeNull();
     expect(events.find((e) => e.type === 'FirstPlayerChosen')).toBeTruthy();
-    for (const p of state.players) expect(p.hand.length).toBe(5);
+    // 5 cards each, and one more for whoever does not go first
+    for (const p of state.players) expect(p.hand.length).toBe(p.seat === state.turn.firstPlayer ? 5 : 6);
     const v = viewFor(state, 0);
     expect(v.players[1]!.hand).toBeNull();
   });

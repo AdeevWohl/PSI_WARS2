@@ -117,8 +117,8 @@ export function createGame(setup: GameSetup): { state: GameState; events: GameEv
   const first = contenders[0]!;
   s.turn.firstPlayer = first;
   s.turn.active = first;
-  emit(ctx, { type: 'FirstPlayerChosen', seat: first, name: player(s, first).name });
   const ft = s.rules.setup.firstTurn ?? {};
+  emit(ctx, { type: 'FirstPlayerChosen', seat: first, name: player(s, first).name, ...(ft.othersExtraCards ? { extraCards: ft.othersExtraCards } : {}), ...(ft.noAttack ? { noAttack: true } : {}) });
   for (const p of s.players) if (p.seat !== first) {
     for (let i = 0; i < (ft.othersExtraCards ?? 0); i++) drawBattleCard(ctx, p.seat);
     for (let i = 0; i < (ft.othersExtraCreationUnits ?? 0); i++) {
