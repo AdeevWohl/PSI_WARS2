@@ -280,14 +280,6 @@ export function pay(ctx: Ctx, seat: Seat, cost: Cost, p: Payment, forUid: string
       if (fort >= 0) {
         card(s, uid).depleted = true;
         fortified.push(uid);
-        // v0.4: Resource Fortification is one-use — discarded once it saves the CU.
-        const eq = card(s, uid).equipment;
-        if (eq) {
-          card(s, uid).equipment = null;
-          card(s, eq).attachedTo = null;
-          moveCard(ctx, eq, 'discard');
-          emit(ctx, { type: 'FortificationUsed', seat, uid: eq, cu: uid, cardId: card(s, eq).cardId });
-        }
       } else destroyed.push(uid);
     }
   }
@@ -343,7 +335,7 @@ export function addCosts(a: Cost, b: Cost): Cost {
   return out;
 }
 
-/** Pay with the exact Creation Units chosen (validated). A burned fortified CU is depleted instead, and its Fortification discarded. */
+/** Pay with the exact Creation Units chosen (validated). A burned fortified CU is depleted instead, every time. */
 function payPicked(ctx: Ctx, seat: Seat, pick: { deplete: string[]; burn: string[] }, forUid: string): string[] {
   const s = ctx.s;
   const fortified: string[] = [];
@@ -353,11 +345,6 @@ function payPicked(ctx: Ctx, seat: Seat, pick: { deplete: string[]; burn: string
     if (isFortified(s, u)) {
       card(s, u).depleted = true;
       fortified.push(u);
-      const eq = card(s, u).equipment!;
-      card(s, u).equipment = null;
-      card(s, eq).attachedTo = null;
-      moveCard(ctx, eq, 'discard');
-      emit(ctx, { type: 'FortificationUsed', seat, uid: eq, cu: u, cardId: card(s, eq).cardId });
     } else destroyed.push(u);
   }
   const ids = destroyed.map((u) => card(s, u).cardId);

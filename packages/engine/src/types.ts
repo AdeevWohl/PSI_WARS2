@@ -102,7 +102,7 @@ export interface RulesData {
     psionicLossDisorients?: boolean;
     /** Unit types instantly Disoriented with 0 in the ability against an opponent with >= 1 (B2). */
     zeroStrengthDisorients?: Partial<Record<'cyber' | 'psionic', string[]>>;
-    /** What a fight costs the winner; a tie destroys both (except with none). strength: the loser's Physical without dice. leftover: it keeps the difference between the totals. die: the loser's dice. none: nothing. */
+    /** What a fight costs the winner; a tie destroys both (except with none). leftover: it keeps the difference between the totals. strength: the loser's Physical without dice. die: the loser's dice. none: nothing. */
     battleDamage?: 'strength' | 'leftover' | 'die' | 'none';
   };
   instantWindows: Record<string, boolean | string>;

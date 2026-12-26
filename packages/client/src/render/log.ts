@@ -149,7 +149,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'ResourceFortified':
       return { text: `${who(e.seat)} fortified a Creation Unit.` };
     case 'CUFortified':
-      return { text: `${e.seat === viewer ? 'Your' : `${names(e.seat)}'s`} fortified Creation Unit is saved: spent for the turn, not destroyed. The Fortification is used up.`, kind: 'big' };
+      return { text: `${e.seat === viewer ? 'Your' : `${names(e.seat)}'s`} fortified Creation Unit is saved: only spent for the turn, not destroyed.`, kind: 'big' };
     case 'DeckEmpty':
       return full ? { text: `${who(e.seat)} could not draw: deck empty.` } : null;
     // ---- v0.4 ----
@@ -182,8 +182,6 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
       return { text: `${e.amount} damage to ${n.name(e.uid as string)} is prevented.` };
     case 'AbilityActivated':
       return { text: `${n.name(e.uid as string)} activates its ability.` };
-    case 'FortificationUsed':
-      return null; // CUFortified says it
     case 'ObliterateIgnored':
       return { text: `Vegian Cyber Shield ignores the Obliterate on ${n.name(e.uid as string)}'s Cyber die.` };
     case 'UnitLinked':

@@ -44,13 +44,13 @@ describe('battleOdds (exact enumeration)', () => {
 
   // Every possible roll, played by the engine itself (no re-rolls, as the odds assume)
   for (const [name, a, d, dice, battleDamage] of [
-    ['Psionic decides who is Disoriented', 'BU_PH', 'BU_TS', 4, 'strength'],
-    ['the winner keeps the difference', 'BU_PH', 'BU_TS', 4, 'leftover'],
+    ['Psionic decides who is Disoriented', 'BU_PH', 'BU_TS', 4, 'leftover'],
+    ['the winner takes the strength of the loser', 'BU_PH', 'BU_TS', 4, 'strength'],
     ['the winner takes the dice of the loser', 'BU_PH', 'BU_TS', 4, 'die'],
     ['no battle damage', 'BU_PH', 'BU_TS', 4, 'none'],
-    ['0 Psionic against a Psionic unit', 'BU_BB', 'BU_PH', 2, 'strength'],
-    ['0 Cyber against a Cyber unit', 'BU_SD', 'BU_SH', 2, 'strength'],
-    ['only Physical is fought: ties destroy both', 'BU_SD', 'BU_PH', 2, 'strength'],
+    ['0 Psionic against a Psionic unit', 'BU_BB', 'BU_PH', 2, 'leftover'],
+    ['0 Cyber against a Cyber unit', 'BU_SD', 'BU_SH', 2, 'leftover'],
+    ['only Physical is fought: ties destroy both', 'BU_SD', 'BU_PH', 2, 'leftover'],
   ] as const) {
     it(`matches the engine on every roll: ${name}`, () => {
       const sc = scenario({ at: 'battle', seats: [{ lab: [a] }, { lab: [d] }] });

@@ -2064,7 +2064,7 @@
      "params": {}
     }
    ],
-   "text": "Attach to a CU during Creation. When that CU would be destroyed to pay W, deplete it instead and discard this Fortification.",
+   "text": "Attach to a CU during Creation. Permanent: whenever that CU would be destroyed to pay W, deplete it instead.",
    "implementation": "v0.4: Static → FortifyResource",
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",

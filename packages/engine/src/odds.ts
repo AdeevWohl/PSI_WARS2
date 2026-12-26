@@ -44,7 +44,7 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
   const f = (die: Ability, side: number) => table[die][String(side)]!;
   const combat = rules.combat ?? {};
   const psionicDisorients = combat.psionicLossDisorients ?? true;
-  const damage = combat.battleDamage ?? 'strength';
+  const damage = combat.battleDamage ?? 'leftover';
   const zero = combat.zeroStrengthDisorients ?? { psionic: ['Creature', 'Cyborg'], cyber: ['Robot', 'Cyborg'] };
   const helpless = (side: SideStrength, ab: 'cyber' | 'psionic') => (side.types ?? []).some((t) => (zero[ab] ?? []).includes(t));
   const [zeroA, zeroD] = [att, def].map((s) => ({ cyber: helpless(s, 'cyber'), psionic: helpless(s, 'psionic') })) as [Record<'cyber' | 'psionic', boolean>, Record<'cyber' | 'psionic', boolean>];

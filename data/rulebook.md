@@ -81,7 +81,7 @@ Every turn has five phases, always in this order:
 
 **Two more kinds of cost light.** A **split light** in two colours ("pay one of these") means deplete one Creation Unit of *either* type, for example Bio-Acceleration or Material Animation; both colours count as the card's colours for the white light. A **grey ringed light** ("pay any") means deplete that many Creation Units of *any* type. Equipment Mechanic costs "pay any 1".
 
-**Resource Fortification.** A Resource card that goes to your hand when drawn. Play it free in your Creation phase onto one of your Creation Units (one per unit). When you pay a white (destroy) cost, a fortified unit is used first and is **depleted instead of destroyed**. That uses up the Fortification: it goes to your discard pile, and the Creation Unit stays yours without it. If the unit leaves play another way, the Fortification is discarded.
+**Resource Fortification.** A Resource card that goes to your hand when drawn. Play it free in your Creation phase onto one of your Creation Units (one per unit). When you pay a white (destroy) cost, a fortified unit is used first and is **depleted instead of destroyed**. The Fortification is permanent: it stays on the unit and works again every time. If the unit leaves play another way, the Fortification is discarded.
 
 **RULING A7-b:** when there is a choice of which Creation Units to destroy, you choose. The game suggests the payment that keeps your most flexible Creation Units, and you can always pick another.
 
@@ -128,11 +128,12 @@ The active player is the attacker. Steps, in order:
 - **b) Cyber battle.** Total = Cyber strength + surviving Cyber die. The lower total becomes **Disoriented**. Ties: nothing.
 - **c) Psionic battle.** The same with Psionic: the lower total is also **Disoriented**, and the higher total is the *Psionic win* (its abilities trigger).
 - **No strength to fight with.** A Creature or Cyborg (or a Stack with one) with **Psionic 0** against an opponent with Psionic 1 or more is instantly Disoriented, and the opponent wins the Psionic battle; no Psionic dice are rolled. The same for a Robot or Cyborg with **Cyber 0** against Cyber 1 or more. (Robot vs Creature battles are unaffected.) Strengths never go below 0.
-- **d) Physical battle.** For each surviving re-roll icon a player *may* re-roll their Physical die once (the attacker decides first, then the defender; the new result replaces the old). Physical Obliteration is checked after all re-rolls. Total = Physical strength + surviving Physical die + 1 for each surviving Cyber/Psionic side 5. Then:
-  - The higher total destroys the other side. **Equal totals destroy both.**
-  - The winner takes damage equal to the loser's Physical **without dice**: its strength in this fight, with Equipment, bonuses and any damage it already had. If that is as much as the winner's own Physical, the winner is destroyed too. *Example: a unit with 3 Physical beats one with 2 and has 1 left this turn. Against another 3, both are destroyed, whoever wins.*
-  - A Disoriented side destroys nothing and deals no damage: if it loses, wins or ties, the other side is unhurt. It can still be hurt or destroyed itself. If both are Disoriented, nothing happens.
-  - Dice decide who wins. They never add to the damage, and never heal.
+- **d) Physical battle.** For each surviving re-roll icon a player *may* re-roll their Physical die once (the attacker decides first, then the defender; the new result replaces the old). Physical Obliteration is checked after all re-rolls. Total = Physical strength + surviving Physical die + 1 for each surviving Cyber/Psionic side 5. Each side that is **not Disoriented** hits the other for its whole total. The other side's own total takes that hit first, and what is left is its Physical until the end of the turn, never more than it had before the fight. Nothing left: it is destroyed. So:
+  - The higher total destroys the other side, and keeps only the difference. *Example: 3 + 3 = 6 against 3 + 2 = 5. The second unit is destroyed, the first has 1 Physical left this turn.*
+  - **Equal totals destroy both.**
+  - A unit that is Disoriented but wins destroys nothing, and still keeps only the difference. *Example: it wins 7 against 5 with 3 Physical: both live, and it has 2 left this turn.*
+  - A Disoriented side deals nothing: if it wins or ties, the other side takes no damage. It can still be hurt or destroyed itself. If both are Disoriented, nothing happens.
+  - Dice never heal: a unit already down to 2 Physical that wins easily stays at 2.
 
   Destroyed units go to their owner's discard pile with their Equipment and stack partners. Then "on win" and "on destroy" abilities resolve.
 - **e) Unblocked attackers.** Each deals damage to the attacked player's Lab equal to its current Physical strength (base + Equipment + Stack + Commander + modifiers). No dice are rolled.
@@ -297,7 +298,7 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 **Limits and interactions:** Pure Robots ignore Psionic and pure Creatures ignore Cyber; keep original Robot-vs-Creature channel exception. For Stacks use combined strengths and eligible types. Physical always fights. Explicit effects may add a native channel from 0; a voluntary effect cannot reduce Physical below 1.
 
 ### Resource Fortification
-*Shared.* One-use only: when it substitutes depletion for destruction, discard Fortification.
+*Shared.* Permanent: it stays on its Creation Unit and substitutes depletion for destruction every time.
 
 **Limits and interactions:** May substitute for printed burn costs, including a cost paid by an effect. The fortified CU must be eligible and ready.
 

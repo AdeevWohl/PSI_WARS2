@@ -478,11 +478,11 @@ register('fight', (ctx, t) => {
 
 /**
  * What each side has left after the Physical battle: null = not hit, 0 = destroyed.
- * The lower total is destroyed, equal totals destroy both, and the winner takes damage equal to the loser's
- * Physical without dice, which can destroy it too. A Disoriented side does none of this to the other.
+ * A side that is not Disoriented hits for its whole Physical total (strength and dice). The other side's own
+ * total takes that hit first, so it is left with the difference, and never with more than it had: a tie leaves nothing.
  */
 function battleDamage(s: GameState, atk: Attack, r: Resolution, total: { att: number; def: number }, strength: { att: number; def: number }): { att: number | null; def: number | null } {
-  const mode = s.rules.combat?.battleDamage ?? 'strength';
+  const mode = s.rules.combat?.battleDamage ?? 'leftover';
   const after = (me: 'att' | 'def'): number | null => {
     const foe = me === 'att' ? 'def' : 'att';
     if (r.disoriented[foe]) return null;

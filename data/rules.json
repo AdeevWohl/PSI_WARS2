@@ -213,6 +213,6 @@
         "Cyborg"
       ]
     },
-    "battleDamage": "strength"
+    "battleDamage": "leftover"
   }
 }

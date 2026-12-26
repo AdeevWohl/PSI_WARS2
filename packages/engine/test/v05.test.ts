@@ -51,23 +51,22 @@ describe('Battle damage', () => {
     const sc = sc5({ at: 'battle', autoPassNoPlay: false, seats: [{ lab: ['BU_WR'] }, { lab: ['BU_CW'] }], dice, ...over });
     return { sc, a: sc.ids[0]!.lab[0]!, b: sc.ids[1]!.lab[0]! };
   };
-  it('the winner takes the Physical of the loser, whatever the dice said, and heals when the turn ends', () => {
-    // 0/1/3 against 0/1/1, equal minds
-    for (const roll of [2, 5]) {
-      const { sc, a, b } = pair([2, roll, 2, 2], { seats: [{ lab: ['BU_WR'] }, { lab: ['BU_TS'] }] });
-      const d = fought(sc);
-      expect(d.state.cards[b]!.zone).toBe('discard');
-      expect(at(d, a)).toMatchObject({ physical: 2, damage: 1 });
-      d.passUntil(['main']);
-      expect(at(d, a).physical).toBe(3);
-      expect(at(d, a).damage).toBeUndefined();
-    }
-  });
-  it('a winner that is no stronger than the loser falls with it', () => {
-    const { sc, a, b } = pair([2, 2, 2, 5]); // 3+2 against 3+4
+  it('the winner is left with the difference, and heals when the turn ends', () => {
+    const { sc, a, b } = pair([2, 2, 2, 4]); // 3+2 against 3+3
     const d = fought(sc);
-    expect(d.last('BattleResolved')!.winners.physical).toBe('def');
-    expect([a, b].map((u) => d.state.cards[u]!.zone)).toEqual(['discard', 'discard']);
+    expect(d.state.cards[a]!.zone).toBe('discard');
+    expect(at(d, b)).toMatchObject({ physical: 1, damage: 2 });
+    d.passUntil(['main']);
+    expect(at(d, b).physical).toBe(3);
+    expect(at(d, b).damage).toBeUndefined();
+  });
+  it('a Disoriented unit that wins on Physical lives, with the difference, and so does its enemy', () => {
+    const { sc, a, b } = pair([2, 5, 4, 2]); // mind 3 against 5; body 3+4 against 3+2
+    const d = fought(sc);
+    expect(d.last('BattleResolved')!.att.disoriented).toBe(true);
+    expect(at(d, a)).toMatchObject({ physical: 2, damage: 1 });
+    expect(at(d, b)).toMatchObject({ physical: 4 }); // unhurt, and both lived: Harden
+    expect(d.ofType('UnitDestroyed')).toHaveLength(0);
   });
   it('equal totals destroy both', () => {
     const { sc, a, b } = pair([2, 2, 2, 2]);
@@ -84,29 +83,27 @@ describe('Battle damage', () => {
     }
   });
   it('dice never heal: a hurt unit that wins easily keeps the damage it had', () => {
-    // It wins the mind battle too (5 against 3), so its enemy deals nothing; 2 + 4 on Physical is still 2 afterwards
-    const { sc, a } = pair([4, 5, 2, 2]);
-    sc.state.cards[a]!.tempMods.physical = -1;
-    sc.state.cards[a]!.damage = 1;
+    const { sc, b } = pair([], { seats: [{ lab: ['BU_JPA'] }, { lab: ['BU_CW'] }], dice: [2, 1, 2, 5] });
+    sc.state.cards[b]!.tempMods.physical = -1;
+    sc.state.cards[b]!.damage = 1;
     const d = fought(sc);
-    expect(d.last('BattleResolved')!.att.physical.total).toBe(6);
-    expect(at(d, a)).toMatchObject({ physical: 2, damage: 1 });
+    expect(at(d, b)).toMatchObject({ physical: 2, damage: 1 });
     expect(d.ofType('UnitDamaged')).toHaveLength(0);
   });
   it('a Stack spreads the damage over its cards, strongest first', () => {
-    // Patchwork Initiate 1/1/1 with Chitin Weaver 0/1/3 blocks Loquidor Stalker 1/0/3: equal on Cyber, 3 damage
-    const sc = sc5({ at: 'battle', autoPassNoPlay: false, seats: [{ lab: ['BU_LQ'] }, { lab: ['BU_CW', 'BU_PI2'] }], dice: [2, 1, 2, 4] });
+    // Patchwork Initiate 1/1/1 with Chitin Weaver 0/1/3 blocks Tricapia Guardian 3/0/4
+    const sc = sc5({ at: 'battle', autoPassNoPlay: false, seats: [{ lab: ['BU_TG'] }, { lab: ['BU_CW', 'BU_PI2'] }], dice: [2, 1, 2, 4] });
     const [cw, pi] = sc.ids[1]!.lab as [string, string];
     sc.state.cards[cw]!.stackPartner = pi;
     sc.state.cards[pi]!.stackPartner = cw;
     const d = fought(sc);
     const hurt = d.ofType('UnitDamaged');
     expect(hurt[0]!.uid).toBe(cw);
-    expect(hurt.reduce((n, e) => n + Number(e.amount), 0)).toBe(3);
-    expect(d.state.cards[pi]!.zone).toBe('lab');
+    const br = d.last('BattleResolved')!;
+    expect(at(d, cw).physical + at(d, pi).physical).toBe(br.def.physical.total - br.att.physical.total);
   });
   it('a Power can finish off the wounded winner before it heals', () => {
-    const { sc, a } = pair([4, 4, 3, 2], { seats: [{ lab: ['BU_WR'] }, { lab: ['BU_PH'], hand: ['PW_BP'], cus: { G: 2, B: 2, R: 2 } }] });
+    const { sc, a } = pair([2, 4, 2, 2], { seats: [{ lab: ['BU_WR'] }, { lab: ['BU_CW'], hand: ['PW_BP'], cus: { G: 2, B: 2, R: 2 } }] });
     const d = fought(sc);
     while (d.prompt!.seat !== 1) d.do({ type: 'Pass' });
     expect(at(d, a).physical).toBe(1);
@@ -125,13 +122,13 @@ describe('Battle damage', () => {
       const d = fought(sc);
       return { d, wr };
     };
-    const { d, wr } = wound(0); // it takes the 1 Physical of the Sprinter
-    expect(d.last('UnitDamaged')).toMatchObject({ uid: wr, amount: 1, festers: true });
+    const { d, wr } = wound(0); // 1+3 against 3+2: 1 left
+    expect(d.last('UnitDamaged')).toMatchObject({ uid: wr, amount: 2, festers: true });
     d.passUntil(['main']);
-    expect(at(d, wr)).toMatchObject({ physical: 2, damage: 1, wound: 1 });
-    const more = wound(1); // 4 for the turn, 3 left: the loan goes, the wound stays
+    expect(at(d, wr)).toMatchObject({ physical: 1, damage: 2, wound: 2 });
+    const more = wound(1); // 4 for the turn, 2 left: healed of the loan, still down 2
     more.d.passUntil(['main']);
-    expect(at(more.d, more.wr)).toMatchObject({ physical: 2, damage: 1, wound: 1 });
+    expect(at(more.d, more.wr)).toMatchObject({ physical: 1, damage: 2, wound: 2 });
     const lent = wound(0);
     lent.d.state.cards[lent.wr]!.wound = 5;
     lent.d.passUntil(['main']);

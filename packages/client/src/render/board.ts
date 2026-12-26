@@ -139,8 +139,9 @@ export class Board {
     };
   }
 
-  cuGroupEl(seat: Seat, type: CUType): HTMLElement | null {
-    return this.areas.get(seat)?.cus.querySelector(`.cu-${type}`) ?? null;
+  /** The pile of a type; `fort`: the one in the gold frame. */
+  cuGroupEl(seat: Seat, type: CUType, fort = false): HTMLElement | null {
+    return this.areas.get(seat)?.cus.querySelector(`.cu-${type}${fort ? '.fortified' : ''}`) ?? null;
   }
 
   setHp(seat: Seat, hp: number): void {
@@ -268,7 +269,7 @@ export class Board {
         const uids = p.cus.filter((u) => v.defs[v.cards[u]!.cardId]?.cuType === t && !!v.cards[u]!.equipment === fort);
         if (uids.length === 0) continue;
         const ready = uids.filter((u) => !v.cards[u]!.depleted).length;
-        const label = `${fort ? 'Fortified ' : ''}${CU_NAMES[t]}: ${uids.length} (${ready} ready)${fort ? ' — the next time it would be burned it is only depleted, and the Fortification is used up' : ''}`;
+        const label = `${fort ? 'Fortified ' : ''}${CU_NAMES[t]}: ${uids.length} (${ready} ready)${fort ? ' — burning it only depletes it, every time' : ''}`;
         groups.push(
           h(
             'div',

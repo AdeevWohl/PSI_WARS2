@@ -17,7 +17,7 @@ const CUTS = new Set([
   'UnitDestroyed', 'UnitTrapped', 'CardReturnedToHand', 'CardRemoved', 'CardPlayed', 'StackResolved', 'CardDiscarded', 'CardMilled',
   'Disoriented', 'UnitDamaged', 'XRolled', 'StatModified', 'LabDamaged', 'PlayerEliminated', 'PhaseChanged', 'StepChanged', 'TurnStarted',
   'Restricted', 'UnitsDisabled', 'UnitDepleted', 'EquipmentAttached',
-  'CUEntered', 'CUDepleted', 'CUFortified', 'CUDestroyed', 'Replenished', 'ResourceFortified', 'FortificationUsed',
+  'CUEntered', 'CUDepleted', 'CUFortified', 'CUDestroyed', 'Replenished', 'ResourceFortified',
   'CardDrawn', 'CardSearched', 'CardsRevealed', 'HandLooked', 'EquipmentMoved', 'EquipmentDiscarded', 'UnitRevived',
   'ProtocolSet', 'Stacked', 'Unstacked', 'UnitJammed', 'RestrictionEnded', 'HatchCracked', 'Faded',
 ]);
@@ -226,10 +226,6 @@ export class Reel {
           break;
         case 'ResourceFortified':
           set(e.cu, { equipment: null });
-          break;
-        case 'FortificationUsed':
-          set(e.cu, { equipment: uid });
-          if (uid) held.add(uid);
           break;
         case 'CardsRevealed':
         case 'HandLooked': {
