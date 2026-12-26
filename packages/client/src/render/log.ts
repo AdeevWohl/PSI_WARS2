@@ -157,9 +157,15 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
       if (e.kind === 'mutation' || e.kind === 'feast') {
         const name = n.name(e.uid as string);
         const cause = String(e.label ?? '').split(':')[0]!; // another card made it grow: say which
-        return { text: `${name} ${e.kind === 'feast' ? 'feasts' : 'mutates'}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} permanent ${String(e.stat).replace(/^./, (c) => c.toUpperCase())}${cause && cause !== name ? ` (${cause})` : ''}.` };
+        const word = String(e.label ?? '').split(': ').pop()!;
+        const did = e.kind === 'feast' ? 'feasts' : ({ Awaken: 'awakens', Harden: 'hardens', Hatch: 'hatches', Inherit: 'inherits' } as Record<string, string>)[word] ?? 'mutates';
+        return { text: `${name} ${did}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} permanent ${String(e.stat).replace(/^./, (c) => c.toUpperCase())}${cause && cause !== name ? ` (${cause})` : ''}.` };
       }
       return { text: `${n.name(e.uid as string)}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} ${e.stat}${e.kind === 'reanimated' ? ' (Reanimated, permanent)' : e.kind === 'permanent' ? ' (permanent)' : e.kind === 'stack' ? ' (until the Stack separates)' : ' (this turn)'} — ${e.label}.` };
+    case 'HatchCracked':
+      return e.left ? { text: `${n.name(e.uid as string)}'s shell cracks: ${e.left} more blocked ${e.left === 1 ? 'battle' : 'battles'} to survive.` } : null; // the strength it gains says it hatched
+    case 'Faded':
+      return { text: `${n.name(e.uid as string)} fades: units with Physical ${e.fade} or less can't block it.` };
     case 'LockOn':
       return { text: `${n.name(e.uid as string)} uses Lock-On: ${n.name(e.target as string)}'s ${e.die === 'physical' ? 'Physical die is fixed on face 1 (+1)' : `ability roll is set to face ${e.side}`}.` };
     case 'Calibrated':

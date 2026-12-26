@@ -19,7 +19,7 @@ const CUTS = new Set([
   'Restricted', 'UnitsDisabled', 'UnitDepleted', 'EquipmentAttached',
   'CUEntered', 'CUDepleted', 'CUFortified', 'CUDestroyed', 'Replenished', 'ResourceFortified', 'FortificationUsed',
   'CardDrawn', 'CardSearched', 'CardsRevealed', 'HandLooked', 'EquipmentMoved', 'EquipmentDiscarded', 'UnitRevived',
-  'ProtocolSet', 'Stacked', 'Unstacked', 'UnitJammed', 'RestrictionEnded',
+  'ProtocolSet', 'Stacked', 'Unstacked', 'UnitJammed', 'RestrictionEnded', 'HatchCracked', 'Faded',
 ]);
 /** What happens is seen first, and only then is it gone from the table. */
 export const SEEN_FIRST = new Set(['UnitDestroyed', 'CUDestroyed']);
@@ -326,7 +326,7 @@ export class Reel {
     const fighting = new Set((battle?.attacks ?? []).flatMap((a) => [...a.units, ...a.blockers]));
     for (const u of new Set([...fighting, ...Object.keys(final.unitStats)])) {
       const was = prev.unitStats[u];
-      const later = (e: Ev) => (e.type === 'UnitDamaged' || e.type === 'XRolled' || e.type === 'StatModified') && e.uid === u;
+      const later = (e: Ev) => (e.type === 'UnitDamaged' || e.type === 'XRolled' || e.type === 'StatModified' || e.type === 'HatchCracked' || e.type === 'Faded') && e.uid === u;
       const waits = ev.some((e, k) => k > i && later(e)) || (fighting.has(u) && this.ended < Infinity && !past(later));
       // A fighter that dies later in this batch, or whose battle has not ended yet, is replayed from its old strengths too.
       // So is one still to fight, and any strength changed before the Power it belongs to resolves or the turn that lends it ends.
@@ -346,6 +346,8 @@ export class Reel {
             if (typeof st.physical === 'number') st.damage = (st.damage ?? 0) + Math.max(0, st.physical - Number(e.physicalAfter));
             st.physical = Number(e.physicalAfter);
           }
+          if (e.type === 'HatchCracked' && e.uid === u) st.hatch = { of: Number(e.of), left: Number(e.left) };
+          if (e.type === 'Faded' && e.uid === u) st.fade = Number(e.fade);
           if (e.type === 'StatModified' && e.uid === u) {
             const ab = e.stat as 'cyber';
             const v = st[ab];

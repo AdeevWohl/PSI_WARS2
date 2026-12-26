@@ -6,20 +6,20 @@ Strengths are written Cyber/Psionic/Physical. Costs: G Digital Splicing, B Neuro
 
 Goal: no starter deck beats another more than 60/40. Real counters should come from decks built for it, not from the base archetypes.
 
-Win rate of the first deck, computer players on normal (about 700 games per pairing in rounds 1 and 2, 400 to 1,100 in round 3, so give or take 2 points). In round 3 the computer also plans wide attacks better, so its column is not measured with quite the same player. The last column is with 20 Lab HP, no attacks on turn 1 and an extra card for the player who goes second (800 games per pairing, 3,800 for Control against Mixed; give or take 3 points):
+Win rate of the first deck, computer players on normal (about 700 games per pairing in rounds 1 and 2, 400 to 1,100 in round 3, so give or take 2 points). In round 3 the computer also plans wide attacks better, so its column is not measured with quite the same player. The fifth column is with 20 Lab HP, no attacks on turn 1 and an extra card for the player who goes second (800 games per pairing, 3,800 for Control against Mixed; give or take 3 points). The last column adds the new mutation keywords and one card swapped in Mixed (800 games per pairing, 3,000 for Control against Industrial):
 
-| Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP |
-|---|---|---|---|---|
-| Control against Industrial | 67% | 54% | 52% | 56% |
-| Control against Swarm | 27% | 45% | 42% | 44% |
-| Control against Evolution | 45% | 59% | 54% | 53% |
-| Control against Mixed | 62% | 57% | 59% | 60% |
-| Industrial against Swarm | 47% | 54% | 47% | 51% |
-| Industrial against Evolution | 57% | 50% | 51% | 48% |
-| Industrial against Mixed | 50% | 54% | 54% | 55% |
-| Swarm against Evolution | 31% | 47% | 51% | 47% |
-| Swarm against Mixed | 39% | 48% | 55% | 52% |
-| Evolution against Mixed | 53% | 47% | 48% | 47% |
+| Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP | New mutations |
+|---|---|---|---|---|---|
+| Control against Industrial | 67% | 54% | 52% | 56% | 57% |
+| Control against Swarm | 27% | 45% | 42% | 44% | 45% |
+| Control against Evolution | 45% | 59% | 54% | 53% | 58% |
+| Control against Mixed | 62% | 57% | 59% | 60% | 54% |
+| Industrial against Swarm | 47% | 54% | 47% | 51% | 52% |
+| Industrial against Evolution | 57% | 50% | 51% | 48% | 49% |
+| Industrial against Mixed | 50% | 54% | 54% | 55% | 46% |
+| Swarm against Evolution | 31% | 47% | 51% | 47% | 46% |
+| Swarm against Mixed | 39% | 48% | 55% | 52% | 44% |
+| Evolution against Mixed | 53% | 47% | 48% | 47% | 46% |
 
 - Going first wins about 53% (59% before the first-turn rules).
 - These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
@@ -52,7 +52,29 @@ Robot Control plays a third Countermeasure Array instead of its second Signal Ja
 
 The computer players now count these bonuses when they choose attackers. Before this they did not, which hid how strong Creature Swarm was: planning alone was worth about 8 points of win rate, with the old cards.
 
+## Round 4: every mutation has its own word
+
+"Whenever it survives" was one trigger for everything, and a few Creatures ran away with it (+5 and more). Now each Creature grows in the way its story suggests, and most of the ways slow themselves down.
+
+| Word | When | Gain | Card |
+|---|---|---|---|
+| Awaken | It was Disoriented and survived | +1 Psionic | Morphic Adept |
+| Harden | Neither side was destroyed | +1 Physical | Chitin Weaver |
+| Hatch 2 | It has survived 2 blocked battles | +2 Psionic and +2 Physical, once | Psi Hatchling (was +1/+1 after one battle) |
+| Inherit | It is destroyed | Another Creature gets its growth | Chitin Weaver, Marrow Parasite |
+| Fade | It attacked, was blocked and survived | Units with Physical 1 or less, then 2, then 3, can't block it | Shadow Assassin |
+
+- Awaken slows itself: more Psionic means it is Disoriented less often. It does almost nothing against Robots, which have no Psionic.
+- Harden slows itself: more Physical means somebody usually dies. It works against Robots.
+- Fade slows itself: what cannot be blocked stops learning. It reached 3 in about 1 game out of 100. At Fade 3 only the two Robot decks have a unit that stops it alone; the others need a Stack, Equipment, growth or a Power.
+- Morphic Adept can give up its own Psionic before the dice to win with its body. If that leaves it Disoriented and alive, it awakens.
+- No strengths or costs changed. Mixed Integration plays a second Scrap Hulk instead of Emergency Separation, which the computer used in 1 game out of 100: without that, Control beat it 63% of the time.
+
+How often, per copy played (computer players on normal, Evolution against the other four decks): Harden 0.8, Awaken 0.5, hatched 0.25, Fade 0.4, Inherit 0.08.
+
 ## Mutate and Feast (keywords)
+
+*Round 4 replaced the word Mutate on Psi Hatchling and Chitin Weaver.*
 
 - **Mutate**: after this unit survives a blocked battle, it gets the effect that follows. Winning is not needed.
 - **Feast**: when this unit or its Stack destroys an enemy unit in a blocked battle, it gets the effect that follows.

@@ -9,7 +9,7 @@
   "BU_SD": 2,
   "BU_PH": 2,
   "BU_BB": 1,
-  "BU_SH": 1,
+  "BU_SH": 2,
   "BU_SA2": 2,
   "BU_NI": 2,
   "BU_AS": 2,
@@ -17,7 +17,6 @@
   "BU_CE": 2,
   "PW_C": 2,
   "EQ_IP": 2,
-  "PW_ES": 1,
   "EQ_SH": 1,
   "PW_FE": 1,
   "TR_GSF": 1

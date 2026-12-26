@@ -91,13 +91,13 @@ describe('v0.4 Calibrate and Lock-On', () => {
 });
 
 describe('v0.4 Mutate and Feast', () => {
-  it('Chitin Weaver mutates after surviving a blocked battle it lost on Psionic, and keeps it after Cleanup', () => {
-    // Chitin 0/2/2 attacks Jingwa 0/3/1 with +1 on the Physical die for Jingwa: Jingwa wins Psionic, Physical ties.
+  it('Chitin Weaver hardens when neither side is destroyed, and keeps it after Cleanup', () => {
+    // Chitin Weaver 0/1/2 attacks Third I 1/3/2 with equal dice: it loses Psionic, Physical ties.
     const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_CW'] }, { lab: ['BU_TI'] }], dice: [1, 1, 1, 1] });
     const d = blocked(sc);
     const cw = sc.ids[0]!.lab[0]!;
     d.passUntil(['main']);
-    expect(d.state.cards[cw]!.permMods).toMatchObject({ psionic: 1 });
+    expect(d.state.cards[cw]!.permMods).toMatchObject({ psionic: 0, physical: 1 });
     expect(d.state.cards[cw]!.modLog!.some((m) => m.kind === 'mutation')).toBe(true);
   });
 
@@ -120,10 +120,10 @@ describe('v0.4 Mutate and Feast', () => {
     if (!tie.ofType('UnitDestroyed').length) expect(tie.ofType('StatModified')).toHaveLength(0);
   });
 
-  it('every card that says Mutate or Feast lists the keyword, and none still says Mutation', () => {
+  it('every card that says a growth keyword lists it, and none still says Mutation', () => {
     for (const c of Object.values(defsV04)) {
       expect(c.text ?? '', c.id).not.toMatch(/Mutation/);
-      for (const k of ['Mutate', 'Feast']) if ((c.text ?? '').includes(`${k}`)) expect(c.keywords ?? [], `${c.id} ${k}`).toContain(k);
+      for (const k of ['Mutate', 'Awaken', 'Harden', 'Hatch', 'Inherit', 'Fade', 'Feast']) if ((c.text ?? '').includes(`${k}`)) expect(c.keywords ?? [], `${c.id} ${k}`).toContain(k);
     }
   });
 });

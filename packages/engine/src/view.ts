@@ -1,4 +1,5 @@
 import { ABILITIES, PROTOCOL_VERSION, type GameEvent, type Seat } from '@psi-wars/shared';
+import { fadeOf, hatchOf } from './mods';
 import { baseValue, isX, unitStrength, equipmentBonus } from './stats';
 import { staticBonus } from './mods';
 import type { BattleState, CardDef, CardInstance, GameConfig, GameResult, GameState, PromptKind, StackItem, TurnEffect } from './types';
@@ -68,6 +69,10 @@ export interface UnitStats {
   temp?: Partial<Record<'cyber' | 'psionic' | 'physical', number>>;
   /** Damage taken this turn, already taken off `physical` and not counted in `temp`. */
   damage?: number;
+  /** Hatch N: battles it must survive, and how many of them are left. */
+  hatch?: { of: number; left: number };
+  /** Fade: fighters with this much Physical or less cannot block it. */
+  fade?: number;
 }
 
 export function unitStatsFor(s: GameState): Record<string, UnitStats> {
@@ -93,6 +98,10 @@ export function unitStatsFor(s: GameState): Record<string, UnitStats> {
           if (now + hurt !== lasting) (st.temp ??= {})[ab] = now + hurt - lasting;
         }
       }
+      const egg = hatchOf(s, uid);
+      if (egg) st.hatch = egg;
+      const fade = fadeOf(s.cards[uid]!);
+      if (fade) st.fade = fade;
       out[uid] = st;
     }
   }

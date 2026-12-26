@@ -217,12 +217,20 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 **Limits and interactions:** Lock-On only on an unit under enemy control-owned special roll in the same blocked battle. Reanimated X may become zero. No normal Cyber/Psionic die if its resolved stat is 0.
 
 ### Mutate
-*Creature signature.* **Mutate:** after this unit survives a blocked battle, it gets the effect written after the word. It only has to survive; it does not have to win. Attacking without being blocked does not count. A strength gained this way is permanent: it lasts while the unit stays in play. A few cards make a Creature mutate without the battle (Forced Evolution).
+*Creature signature.* To mutate is to gain strength for good: it lasts while the unit stays in play. Creatures mutate in different ways, and each has its own word. Attacking without being blocked never counts. A few cards make a Creature mutate directly (Forced Evolution, Siana Commander).
+
+- **Awaken:** when this unit is Disoriented in a blocked battle and survives, it gains +1 permanent Psionic.
+- **Harden:** when neither side is destroyed in a blocked battle, this unit gains +1 permanent Physical.
+- **Hatch N:** after this unit has survived N blocked battles, it gets the effect written after the number, once. Eggs on the card show N, and break open one by one.
+- **Inherit:** when this unit is destroyed, choose another Creature under your control. It gets all the permanent strength this unit gained from mutating and feasting. Reanimated bonuses, Equipment and damage do not pass on.
+
+### Fade
+*Creature signature.* **Fade:** each time this unit attacks, is blocked and survives, its Fade goes up by 1, to 3 at most. A unit whose Physical is equal to its Fade or less cannot block it. A Stack counts its Physical together. Blocking with this unit does not raise its Fade, and leaving play resets it.
 
 ### Feast
 *Creature and Cyborg signature.* **Feast:** when this unit, or the Stack it is in, destroys an enemy unit in a blocked battle, it gets the effect written after the word. Surviving is not enough. If a whole Stack was destroyed, choose one of its members. Carrion Foundress feasts by creating a Creature from hand: its printed total cost may not be higher than the destroyed unit's; its depletion costs are waived and its printed burn costs are paid.
 
-**Limits and interactions:** One unit can both survive and destroy, so a Stack can mutate and feast in the same battle. Total cost = all printed required Creation Units (a burn counts as 1); Equipment and permanent modifiers never add to it. Apex Aberration counts Creatures that have grown from either word.
+**Limits and interactions:** One unit can both survive and destroy, so a Stack can mutate and feast in the same battle. Total cost = all printed required Creation Units (a burn counts as 1); Equipment and permanent modifiers never add to it. Apex Aberration counts Creatures that have mutated in any way or feasted. Fade is not a mutation.
 
 ### Reading a unit's strength
 - **Damage** is the only thing shown in red: the Physical box empties like a health bar and a red burst shows how much was taken, for example "−2". It heals at the end of the turn.

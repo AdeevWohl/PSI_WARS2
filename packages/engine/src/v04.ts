@@ -14,7 +14,7 @@ import { numericValue, rollSide } from './dice';
 import { damageUnit } from './damage';
 import { EFFECTS, removeFromBattle, type EffectImpl, type EffectTask } from './effects';
 import {
-  addMod, addRestriction, canUseAbilities, effectOf, hasEffect, hooks, isJammed, isRestricted, markUsed, permanentStrength, removeRestrictions, selectable, usedThisTurn,
+  addMod, addRestriction, canUseAbilities, effectOf, FADE_MAX, fadeOf, hasEffect, hatchOf, hooks, isJammed, isRestricted, markUsed, permanentStrength, removeRestrictions, selectable, usedThisTurn,
 } from './mods';
 import { addCosts, autoPayment, burnOnly, canAfford, eligibleDestroyTypes, pay, totalCost } from './payment';
 import { shuffleInPlace } from './rng';
@@ -722,12 +722,22 @@ export function afterEngagement(ctx: Ctx, t: Task): Task[] {
     const survivors = mine.filter((u) => s.cards[u]?.zone === 'lab');
     for (const u of survivors) {
       if (b) (b.survivors ??= {})[u] = lostPsi || !!b.survivors?.[u];
-      // Chitin Weaver hardens where it was hurt.
-      if (hasEffect(s, u, 'MutateOnPsiLoss')) addMod(ctx, u, lostPsi ? 'psionic' : 'physical', 1, 'mutation', u, `${name(s, u)}: Mutate`);
-      // Psi Hatchling hatches once.
-      if (hasEffect(s, u, 'Hatch') && !card(s, u).flags?.hatched) {
-        (card(s, u).flags ??= {}).hatched = true;
-        for (const ab of ['psionic', 'physical'] as const) addMod(ctx, u, ab, 1, 'mutation', u, `${name(s, u)}: Mutate`);
+      // Awaken: a mind that was broken into and lived comes back stronger.
+      if (hasEffect(s, u, 'Awaken') && card(s, u).disoriented) addMod(ctx, u, 'psionic', 1, 'mutation', u, `${name(s, u)}: Awaken`);
+      // Harden: neither side could destroy the other.
+      if (hasEffect(s, u, 'Harden') && !killed && survivors.length === mine.length) addMod(ctx, u, 'physical', 1, 'mutation', u, `${name(s, u)}: Harden`);
+      // Fade: every block it walks away from teaches it to slip past small units.
+      if (side === 'att' && hasEffect(s, u, 'Fade') && fadeOf(card(s, u)) < FADE_MAX) {
+        const f = (card(s, u).flags ??= {});
+        f.fade = Number(f.fade ?? 0) + 1;
+        emit(ctx, { type: 'Faded', uid: u, cardId: card(s, u).cardId, seat: card(s, u).owner, fade: f.fade });
+      }
+      // Hatch N: every survived battle cracks the shell; the last one opens it, once.
+      const egg = hatchOf(s, u);
+      if (egg?.left) {
+        (card(s, u).flags ??= {}).hatch = egg.of - egg.left + 1;
+        emit(ctx, { type: 'HatchCracked', uid: u, cardId: card(s, u).cardId, seat: card(s, u).owner, left: egg.left - 1, of: egg.of });
+        if (egg.left === 1) for (const ab of ['psionic', 'physical'] as const) addMod(ctx, u, ab, Number(effectOf(s, u, 'Hatch')!.params[ab] ?? 0), 'mutation', u, `${name(s, u)}: Hatch`);
       }
       // Neural Interface: a won battle of minds draws a card.
       if (hasEffect(s, u, 'DrawOnMindWin') && (t.winners.psionic === side || t.winners.cyber === side) && !usedThisTurn(s, `mind:${u}`)) {
@@ -888,6 +898,12 @@ hooks.destroyed = (ctx, uid, cause) => {
   }
   const tasks: Task[] = [];
   if (hasEffect(s, uid, 'LarvaBurst')) tasks.push({ k: 'larva', seat, source: uid });
+  // Inherit: whatever it grew from Mutate and Feast passes to another Creature.
+  if (hasEffect(s, uid, 'Inherit')) {
+    const gains = { psionic: 0, physical: 0, cyber: 0 };
+    for (const m of c.modLog ?? []) if (m.kind === 'mutation' || m.kind === 'feast') gains[m.stat] += m.amount;
+    if (Object.values(gains).some((n) => n > 0)) tasks.push({ k: 'inherit', seat, source: uid, gains });
+  }
   // Carrion Sprinter smells every Creature that dies in battle, on either side.
   if (d.unitType === 'Creature' && s.phase === 'battle') {
     for (const pl of s.players) for (const w of pl.lab) {
@@ -942,6 +958,21 @@ register('larva', (ctx, t) => {
   }
   const pick = ans && opts.includes(ans) ? ans : opts[0]!;
   addMod(ctx, pick, 'physical', 1, 'temp', t.source, 'Spore Larva');
+});
+
+register('inherit', (ctx, t) => {
+  const s = ctx.s;
+  const opts = player(s, t.seat).lab.filter((u) => u !== t.source && defOf(s, u).unitType === 'Creature' && selectable(s, u));
+  if (!opts.length) return;
+  const gains = (['physical', 'psionic', 'cyber'] as const).filter((ab) => t.gains[ab] > 0);
+  const ans = answerOf(t);
+  if (ans === undefined && opts.length > 1) {
+    const what = gains.map((ab) => `+${t.gains[ab]} permanent ${ab[0]!.toUpperCase()}${ab.slice(1)}`).join(' and ');
+    return decide(ctx, t.seat, `${name(s, t.source)}: Inherit`, `Choose another Creature under your control: it gets ${what}.`,
+      opts.map((u) => ({ token: u, label: name(s, u), score: inEngagementValue(s, u) + permanentStrength(s, u, 'physical') + permanentStrength(s, u, 'psionic') / 2 })), t);
+  }
+  const pick = ans && opts.includes(ans) ? ans : opts[0]!;
+  for (const ab of gains) addMod(ctx, pick, ab, t.gains[ab], 'mutation', t.source, `${name(s, t.source)}: Inherit`);
 });
 
 register('membrane', (ctx, t) => {

@@ -104,8 +104,10 @@ export function pipEl(p: Pip): HTMLElement {
   return h('div', { class: `lf-pip${p.burn ? ' burn' : ''}`, title, 'aria-label': title }, many ? h('span', { class: 'lf-n' }, String(p.n)) : null, Array.from({ length: many ? 1 : p.n }, () => symbolEl(p.types, p.burn)));
 }
 
-const KEYWORDS = ['Lock-On', 'Calibrate', 'Protocol', 'Mutate', 'Feast', 'Cannibalize', 'Reanimated', 'Relocate', 'Reactive', 'Creation Power', 'Assault', 'Guard', 'Precision', 'Scan', 'Stacked', 'Stack', 'Contain', 'Disoriented', 'Obliterate', 'Psionic X', 'Cyber X'];
-const KW_RE = new RegExp(`(${KEYWORDS.map((k) => k.replace(/[-]/g, '\\-')).join('|')})`, 'g');
+const KEYWORDS = ['Lock-On', 'Calibrate', 'Protocol', 'Mutate', 'Awaken', 'Harden', 'Inherit', 'Fade', 'Feast', 'Cannibalize', 'Reanimated', 'Relocate', 'Reactive', 'Creation Power', 'Assault', 'Guard', 'Precision', 'Scan', 'Stacked', 'Stack', 'Contain', 'Disoriented', 'Obliterate', 'Psionic X', 'Cyber X'];
+const KW = `${KEYWORDS.map((k) => k.replace(/[-]/g, '\\-')).join('|')}|Hatch \\d+`;
+const KW_RE = new RegExp(`(${KW})`, 'g');
+const IS_KW = new RegExp(`^(?:${KW})$`);
 
 /** Rules text with keywords in bold and costs as symbols (text nodes only — no HTML injection). */
 export function richText(text: string): Node[] {
@@ -117,7 +119,7 @@ export function richText(text: string): Node[] {
       continue;
     }
     if (!part) continue;
-    out.push(KEYWORDS.includes(part) ? h('b', null, part) : document.createTextNode(part));
+    out.push(IS_KW.test(part) ? h('b', null, part) : document.createTextNode(part));
   }
   return out;
 }
@@ -240,6 +242,9 @@ export function liveFace(def: CardDef, size: ArtSize): HTMLElement {
     artWin.classList.add('lf-noart');
     artWin.appendChild(def.cuType ? h('div', { class: `proc-cu l-${def.cuType}` }) : h('div', { class: 'proc-emblem' }, EMBLEM[def.unitType ?? def.cardType] ?? '◆'));
   }
+  const egg = Number(def.effects?.find((e) => e.effect === 'Hatch')?.params?.count ?? 0);
+  if (egg) artWin.appendChild(h('div', { class: 'lf-hatch' }));
+  if (def.effects?.some((e) => e.effect === 'Fade')) artWin.appendChild(h('div', { class: 'lf-fade' }));
   const pips = costPips(def.cost);
   const stats = def.stats && def.cardType === 'BattleUnit'
     ? h('div', { class: `lf-stats n${boxesFor(def).length}` }, boxesFor(def).map((a) => h('div', { class: `lf-box b-${a}`, 'data-ab': a, title: ABILITY_NAME[a] }, String(def.stats![a]))))
@@ -283,6 +288,7 @@ export function createCardEl(uid: string | null, def: CardDef | null, opts: Card
   if (def) {
     el.dataset.cardId = def.id;
     front.appendChild(liveFace(def, size));
+    updateMarks(front, def);
   } else {
     el.classList.add('face-down');
   }
@@ -304,8 +310,51 @@ export function describe(def: CardDef): string {
 
 const statText = (v: StatValue | number) => String(v);
 
+const SHELL = 'M20 2C31 2 38 20 38 31 38 42 30 50 20 50S2 42 2 31C2 20 9 2 20 2Z';
+/** One egg: whole while that battle is still to come, broken open once it has been survived. */
+function eggEl(open: boolean): SVGSVGElement {
+  const el = (tag: string, at: Record<string, string>, ...kids: Element[]) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(at)) n.setAttribute(k, v);
+    n.append(...kids);
+    return n;
+  };
+  const kids = open
+    ? [
+        el('path', { class: 'egg-in', d: 'M3 27C3 42 10 50 20 50S37 42 37 27L32 22 26 30 20 21 14 30 8 22Z' }),
+        el('path', { class: 'egg-lid', d: 'M9 14C12 7 16 2 20 2 25 2 30 9 34 18L28 13 23 20 17 12 12 19Z', transform: 'rotate(24 34 18) translate(3 -5)' }),
+      ]
+    : [el('path', { class: 'egg-shell', d: SHELL }), el('ellipse', { class: 'egg-shine', cx: '14', cy: '19', rx: '4', ry: '8', transform: 'rotate(18 14 19)' })];
+  return el('svg', { viewBox: '-2 -6 46 58', class: `egg${open ? ' open' : ''}`, 'aria-hidden': 'true' }, ...kids) as SVGSVGElement;
+}
+
+/** Hatch and Fade: what the card still needs, or has already learned, drawn over its picture. */
+function updateMarks(el: HTMLElement, def: CardDef, stats?: UnitStats): void {
+  const box = el.querySelector<HTMLElement>('.lf-hatch');
+  if (box) {
+    const of = Number(def.effects.find((e) => e.effect === 'Hatch')!.params.count);
+    const left = stats?.hatch?.left ?? of;
+    if (box.dataset.left !== String(left)) {
+      box.dataset.left = String(left);
+      box.classList.toggle('done', !left);
+      box.replaceChildren(...Array.from({ length: of }, (_, i) => eggEl(i < of - left)), h('b', null, left ? `${left} left` : 'Hatched'));
+      box.title = left ? `Hatch ${of}: ${left} more blocked ${left === 1 ? 'battle' : 'battles'} to survive` : `Hatch ${of}: hatched`;
+      box.setAttribute('aria-label', box.title);
+    }
+  }
+  const fade = el.querySelector<HTMLElement>('.lf-fade');
+  if (fade) {
+    const n = stats?.fade ?? 0;
+    fade.classList.toggle('on', n > 0);
+    fade.dataset.n = String(n);
+    fade.replaceChildren('Fade ', h('b', null, String(n)));
+    fade.title = n ? `Units with Physical ${n} or less can’t block it` : 'Fade: each block it survives makes it harder to block';
+  }
+}
+
 /** Refresh a face-up card's live strengths (boxes turn green/red when changed). */
 export function updateOverlays(el: HTMLElement, def: CardDef, opts: CardRenderOpts = {}): void {
+  updateMarks(el, def, opts.stats);
   if (def.stats) {
     const printedStats = def.printed?.stats ?? def.stats;
     for (const box of Array.from(el.querySelectorAll<HTMLElement>('.lf-box[data-ab]'))) {

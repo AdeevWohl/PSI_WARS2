@@ -54,8 +54,18 @@ export function hasEffect(s: GameState, uid: string, effect: string): boolean {
   return defOf(s, uid).effects.some((e) => e.effect === effect);
 }
 
+/** Fade: a fighter with this much Physical or less cannot block it. Grows with every block it survives. */
+export const FADE_MAX = 3;
+export const fadeOf = (c: { flags?: CardInstance['flags'] }): number => Number(c.flags?.fade ?? 0);
+
 export function effectOf(s: GameState, uid: string, effect: string) {
   return defOf(s, uid).effects.find((e) => e.effect === effect);
+}
+
+/** Hatch N: how many survived battles the card asks for, and how many are left. */
+export function hatchOf(s: GameState, uid: string): { of: number; left: number } | null {
+  const of = Number(effectOf(s, uid, 'Hatch')?.params.count ?? 0);
+  return of ? { of, left: Math.max(0, of - Number(card(s, uid).flags?.hatch ?? 0)) } : null;
 }
 
 /** Is this unit under a restriction of this kind (from any source)? */

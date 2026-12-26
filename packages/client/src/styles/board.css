@@ -182,6 +182,7 @@
 .bf-cell { display: grid; min-height: calc(var(--card-w-unit) * 1.3807); }
 .bf-cell.top { align-items: end; } .bf-cell.bottom { align-items: start; }
 .bf-col.resolved { opacity: 0.6; }
+.bf-col.growing { opacity: 1; }
 /* Attackers lean over the line; a met pair closes in */
 .bf-tether { display: grid; place-items: center; width: 100%; min-width: 118px; }
 .bf-tether > i { width: 26px; height: 30px; background: color-mix(in srgb, var(--to-color, var(--seat-color)) 75%, #fff); clip-path: polygon(50% 0, 100% 46%, 70% 46%, 70% 100%, 30% 100%, 30% 46%, 0 46%); filter: drop-shadow(0 2px 2px #000); }

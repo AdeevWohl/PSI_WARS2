@@ -72,6 +72,9 @@ const ROUTINE = new Set(['CardDrawn', 'CUEntered', 'CUDepleted', 'CUDestroyed', 
 const PACE = [1, 0.7, 0.55];
 /** What a lasting gain is called as it lands. */
 const GROWTH: Record<string, string> = { mutation: 'MUTATE', feast: 'FEAST' };
+const GROWTH_BY: Record<string, string> = { Awaken: 'AWAKEN', Harden: 'HARDEN', Hatch: 'HATCHED', Inherit: 'INHERIT' };
+/** The keyword behind a lasting gain ends its label: "Chitin Weaver: Harden". */
+const growthWord = (e: GameEvent): string => GROWTH_BY[String(e.label ?? '').split(': ').pop()!] ?? GROWTH[String(e.kind)] ?? 'FOR GOOD';
 const LASTING = new Set(['mutation', 'feast', 'permanent', 'reanimated']);
 /** Landing tint and light by unit type. */
 const TYPE_COLOR: Record<string, string> = { Robot: '#4fd1ff', Creature: '#ff8a4c', Cyborg: '#c77dff' };
@@ -673,16 +676,61 @@ export class Presenter {
       for (const u of undo) u();
       if (tl.instant) return;
     }
-    for (const { e, box, el, n, lasts } of changes) {
+    // Growth is worth looking at, even in a lane whose fight is over
+    const lanes = changes.filter((c) => c.lasts).flatMap((c) => c.el.closest('.bf-col') ?? []);
+    for (const l of lanes) l.classList.add('growing');
+    // One card gaining two strengths for the same reason says the word once, above both numbers
+    const wordOf = (c: (typeof changes)[number]) => (c.lasts ? growthWord(c.e) : 'THIS TURN');
+    const said = new Set<string>();
+    for (const c of changes) {
+      const { e, box, el, n, lasts } = c;
       const r = this.centre(box ?? el);
       this.sfx(n > 0 ? 'charge' : 'down');
-      this.floatNumber(r.cx, r.cy - r.h, `${n > 0 ? '+' : '−'}${Math.abs(n)} ${lasts ? GROWTH[String(e.kind)] ?? 'FOR GOOD' : 'THIS TURN'}`, `stat-num ${lasts ? 'lasts' : n > 0 ? 'gain' : 'loss'}`);
+      const word = wordOf(c);
+      const cls = `stat-num ${lasts ? 'lasts' : n > 0 ? 'gain' : 'loss'}`;
+      const num = `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
+      const shared = changes.some((x) => x !== c && x.e.uid === e.uid && wordOf(x) === word);
+      this.floatNumber(r.cx, r.cy - r.h, shared ? num : `${num} ${word}`, cls);
+      if (shared && !said.has(`${e.uid} ${word}`)) {
+        said.add(`${e.uid} ${word}`);
+        const whole = this.centre(el);
+        this.floatNumber(whole.cx, r.cy - r.h * 2.3, word, cls);
+      }
       if (box) {
         tl.animate(box, [{ transform: 'scale(1)' }, { transform: 'scale(1.55)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 520, easing: EASE.outBack });
         this.env.fx.burst(r.cx, r.cy, { color: lasts ? '#5affaa' : n > 0 ? '#ffc857' : '#b9a4ff', count: 7, speed: 2.2, size: 2.5, life: 26 });
       }
     }
-    await tl.wait(changes.some((c) => c.lasts) ? 520 : 380);
+    await tl.wait(changes.some((c) => c.lasts) ? 720 : 380);
+    for (const l of lanes) l.classList.remove('growing');
+  }
+
+  /** One more survived battle: an egg on the card breaks open, or the unit slips a little further into the dark. */
+  private async markChange(e: GameEvent): Promise<void> {
+    const el = this.el(e.uid);
+    if (!el) return;
+    const tl = this.tl;
+    const hatch = e.type === 'HatchCracked';
+    const box = el.querySelector<HTMLElement>(hatch ? '.lf-hatch' : '.lf-fade');
+    const egg = hatch ? box?.querySelectorAll<SVGElement>('.egg')[Number(e.of) - Number(e.left) - 1] : box;
+    const r = this.centre((egg ?? el) as HTMLElement);
+    const lane = el.closest('.bf-col');
+    lane?.classList.add('growing');
+    const color = hatch ? '#ffe2a8' : '#a99bff';
+    if (egg) {
+      tl.animate(egg as HTMLElement, hatch
+        ? [{ transform: 'rotate(0) scale(1)' }, { transform: 'rotate(-14deg) scale(1.35)', offset: 0.2 }, { transform: 'rotate(13deg) scale(1.5)', offset: 0.4 }, { transform: 'rotate(-9deg) scale(1.6)', offset: 0.6 }, { transform: 'rotate(0) scale(1)' }]
+        : [{ transform: 'scale(1)' }, { transform: 'scale(1.4)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 620, easing: EASE.outCubic });
+    }
+    if (!hatch) tl.animate(el, [{ opacity: 1 }, { opacity: 0.25, offset: 0.4 }, { opacity: 1 }], { duration: 620, easing: EASE.outCubic });
+    this.sfx(hatch ? 'hatch' : 'disorient');
+    await tl.wait(hatch ? 260 : 120);
+    this.env.fx.burst(r.cx, r.cy, { color, count: e.left === 0 ? 26 : 10, speed: e.left === 0 ? 3.4 : 2, size: 3, life: 34, ring: e.left === 0 });
+    const c = this.centre(el);
+    if (!hatch) this.floatNumber(c.cx, c.cy, `FADE ${e.fade}`, 'stat-num fades');
+    else if (e.left) this.floatNumber(c.cx, c.cy, `${e.left} LEFT TO HATCH`, 'stat-num hatches');
+    await tl.wait(e.left === 0 ? 260 : 620);
+    if (e.left !== 0) lane?.classList.remove('growing');
   }
 
   /** A strength lent for the turn goes back: its dashed mark lifts off the box and puffs away. */
@@ -1317,6 +1365,12 @@ export class Presenter {
           this.advance(this.grouped, all[all.length - 1]!);
         }
         await this.statsChange(all);
+        return;
+      }
+      case 'HatchCracked':
+      case 'Faded': {
+        if (tl.instant) return;
+        await this.markChange(e);
         return;
       }
       case 'UnitDamaged': {

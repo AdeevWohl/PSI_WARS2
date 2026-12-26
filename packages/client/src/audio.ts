@@ -6,7 +6,7 @@
 import { settings } from './settings';
 
 export type Sfx =
-  | 'draw' | 'play' | 'cuDeplete' | 'dice' | 'obliterate' | 'disorient' | 'destroy' | 'labHit' | 'trap' | 'victory' | 'defeat' | 'click' | 'phase'
+  | 'draw' | 'play' | 'cuDeplete' | 'dice' | 'obliterate' | 'disorient' | 'hatch' | 'destroy' | 'labHit' | 'trap' | 'victory' | 'defeat' | 'click' | 'phase'
   // Change Request 1, Part D
   | 'showcase' | 'slam' | 'damage' | 'spell' | 'sweep' | 'shield' | 'revive'
   // Power cards and Lab strikes
@@ -29,6 +29,7 @@ const SYNTH: Record<Sfx, { f: number; f2?: number; dur: number; type: Oscillator
   cuDeplete: { f: 1200, dur: 0.03, type: 'square', gain: 0.12 },
   dice: { f: 340, f2: 190, dur: 0.05, type: 'triangle', gain: 0.2, noise: 0.9, nf: [3400, 1500] },
   obliterate: { f: 90, f2: 40, dur: 0.4, type: 'sawtooth', gain: 0.35, thud: 0.6 },
+  hatch: { f: 1500, f2: 420, dur: 0.09, type: 'square', gain: 0.12 },
   disorient: { f: 520, f2: 260, dur: 0.3, type: 'sine', gain: 0.25 },
   destroy: { f: 140, f2: 50, dur: 0.35, type: 'square', gain: 0.25, thud: 0.45 },
   labHit: { f: 70, f2: 45, dur: 0.3, type: 'sine', gain: 0.5, thud: 0.7 },

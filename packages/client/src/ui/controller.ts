@@ -294,9 +294,27 @@ export class Controller {
     const free = la.block!.blockers.filter((b) => ![...this.blockSel.values()].includes(b));
     const b = this.pendingBlocker ?? (free.length === 1 ? free[0]! : null);
     if (!b) return void toast(free.length ? 'Pick the unit that blocks first (or drag it here)' : 'No unit left to block with', 'warn');
+    if (this.slips(atk.id, b)) return;
     this.blockSel.set(atk.id, b);
     this.pendingBlocker = null;
     this.rerender();
+  }
+
+  private cannotBlock(attackId: string, blocker: string): boolean {
+    return !!this.legal?.block?.forbidden?.some((f) => f.attacker === attackId && this.sameFighter(f.blocker, blocker));
+  }
+
+  /** Says why this unit cannot stop that attacker, if it can't. */
+  private slips(attackId: string, blocker: string): boolean {
+    if (!this.cannotBlock(attackId, blocker)) return false;
+    const v = this.view!;
+    const units = v.battle?.attacks.find((a) => a.id === attackId)?.units ?? [];
+    const faded = units.find((u) => v.unitStats[u]?.fade);
+    const name = v.defs[v.cards[faded ?? units[0]!]!.cardId]!.name;
+    toast(faded ? `${name} has Fade ${v.unitStats[faded]!.fade}: only Physical ${v.unitStats[faded]!.fade! + 1} or more can block it` : `This unit can't block ${name}`, 'warn');
+    this.pendingBlocker = null;
+    this.rerender();
+    return true;
   }
 
   /** Words for the empty battlefield (said there, the action box doesn't repeat them). */
@@ -477,7 +495,7 @@ export class Controller {
         }
       } else if (!mine && ctx.zone === 'battle' && ctx.attackId && la.block!.attackers.includes(ctx.attackId) && v.battle?.attacks.find((a) => a.id === ctx.attackId)?.units.includes(ctx.uid)) {
         el.classList.add('interactive');
-        if (this.pendingBlocker) el.classList.add('target');
+        if (this.pendingBlocker) el.classList.add(this.cannotBlock(ctx.attackId, this.pendingBlocker) ? 'dimmed' : 'target');
       }
     }
   }
@@ -567,6 +585,7 @@ export class Controller {
         }
         this.pendingBlocker = this.pendingBlocker && this.sameFighter(this.pendingBlocker, rep) ? null : rep;
         if (this.pendingBlocker && la.block!.attackers.length === 1) {
+          if (this.slips(la.block!.attackers[0]!, this.pendingBlocker)) return;
           this.blockSel.set(la.block!.attackers[0]!, this.pendingBlocker);
           this.pendingBlocker = null;
         }
@@ -574,6 +593,7 @@ export class Controller {
         return;
       }
       if (ctx.attackId && la.block!.attackers.includes(ctx.attackId) && this.pendingBlocker) {
+        if (this.slips(ctx.attackId, this.pendingBlocker)) return;
         this.blockSel.set(ctx.attackId, this.pendingBlocker);
         this.pendingBlocker = null;
         this.rerender();
@@ -718,7 +738,7 @@ export class Controller {
     }
     if (k === 'declareBlockers') {
       const eligible = la.block!.blockers.some((e) => this.sameFighter(e, ctx.uid));
-      const attackers = eligible ? (this.view?.battle?.attacks ?? []).filter((a) => la.block!.attackers.includes(a.id)).flatMap((a) => a.units) : [];
+      const attackers = eligible ? (this.view?.battle?.attacks ?? []).filter((a) => la.block!.attackers.includes(a.id) && !this.cannotBlock(a.id, ctx.uid)).flatMap((a) => a.units) : [];
       if (!attackers.length && !partners.length) return null;
       return { targets: [...attackers, ...partners], recall: [...this.blockSel.values()].some((u) => this.sameFighter(u, ctx.uid)) };
     }
@@ -774,7 +794,7 @@ export class Controller {
     if (k === 'declareBlockers' && targetUid) {
       const rep = la.block!.blockers.find((e) => this.sameFighter(e, ctx.uid));
       const atk = this.view?.battle?.attacks.find((a) => a.units.includes(targetUid) && la.block!.attackers.includes(a.id));
-      if (rep && atk) {
+      if (rep && atk && !this.slips(atk.id, rep)) {
         for (const [a, b] of this.blockSel) if (this.sameFighter(b, rep)) this.blockSel.delete(a);
         this.blockSel.set(atk.id, rep);
         this.rerender();

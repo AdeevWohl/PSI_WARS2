@@ -34,12 +34,106 @@ describe('Lock-On on a normal die', () => {
 });
 
 describe('Creatures', () => {
-  it('Psi Hatchling hatches once: +1/+1 for good', () => {
+  it('Hatch 2: two survived battles, then +2/+2 for good, once', () => {
     // 0/2/1 against Jingwa 0/3/1: equal dice, Physical tie, both survive.
-    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_PH'] }, { lab: ['BU_JPA'] }], dice: [2, 2, 2, 2] });
+    const fight = (survived: number) => {
+      const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_PH'] }, { lab: ['BU_JPA'] }], dice: [2, 2, 2, 2] });
+      const ph = sc.ids[0]!.lab[0]!;
+      if (survived) sc.state.cards[ph]!.flags = { hatch: survived };
+      expect(viewFor(sc.state, 1).unitStats[ph]!.hatch).toEqual({ of: 2, left: 2 - survived });
+      const d = blocked(sc);
+      d.passUntil(['main']);
+      return { d, c: d.state.cards[ph]!, eggs: viewFor(d.state, 1).unitStats[ph]!.hatch };
+    };
+    const first = fight(0);
+    expect(first.c.permMods).toBeUndefined();
+    expect(first.eggs).toEqual({ of: 2, left: 1 });
+    expect(first.d.last('HatchCracked')).toMatchObject({ left: 1, of: 2 });
+    const second = fight(1);
+    expect(second.c.permMods).toMatchObject({ psionic: 2, physical: 2 });
+    expect(second.eggs).toEqual({ of: 2, left: 0 });
+    const third = fight(2);
+    expect(third.c.permMods).toBeUndefined();
+    expect(third.d.ofType('HatchCracked')).toHaveLength(0);
+  });
+  it('Awaken: +1 Psionic only after surviving Disoriented', () => {
+    // Morphic Adept 0/1/2 against Jingwa 0/3/1 (stronger mind), then against Rupture Brute 0/0/2 (no mind).
+    const mind = (foe: string) => {
+      const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_MA'] }, { lab: [foe] }], dice: [2, 2, 2, 2] });
+      const d = blocked(sc);
+      while (d.prompt.kind !== 'main') {
+        if (d.prompt.kind === 'decide') d.do({ type: 'ChooseFromList', choice: null });
+        else d.passUntil(['decide', 'main']);
+      }
+      expect(d.state.cards[sc.ids[0]!.lab[0]!]!.zone).toBe('lab');
+      return d.ofType('StatModified').filter((e) => String(e.label).endsWith('Awaken'));
+    };
+    expect(mind('BU_JPA')).toMatchObject([{ stat: 'psionic', amount: 1, kind: 'mutation' }]);
+    expect(mind('BU_BB')).toHaveLength(0);
+  });
+  it('Harden: not when the enemy is destroyed', () => {
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_CW'] }, { lab: ['BU_SL'] }], dice: [3, 1] });
     const d = blocked(sc);
     d.passUntil(['main']);
-    expect(d.state.cards[sc.ids[0]!.lab[0]!]!.permMods).toMatchObject({ psionic: 1, physical: 1 });
+    expect(d.ofType('UnitDestroyed')).toHaveLength(1);
+    expect(d.ofType('StatModified').filter((e) => e.kind === 'mutation')).toHaveLength(0);
+  });
+  it('Inherit passes on what was gained from mutating and feasting, and nothing else', () => {
+    const die = (log: { stat: string; amount: number; kind: string }[]) => {
+      // Marrow Parasite dies to Tricapia Guardian 3/0/4
+      const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_LS', 'BU_PH', 'BU_TS', 'BU_SD'] }, { lab: ['BU_TG'] }], dice: [1, 5, 5, 5] });
+      const lab = sc.ids[0]!.lab;
+      sc.state.cards[lab[0]!]!.modLog = log.map((m) => ({ ...m, source: null, label: 'test' })) as never;
+      const d = blocked(sc);
+      while (d.prompt.kind !== 'main' && !(d.prompt.kind === 'decide' && d.prompt.label.includes('Inherit'))) {
+        if (d.prompt.kind === 'decide') d.do({ type: 'ChooseFromList', choice: null });
+        else d.passUntil(['decide', 'main']);
+      }
+      expect(d.state.cards[lab[0]!]!.zone).toBe('discard');
+      return { d, lab };
+    };
+    const { d, lab } = die([{ stat: 'physical', amount: 1, kind: 'feast' }, { stat: 'physical', amount: 1, kind: 'mutation' }, { stat: 'psionic', amount: 1, kind: 'mutation' }, { stat: 'physical', amount: 2, kind: 'reanimated' }]);
+    expect(d.prompt.options).toEqual([lab[1], lab[2]]); // Creatures only
+    d.do({ type: 'ChooseFromList', choice: lab[2]! });
+    expect(d.state.cards[lab[2]!]!.permMods).toMatchObject({ physical: 2, psionic: 1 });
+    expect(die([]).d.prompt.kind).toBe('main'); // nothing grown, nothing asked
+  });
+  it('Fade: every block it survives as an attacker makes bigger units miss it, up to 3', () => {
+    // Shadow Assassin 0/X/1 attacks Jingwa 0/3/1: the physical dice tie
+    const attack = (fade: number) => {
+      const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_SA'] }, { lab: ['BU_JPA'] }], dice: [3, 2, 2, 2, 2] });
+      if (fade) sc.state.cards[sc.ids[0]!.lab[0]!]!.flags = { fade };
+      return { sc, d: drive(sc), sa: sc.ids[0]!.lab[0]! };
+    };
+    const a = attack(0);
+    a.d.do({ type: 'DeclareAttackers', attacks: [{ uid: a.sa, target: 1 }] });
+    a.d.do({ type: 'AssignBlockers', blocks: [{ blocker: a.sc.ids[1]!.lab[0]!, attacker: a.sa }] });
+    a.d.passUntil(['main']);
+    expect(a.d.last('Faded')).toMatchObject({ uid: a.sa, fade: 1 });
+    expect(viewFor(a.d.state, 1).unitStats[a.sa]!.fade).toBe(1);
+
+    // Fade 2: Physical 1 and 2 cannot block it, Physical 3 can, and so can a Stack that adds up to 3
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_SA', 'BU_TS'] }, { lab: ['BU_SD', 'BU_HB', 'BU_WR', 'BU_PI2', 'BU_BB'] }] });
+    const [sa, ts] = sc.ids[0]!.lab as [string, string];
+    const foe = sc.ids[1]!.lab;
+    sc.state.cards[sa]!.flags = { fade: 2 };
+    sc.state.cards[foe[3]!]!.stackPartner = foe[4]!;
+    sc.state.cards[foe[4]!]!.stackPartner = foe[3]!;
+    const d = drive(sc);
+    d.do({ type: 'DeclareAttackers', attacks: [sa, ts].map((uid) => ({ uid, target: 1 })) });
+    const no = getLegalActions(d.state, 1)!.block!;
+    const lane = d.state.battle!.attacks.find((x) => x.units.includes(sa))!.id;
+    expect(no.forbidden!.map((f) => f.blocker).sort()).toEqual([foe[0], foe[1]].sort());
+    expect(no.forbidden!.every((f) => f.attacker === lane)).toBe(true);
+  });
+  it('blocking teaches nothing about slipping past blockers', () => {
+    const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_JPA'] }, { lab: ['BU_SA'] }], dice: [3, 2, 2, 2, 2] });
+    const d = blocked(sc);
+    while (d.prompt.kind !== 'main') {
+      if (d.prompt.kind === 'decide') d.do({ type: 'ChooseFromList', choice: d.prompt.options!.find((o) => o)! });
+      else d.passUntil(['decide', 'main']);
+    }
+    expect(d.ofType('Faded')).toHaveLength(0);
   });
   it('Rupture Brute deals 1 damage to what destroyed it', () => {
     const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_BB'] }, { lab: ['BU_VC'] }], dice: [1, 4] });
@@ -221,10 +315,11 @@ describe('Temporary strengths', () => {
   });
   it('permanent growth is not marked temporary', () => {
     const sc = sc5({ at: 'battle', seats: [{ lab: ['BU_PH'] }, { lab: ['BU_JPA'] }], dice: [2, 2, 2, 2] });
+    sc.state.cards[sc.ids[0]!.lab[0]!]!.flags = { hatch: 1 };
     const d = blocked(sc);
     d.passUntil(['main']);
     const s = viewFor(d.state, 0).unitStats[sc.ids[0]!.lab[0]!]!;
-    expect(s).toMatchObject({ psionic: 3, physical: 2 });
+    expect(s).toMatchObject({ psionic: 4, physical: 3 });
     expect(s.temp).toBeUndefined();
   });
 });

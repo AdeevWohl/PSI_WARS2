@@ -18,6 +18,7 @@
  */
 import { ABILITIES, CU_TYPES, type Command, type CUType, type Payment, type Seat } from '@psi-wars/shared';
 import type { LegalView } from './legal';
+import { fadeOf } from './mods';
 import { battleOdds, type SideStrength } from './odds';
 import { randInt, type RngState } from './rng';
 import { waveBonuses } from './wave';
@@ -380,7 +381,7 @@ class Brain {
           const value = (u: string) => {
             const c = this.v.cards[u]!;
             const up = Math.max(0, c.tempMods.physical) * 2 + Math.max(0, c.tempMods.psionic) + Math.max(0, c.tempMods.cyber);
-            const key = this.def(u).effects.some((x) => ['LockOn', 'PayBoost', 'ModifyRollTable', 'MorphicShift', 'SelfShift', 'CalibrateSelf', 'MarrowMutation', 'MutateOnPsiLoss', 'Hatch', 'Feeding', 'StatBonus'].includes(x.effect));
+            const key = this.def(u).effects.some((x) => ['LockOn', 'PayBoost', 'ModifyRollTable', 'MorphicShift', 'SelfShift', 'CalibrateSelf', 'MarrowMutation', 'Awaken', 'Harden', 'Hatch', 'Feeding', 'StatBonus'].includes(x.effect));
             return up + (key ? 2 : 0);
           };
           const t = [...enemy.filter(engaged)].sort((a, b) => value(b) - value(a))[0];
@@ -561,9 +562,9 @@ class Brain {
     return best ? { type: 'Stack', a: best.a, b: best.b } : null;
   }
 
-  /** Units that grow by surviving blocked battles (Mutation, Alloy upgrades) are worth exposing to blocks. */
+  /** Units that grow by surviving blocked battles (Awaken, Harden, Feast, Alloy upgrades) are worth exposing to blocks. */
   private growthBonus(uid: string): number {
-    const growth = this.def(uid).effects.some((e) => ['MutateOnPsiLoss', 'MarrowMutation', 'AlloyUpgrade', 'Feeding'].includes(e.effect));
+    const growth = this.def(uid).effects.some((e) => ['Awaken', 'Harden', 'Fade', 'MarrowMutation', 'AlloyUpgrade', 'Feeding'].includes(e.effect));
     return growth ? 0.25 : 0;
   }
 
@@ -637,6 +638,14 @@ class Brain {
     return { type: 'DeclareAttackers', attacks: set.map((uid) => ({ uid, target })) };
   }
 
+  /** Stealth and Fade: attackers some units cannot block. */
+  private slipsPast(attacker: string, blocker: string): boolean {
+    const fade = Math.max(...this.fighter(attacker).map((u) => fadeOf(this.v.cards[u]!)));
+    const units = this.fighter(blocker);
+    if (fade && this.fighterStrength(units, false).physical <= fade) return true;
+    return units.length === 1 && this.def(blocker).stats?.physical === 1 && this.fighter(attacker).some((u) => this.def(u).effects.some((e) => e.effect === 'StealthBlock'));
+  }
+
   /** Defender replies one-to-one, punishing the biggest threats first. */
   private evaluateAttack(set: string[], target: Seat, blockers: string[]): { score: number; evs: Map<string, number> } {
     this.weigh(set);
@@ -645,7 +654,7 @@ class Brain {
     let score = 0;
     const order = [...set].sort((a, b) => this.fighterStrength(this.fighter(b), true).physical - this.fighterStrength(this.fighter(a), true).physical);
     for (const u of order) {
-      const r = this.attackEV(this.fighter(u), target, [...free]);
+      const r = this.attackEV(this.fighter(u), target, [...free].filter((b) => !this.slipsPast(u, b)));
       evs.set(u, r.ev);
       score += r.ev;
       if (r.blocker) free.delete(r.blocker);

@@ -5,8 +5,13 @@ export const KEYWORD_HELP: Record<string, string> = {
   'Lock-On': 'Before the dice in a blocked battle, pay the Lock-On cost: the enemy’s Physical die is fixed on face 1 (+1, no icons, no re-roll). Or use it when that enemy makes an ability roll, to choose the face. Once per Lock-On unit per battle.',
   Calibrate: 'Before rolling, replace that combat die with a fixed +2 (no icons). It can still be destroyed by an enemy Obliterate.',
   Protocol: 'A Robot operating mode. Chosen when the unit is created and again in each of your Creation phases; the active mode is public.',
-  Mutate: 'After this unit survives a blocked battle, it gets the effect written after the word. It only has to survive, not win. Permanent strength lasts while the unit stays in play.',
-  Feast: 'When this unit, or the Stack it is in, destroys an enemy unit in a blocked battle, it gets the effect written after the word.',
+  Mutate: 'Gain strength that lasts while the unit stays in play. Awaken, Harden, Hatch and Inherit are all ways to mutate.',
+  Awaken: 'When this unit is Disoriented in a blocked battle and survives, its mind comes back stronger: +1 permanent Psionic.',
+  Harden: 'When neither side is destroyed in a blocked battle, this unit gains +1 permanent Physical.',
+  Hatch: 'The number is how many blocked battles this unit must survive. The eggs on the card count them down; when the last one cracks, it gets the effect, once.',
+  Inherit: 'When this unit is destroyed, choose another Creature you control: it gets all the permanent strength this unit gained from mutating and feasting.',
+  Fade: 'Each time this unit attacks, is blocked and survives, its Fade goes up by 1, to 3 at most. A unit or Stack with that much Physical or less can’t block it.',
+  Feast: 'When this unit, or the Stack it is in, destroys an enemy unit in a blocked battle, it gets the effect written after the word. For a destroyed Stack, choose one member.',
   Cannibalize: 'Destroy another Creature or Cyborg you control as a cost. It goes to the discard pile with its Equipment.',
   Reanimated: 'Returned from the discard pile: +2 permanent Physical and −2 permanent Psionic (minimum 0). Not Mutate.',
   Relocate: 'Move this Equipment to another legal unit in your Creation phase, paying its Relocate cost (or free).',
@@ -22,7 +27,7 @@ export const KEYWORD_HELP: Record<string, string> = {
 };
 
 const PATTERNS: [string, RegExp][] = [
-  ['Lock-On', /lock-on/i], ['Calibrate', /calibrat/i], ['Protocol', /protocol/i], ['Mutate', /\bmutate/i], ['Feast', /\bfeast/i], ['Cannibalize', /cannibali/i],
+  ['Lock-On', /lock-on/i], ['Calibrate', /calibrat/i], ['Protocol', /protocol/i], ['Mutate', /\bmutate/i], ['Awaken', /\bawaken/i], ['Harden', /\bharden:/i], ['Hatch', /\bhatch \d/i], ['Inherit', /\binherit/i], ['Fade', /\bfade:/i], ['Feast', /\bfeast/i], ['Cannibalize', /cannibali/i],
   ['Reanimated', /reanimat/i], ['Relocate', /relocat/i], ['Reactive', /\breactive\b/i], ['Stack', /\bstack/i],
   ['Contain', /\bcontain/i], ['Deplete', /\bdeplete/i], ['Disoriented', /disorient/i], ['Obliterate', /obliterat/i],
   ['Ability roll', /ability roll|\bX\b/], ['Burn', /\bburn/i],

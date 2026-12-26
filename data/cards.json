@@ -173,13 +173,19 @@
      "trigger": "AfterEngagement",
      "effect": "MarrowMutation",
      "params": {}
+    },
+    {
+     "trigger": "OnDestroyed",
+     "effect": "Inherit",
+     "params": {}
     }
    ],
-   "text": "Feast: gain +1 permanent Psionic if the destroyed unit’s permanent Psionic was higher than its Physical, otherwise +1 permanent Physical. For a destroyed Stack, choose one member.",
+   "text": "Feast: +1 permanent Psionic if the destroyed unit had more Psionic than Physical, otherwise +1 permanent Physical. Inherit: another Creature gets its growth.",
    "keywords": [
-    "Feast"
+    "Feast",
+    "Inherit"
    ],
-   "implementation": "v0.4: AfterEngagement → MarrowMutation",
+   "implementation": "v0.5: AfterEngagement → MarrowMutation; OnDestroyed → Inherit",
    "art": "cards/BU_LS",
    "artSource": "06_Life Snatcher.psd",
    "printed": {
@@ -200,7 +206,7 @@
    "enabled": true,
    "origin": "partB",
    "role": "Evolution",
-   "designNote": "Becomes what it eats."
+   "designNote": "Becomes what it eats, and leaves for a new host when its body dies."
   },
   {
    "id": "BU_PH",
@@ -225,19 +231,23 @@
     {
      "trigger": "AfterEngagement",
      "effect": "Hatch",
-     "params": {}
+     "params": {
+      "count": 2,
+      "psionic": 2,
+      "physical": 2
+     }
     }
    ],
-   "text": "Mutate (first time only): gain +1 permanent Psionic and +1 permanent Physical.",
+   "text": "Hatch 2: after it survives 2 blocked battles, gain +2 permanent Psionic and +2 permanent Physical.",
    "implementation": "v0.5: AfterEngagement → Hatch",
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
    "role": "Evolution / flexible",
-   "designNote": "An egg you protect: one survived fight turns the weakest Creature into a real fighter.",
+   "designNote": "An egg you protect: survive two fights and the weakest Creature becomes a real threat.",
    "art": "cards/BU_PH",
    "artSource": "painting: 02_Psi_Hatchling.jpg",
    "keywords": [
-    "Mutate"
+    "Hatch"
    ]
   },
   {
@@ -269,10 +279,15 @@
       "rider": "lowPhysical",
       "riderAmount": 2
      }
+    },
+    {
+     "trigger": "AfterEngagement",
+     "effect": "Fade",
+     "params": {}
     }
    ],
-   "text": "Psionic X. Mind or blade: when its X ability roll is 1 or 2, gain +2 Physical until end of turn.",
-   "implementation": "v0.5: RollX → RollX",
+   "text": "Psionic X. If X rolls 1 or 2, +2 Physical until end of turn. Fade: each block it survives makes it harder to block.",
+   "implementation": "v0.5: RollX → RollX; AfterEngagement → Fade",
    "art": "cards/BU_SA",
    "artSource": "02_Shadow Assassin.psd",
    "printed": {
@@ -293,7 +308,10 @@
    "enabled": true,
    "origin": "partB",
    "role": "Evolution / mixed",
-   "designNote": "A weak mind roll draws the blade; a strong one leaves it a fragile telepath."
+   "designNote": "A weak mind roll draws the blade; a strong one leaves it a fragile telepath.",
+   "keywords": [
+    "Fade"
+   ]
   },
   {
    "id": "BU_SC",
@@ -3433,16 +3451,24 @@
      "trigger": "BeforeDice",
      "effect": "MorphicShift",
      "params": {}
+    },
+    {
+     "trigger": "AfterEngagement",
+     "effect": "Awaken",
+     "params": {}
     }
    ],
-   "text": "Adaptive shift: before its combat dice, you may move 1 point of its Psionic strength to Physical or 1 Physical to Psionic until end of turn (Physical minimum 1).",
-   "implementation": "v0.4: BeforeDice → MorphicShift",
+   "text": "Before its combat dice, you may move 1 Psionic to Physical, or 1 Physical to Psionic, until end of turn (Physical minimum 1). Awaken: +1 permanent Psionic.",
+   "implementation": "v0.5: BeforeDice → MorphicShift; AfterEngagement → Awaken",
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Player-controlled conversion, no random requirement.",
+   "designNote": "Leaves its own mind open to win with its body, and learns from it.",
    "art": "cards/BU_MA",
-   "artSource": "painting: 08_Morphic_Adept_Paint.png"
+   "artSource": "painting: 08_Morphic_Adept_Paint.png",
+   "keywords": [
+    "Awaken"
+   ]
   },
   {
    "id": "BU_CW",
@@ -3466,19 +3492,25 @@
    "effects": [
     {
      "trigger": "AfterEngagement",
-     "effect": "MutateOnPsiLoss",
+     "effect": "Harden",
+     "params": {}
+    },
+    {
+     "trigger": "OnDestroyed",
+     "effect": "Inherit",
      "params": {}
     }
    ],
-   "text": "Mutate: gain +1 permanent Psionic if it lost the Psionic battle, otherwise +1 permanent Physical.",
+   "text": "Harden: when neither side is destroyed in a blocked battle, gain +1 permanent Physical. Inherit: another Creature gets its growth.",
    "keywords": [
-    "Mutate"
+    "Harden",
+    "Inherit"
    ],
-   "implementation": "v0.4: AfterEngagement → MutateOnPsiLoss",
+   "implementation": "v0.5: AfterEngagement → Harden; OnDestroyed → Inherit",
    "enabled": true,
    "origin": "v0.4",
    "role": "Evolution",
-   "designNote": "Weaves armour over every wound. The longer it lives, the worse it gets for the enemy.",
+   "designNote": "Weaves armour over every wound. When it falls, another Creature wears the shell.",
    "art": "cards/BU_CW",
    "artSource": "painting: 09_Chitin_Weaver_Paint.png"
   },
@@ -3553,7 +3585,7 @@
      "params": {}
     }
    ],
-   "text": "Psionic X. When created, gain +1 permanent Physical for each other Creature under your control that has grown from Mutate or Feast.",
+   "text": "Psionic X. When created, gain +1 permanent Physical for each other Creature under your control that has mutated or feasted.",
    "implementation": "v0.5: RollX → RollX; OnCreate → ApexHarvest",
    "enabled": true,
    "origin": "v0.4",
