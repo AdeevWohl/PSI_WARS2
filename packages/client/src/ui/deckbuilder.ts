@@ -16,7 +16,7 @@ import { Preview } from './preview';
 
 type Filter = 'all' | 'BattleUnit' | 'Equipment' | 'Power' | 'resource';
 const TYPE_ORDER: Record<string, number> = { BattleUnit: 0, Equipment: 1, Power: 2, Trap: 3, CreationUnit: 4, Resource: 5 };
-const TYPE_LABEL: Record<string, string> = { BattleUnit: 'Battle Units', Equipment: 'Equipment', Power: 'Power cards', Trap: 'Traps', CreationUnit: 'Creation Units', Resource: 'Resource cards' };
+const TYPE_LABEL: Record<string, string> = { BattleUnit: 'Battle Units', Equipment: 'Equipment', Power: 'Power cards', Trap: 'Power cards', CreationUnit: 'Creation Units', Resource: 'Resource cards' };
 
 export class DeckBuilder {
   readonly el: HTMLElement;
@@ -118,7 +118,7 @@ export class DeckBuilder {
     const unit = h('select', { class: 'text-input small', 'aria-label': 'Unit type', onchange: (e: Event) => { this.unitType = (e.target as HTMLSelectElement).value; this.renderPool(); } },
       ...[['', 'All unit types'], ['Creature', 'Creatures'], ['Robot', 'Robots'], ['Cyborg', 'Cyborgs']].map(([v, l]) => h('option', { value: v, selected: v === this.unitType ? true : undefined }, l)));
     const dis = h('label', { class: 'db-toggle' }, h('input', { type: 'checkbox', checked: this.showDisabled ? true : undefined, onchange: (e: Event) => { this.showDisabled = (e.target as HTMLInputElement).checked; this.renderPool(); } }), 'Show cards not yet enabled');
-    this.filterEl.replaceChildren(chip('all', 'All'), chip('BattleUnit', 'Units'), chip('Equipment', 'Equipment'), chip('Power', 'Power & Traps'), chip('resource', 'Resources'), unit, search, dis);
+    this.filterEl.replaceChildren(chip('all', 'All'), chip('BattleUnit', 'Units'), chip('Equipment', 'Equipment'), chip('Power', 'Powers'), chip('resource', 'Resources'), unit, search, dis);
   }
 
   private poolCards(): CardDef[] {

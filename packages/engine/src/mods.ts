@@ -2,7 +2,7 @@
  * v0.4 strength modifiers (leaf module: imports only state/types so stats.ts and damage.ts can use it).
  *
  *  printed    — the card's value (X = the rolled value; for permanent comparisons X counts as 1)
- *  permanent  — printed + permMods (Mutations, Reanimated, upgrades); reset when the unit leaves play
+ *  permanent  — printed + permMods (Mutate, Feast, Reanimated, upgrades); reset when the unit leaves play
  *  current    — permanent + temporary/battle/stack mods, Equipment, auras, static bonuses, damage
  *
  * Every change goes through addMod so players can inspect why a unit's strengths changed.
@@ -12,7 +12,7 @@ import { card, defOf, emit, player } from './state';
 import type { CardInstance, Ctx, GameState, ModEntry, Restriction, RestrictKind, StatMods } from './types';
 
 export const ZERO_MODS = (): StatMods => ({ cyber: 0, psionic: 0, physical: 0 });
-const PERMANENT_KINDS = new Set(['permanent', 'mutation', 'reanimated']);
+const PERMANENT_KINDS = new Set(['permanent', 'mutation', 'feast', 'reanimated']);
 
 export function addMod(ctx: Ctx, uid: string, stat: Ability, amount: number, kind: ModEntry['kind'], source: string | null, label: string): void {
   if (!amount) return;

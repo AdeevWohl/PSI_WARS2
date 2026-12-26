@@ -1,8 +1,9 @@
 // v0.5 rebalance: the reworked abilities.
 import { describe, expect, it } from 'vitest';
-import { getLegalActions, viewFor, waveBonuses } from '../src/index';
+import { createGame, getLegalActions, viewFor, waveBonuses } from '../src/index';
+import { eligibleAttackers } from '../src/battle';
 import { lessOne } from '../src/payment';
-import { defsV04, drive, scenario } from './helpers';
+import { defsV04, drive, robotDeck, rules, scenario } from './helpers';
 
 const sc5 = (o: Parameters<typeof scenario>[0]) => scenario({ ...o, defs: defsV04 });
 const blocked = (sc: ReturnType<typeof scenario>) => {
@@ -46,7 +47,7 @@ describe('Creatures', () => {
     d.passUntil(['main']);
     expect(d.ofType('UnitDamaged').some((e) => e.uid === sc.ids[1]!.lab[0] && e.amount === 1)).toBe(true);
   });
-  it('Forced Evolution lets you choose a permanent Mutation', () => {
+  it('Forced Evolution makes a Creature mutate at once, the way you choose', () => {
     const sc = sc5({ at: 'creation', autoPassNoPlay: true, seats: [{ lab: ['BU_PH'], hand: ['PW_FE'], cus: { B: 1, R: 1 } }, {}] });
     const d = drive(sc);
     d.do({ type: 'PlayCard', uid: sc.ids[0]!.hand[0]!, target: sc.ids[0]!.lab[0]! });
@@ -117,11 +118,11 @@ describe('Creatures', () => {
   });
   it('Apex Aberration has no maximum', () => {
     const sc = sc5({ at: 'creation', seats: [{ lab: Array.from({ length: 5 }, () => 'BU_CW'), hand: ['BU_AA'], cus: { B: 3, R: 3 } }, {}] });
-    for (const u of sc.ids[0]!.lab) sc.state.cards[u]!.modLog = [{ stat: 'physical', amount: 1, kind: 'mutation', source: u, label: 'test' }] as never;
+    for (const u of sc.ids[0]!.lab) sc.state.cards[u]!.modLog = [{ stat: 'physical', amount: 1, kind: sc.ids[0]!.lab.indexOf(u) % 2 ? 'feast' : 'mutation', source: u, label: 'test' }] as never;
     const d = drive(sc);
     d.do({ type: 'PlayCard', uid: sc.ids[0]!.hand[0]! });
     d.passUntil(['main', 'decide']);
-    expect(d.ofType('StatModified').find((e) => e.kind === 'mutation')).toMatchObject({ amount: 5 });
+    expect(d.ofType('StatModified').find((e) => e.kind === 'permanent')).toMatchObject({ amount: 5 });
   });
 });
 
@@ -225,5 +226,35 @@ describe('Temporary strengths', () => {
     const s = viewFor(d.state, 0).unitStats[sc.ids[0]!.lab[0]!]!;
     expect(s).toMatchObject({ psionic: 3, physical: 2 });
     expect(s.temp).toBeUndefined();
+  });
+});
+
+describe('ways to soften going first (switches in rules.json)', () => {
+  const start = (firstTurn?: NonNullable<typeof rules.setup.firstTurn>) => {
+    const s = createGame({
+      defs: defsV04, rules: { ...rules, setup: { ...rules.setup, firstTurn } }, seed: 'ft', autoPassNoPlay: true,
+      players: [0, 1].map((i) => ({ name: `P${i}`, deck: robotDeck })),
+    }).state;
+    const first = s.turn.firstPlayer;
+    return { s, a: s.players[first]!, b: s.players[1 - first]! };
+  };
+  it('off: both start with the same', () => {
+    const { a, b } = start({});
+    expect([a.hand.length, b.hand.length, b.cus.length]).toEqual([rules.setup.startingHandSize, rules.setup.startingHandSize, 0]);
+  });
+  it('the other player can start with an extra card or Creation Unit', () => {
+    const one = start({ othersExtraCards: 1 });
+    expect([one.a.hand.length, one.b.hand.length]).toEqual([rules.setup.startingHandSize, rules.setup.startingHandSize + 1]);
+    expect(start({ othersExtraCreationUnits: 1 }).b.cus).toHaveLength(1);
+  });
+  it('nobody attacks on turn 1, or a new unit waits a turn', () => {
+    const attackers = (firstTurn: object, turnNumber: number, fresh: boolean) => {
+      const sc = sc5({ at: 'battle', turnNumber, seats: [{ lab: ['BU_WR'] }, {}] });
+      sc.state.rules = { ...rules, setup: { ...rules.setup, firstTurn } };
+      sc.state.cards[sc.ids[0]!.lab[0]!]!.enteredThisTurn = fresh;
+      return eligibleAttackers(sc.state, 0).length;
+    };
+    expect([attackers({}, 1, true), attackers({ noAttack: true }, 1, true), attackers({ noAttack: true }, 2, true)]).toEqual([1, 0, 1]);
+    expect([attackers({ newUnitsWait: true }, 5, true), attackers({ newUnitsWait: true }, 5, false)]).toEqual([0, 1]);
   });
 });

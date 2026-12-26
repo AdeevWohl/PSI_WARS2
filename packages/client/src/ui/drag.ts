@@ -1,6 +1,6 @@
 /**
  * Drag-and-drop for everything click-to-select does (§8): play cards, target Equipment and
- * Traps, move Equipment, stack (drag a unit onto its partner), declare attackers (carry them to the
+ * Powers, move Equipment, stack (drag a unit onto its partner), declare attackers (carry them to the
  * battlefield, in the order they should fight) and assign blockers (aim an arrow at an attacker).
  * A carried card follows the hand with a little weight and stays where it was let go until the
  * animation that plays it takes over, so it never jumps back first. Clicks keep working.
@@ -17,6 +17,10 @@ export interface AimHooks {
   /** Draw the arrow from a unit to the pointer or a target. */
   aim(from: HTMLElement, x: number, y: number, target: HTMLElement | null, kind: AimKind): void;
   done(): void;
+  /** A unit is carried across an enemy one (null: no longer). */
+  peek(uid: string, over: HTMLElement | null): void;
+  /** A unit was dropped on an enemy one just to compare them. */
+  odds(uid: string, other: string): void;
   /** Is a batch of events playing or waiting? (A dropped card then waits for its turn.) */
   busy(): boolean;
 }
@@ -97,7 +101,15 @@ export class DragManager {
       target?.classList.add('drop-hover');
     }
     this.openGap(target?.classList.contains('battlefield') ? o.x : null);
-    if (this.arrow) this.aims.aim(st.el, e.clientX, e.clientY, target, this.controller.aimKind(st.ctx, target?.dataset.uid ?? null));
+    if (this.arrow) this.aims.aim(st.el, e.clientX, e.clientY, target, st.spec.odds ? 'odds' : this.controller.aimKind(st.ctx, target?.dataset.uid ?? null));
+    else this.aims.peek(st.ctx.uid, this.enemyUnder(under));
+  }
+
+  /** The enemy unit under a carried unit. */
+  private enemyUnder(under: HTMLElement | null): HTMLElement | null {
+    const ctx = this.start!.ctx;
+    const card = under?.closest('.slot .card.unit') as (HTMLElement & { __ctx?: CardCtx }) | null | undefined;
+    return ctx.def.cardType === 'BattleUnit' && card?.__ctx && card.__ctx.owner !== ctx.owner && card.__ctx.def.cardType === 'BattleUnit' ? card : null;
   }
 
   /** The lanes part where the carried attacker would join them. */
@@ -140,7 +152,7 @@ export class DragManager {
     this.proxy = null;
     const unit = st.ctx.zone === 'lab' || st.ctx.zone === 'battle';
     // Attackers are carried into line; a blocker (or a unit that can only be stacked) aims
-    this.arrow = unit && st.spec.zone !== 'battlefield';
+    this.arrow = !!st.spec.odds || (unit && st.spec.zone !== 'battlefield');
     this.host.classList.add('dragging');
     for (const uid of st.spec.targets ?? []) this.board.elements().get(uid)?.classList.add('target');
     for (const a of st.el.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish(); // start from where it stands, not mid-glide
@@ -236,6 +248,11 @@ export class DragManager {
       proxy?.remove();
       return void this.controller.click(st.ctx, e);
     }
+    if (st.spec.odds) {
+      const other = target?.matches('.card') ? target.dataset.uid : undefined;
+      if (other) this.aims.odds(st.ctx.uid, other);
+      return;
+    }
     if (target) {
       let uid = target.matches('.card, .socket') ? target.dataset.uid ?? null : null;
       if (!uid && target.classList.contains('area') && st.spec.targets?.includes(`lab:${target.dataset.seat}`)) uid = `lab:${target.dataset.seat}`;
@@ -306,6 +323,7 @@ export class DragManager {
     this.start?.el.classList.remove('aiming');
     this.host.classList.remove('dragging', 'aim-units');
     if (this.arrow) this.aims.done();
+    if (this.start) this.aims.peek(this.start.ctx.uid, null);
     for (const uid of this.start?.spec.targets ?? []) this.board.elements().get(uid)?.classList.remove('target');
     this.arrow = false;
     this.openGap(null);

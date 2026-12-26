@@ -51,7 +51,7 @@ export interface CardDef {
   timing?: 'Reactive' | 'Creation';
   /** v0.4 Protocol modes (id → description). */
   protocols?: Record<string, string>;
-  /** v0.4 keyword tags shown in tooltips (Lock-On, Mutation, Protocol, Calibrate, Cannibalize, ...). */
+  /** v0.4 keyword tags shown in tooltips (Lock-On, Mutate, Feast, Protocol, Calibrate, Cannibalize, ...). */
   keywords?: string[];
   effects: EffectSpec[];
   text: string;
@@ -78,6 +78,17 @@ export interface RulesData {
     startingHandSize: number;
     startingHP: { default: number; presets: number[]; min: number; max: number };
     firstPlayerSkipsBattleDraw: boolean;
+    /** Ways to soften going first (all optional; left out = off). */
+    firstTurn?: {
+      /** Nobody attacks on the very first turn of the game. */
+      noAttack?: boolean;
+      /** Every other player starts with this many more Battle cards. */
+      othersExtraCards?: number;
+      /** Every other player starts with this many Creation Units already in play. */
+      othersExtraCreationUnits?: number;
+      /** A unit cannot attack on the turn it was created (the whole game, not only the first turn). */
+      newUnitsWait?: boolean;
+    };
   };
   deckLimits: {
     battle: { min: number; max: number; minBattleUnits: number; maxCopies: number };
@@ -182,7 +193,7 @@ export interface Restriction {
 export interface ModEntry {
   stat: Ability;
   amount: number;
-  kind: 'temp' | 'battle' | 'stack' | 'permanent' | 'mutation' | 'reanimated';
+  kind: 'temp' | 'battle' | 'stack' | 'permanent' | 'mutation' | 'feast' | 'reanimated';
   source: string | null;
   label: string;
 }

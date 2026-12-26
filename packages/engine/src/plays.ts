@@ -52,7 +52,7 @@ export function unplayableReasons(s: GameState, seat: Seat, p: Prompt): Record<s
       continue;
     }
     if (d.cardType === 'Equipment') out[uid] = `No unit can hold it (needs an un-equipped ${d.equip?.allowed.join(' or ')} with ${d.equip?.ability} above 0)`;
-    else if (d.cardType === 'Trap') out[uid] = 'No opposing unit to target';
+    else if (d.cardType === 'Trap') out[uid] = 'No enemy unit to target';
     else out[uid] = 'Nothing for it to do right now';
   }
   return out;

@@ -31,6 +31,8 @@ export interface BoardHooks {
   tentativeBlocks(): Map<string, string>;
   /** Client-side tentative attacks during declaration: unit uid -> the player it goes for. */
   tentativeAttacks(): Map<string, Seat>;
+  /** Are the tentative picks somebody else's, seen as they make them? */
+  considered(): boolean;
   /** The empty place opposite an attacker was clicked (`uid` = the attacker). */
   socket(uid: string): void;
   /** Can the viewer put a blocker in the empty places right now? */
@@ -56,6 +58,8 @@ interface Area {
   root: HTMLElement;
   strip: HTMLElement;
   name: HTMLElement;
+  /** Beside the name: whose turn it is, or who has to decide. */
+  flag: HTMLElement;
   hp: HTMLElement;
   hpBar: HTMLElement;
   hand: HTMLElement;
@@ -204,6 +208,7 @@ export class Board {
 
   private createArea(seat: Seat): Area {
     const name = h('div', { class: 'p-name' });
+    const flag = h('span', { class: 'turn-flag', 'aria-live': 'polite' });
     const hp = h('div', { class: 'p-hp', 'aria-live': 'polite' });
     const hpBar = h('div', { class: 'hp-fill' });
     const decks = h('div', { class: 'decks' });
@@ -215,12 +220,12 @@ export class Board {
     const strip = h(
       'div',
       { class: 'p-strip' },
-      h('div', { class: 'p-id' }, name, h('div', { class: 'hp-wrap' }, hp, h('div', { class: 'hp-bar' }, hpBar))),
+      h('div', { class: 'p-id' }, h('div', { class: 'p-top' }, name, flag), h('div', { class: 'hp-wrap' }, hp, h('div', { class: 'hp-bar' }, hpBar))),
       decks,
       discard,
     );
-    const root = h('section', { class: 'area', dataset: { seat: String(seat) }, style: { '--seat-color': SEAT_COLORS[seat] } as any }, strip, cus, h('div', { class: 'field' }, units, trapped), hand);
-    const a: Area = { seat, root, strip, name, hp, hpBar, hand, decks, discard, cus, units, trapped };
+    const root = h('section', { class: 'area', dataset: { seat: String(seat) }, style: { '--seat-color': SEAT_COLORS[seat] } as any }, h('div', { class: 'turn-light', 'aria-hidden': 'true' }, h('i')), strip, cus, h('div', { class: 'field' }, units, trapped), hand);
+    const a: Area = { seat, root, strip, name, flag, hp, hpBar, hand, decks, discard, cus, units, trapped };
     this.areas.set(seat, a);
     return a;
   }
@@ -451,7 +456,7 @@ export class Board {
     for (const r of (c as { restrictions?: { label: string; kinds: string[] }[] }).restrictions ?? []) markers.push({ kind: 'restricted', label: `${r.label} (${r.kinds.join(', ')})`, icon: r.kinds.length >= 5 ? '⛓' : r.kinds.includes('activate') && r.kinds.length === 1 ? '⊗' : '⊘' });
     if (cx.protocol) markers.push({ kind: 'protocol', label: `Protocol: ${cx.protocol} — ${(def as { protocols?: Record<string, string> }).protocols?.[cx.protocol] ?? ''}`, icon: cx.protocol[0]! });
     if (cx.modLog?.length) {
-      const perm = cx.modLog.some((m) => ['mutation', 'reanimated', 'permanent'].includes(m.kind));
+      const perm = cx.modLog.some((m) => ['mutation', 'feast', 'reanimated', 'permanent'].includes(m.kind));
       markers.push({ kind: 'mods', label: 'Strength changes: ' + cx.modLog.map((m) => `${m.amount > 0 ? '+' : ''}${m.amount} ${m.stat} (${m.kind === 'temp' || m.kind === 'battle' ? 'this turn' : m.kind}, ${m.label})`).join('; '), icon: perm ? '✦' : '±' });
     }
     setMarkers(el, markers);
@@ -565,7 +570,7 @@ export class Board {
       const key = atk.units[0] ?? atk.id;
       const col = kept.get(key) ?? h('div', null, h('div', { class: 'bf-cell top' }), h('div', { class: 'bf-tether', 'aria-hidden': 'true' }), h('div', { class: 'bf-cell bottom' }), h('span', { class: 'bf-order', 'aria-hidden': 'true' }));
       this.lanes.set(key, col);
-      col.className = `bf-col ${atk.status}${blockers.length ? ' met' : ''} ${attackerIsBottom ? 'up' : 'down'}${order && atk.status === 'picked' ? ' ordered' : ''}`;
+      col.className = `bf-col ${atk.status}${blockers.length ? ' met' : ''} ${attackerIsBottom ? 'up' : 'down'}${order && atk.status === 'picked' ? ' ordered' : ''}${this.hooks.considered() && (atk.status === 'picked' || tentative.has(atk.id)) ? ' considered' : ''}`;
       col.dataset.attack = atk.id;
       col.style.setProperty('--seat-color', SEAT_COLORS[atk.seat]!);
       if (atk.status === 'picked' && v.players.length > 2) col.style.setProperty('--to-color', SEAT_COLORS[atk.target]!);

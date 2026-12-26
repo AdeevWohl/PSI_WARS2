@@ -351,7 +351,7 @@ export class Reel {
             const v = st[ab];
             if (typeof v !== 'number') continue;
             const n = Math.max(0, v + Number(e.amount));
-            if (!['mutation', 'permanent', 'reanimated'].includes(String(e.kind))) lent(ab, n - v);
+            if (!['mutation', 'feast', 'permanent', 'reanimated'].includes(String(e.kind))) lent(ab, n - v);
             st[ab] = n;
           }
         }

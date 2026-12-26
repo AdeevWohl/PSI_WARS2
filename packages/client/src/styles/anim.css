@@ -60,6 +60,13 @@
 .reveal-row { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; justify-content: center; align-items: center; gap: 20px; padding: 30px 0; background: rgba(3, 6, 12, 0.7); }
 .reveal-title { font: 800 calc(22px * var(--font-scale)) var(--font-display); letter-spacing: 0.02em; color: var(--gold); writing-mode: vertical-rl; rotate: 180deg; }
 
+/* A search: the cards that count stand out, the others dim, and a line says what happens */
+.reveal-row.searching { padding: 30px 0 84px; }
+.reveal-row .card { transition: filter 260ms, translate 260ms var(--ease-out-cubic), box-shadow 260ms; }
+.reveal-row .card.misses { filter: grayscale(0.8) brightness(0.5); }
+.reveal-row .card.fits { translate: 0 -10px; box-shadow: 0 0 0 3px #f0dca8, 0 0 34px rgba(240, 200, 110, 0.55); }
+.reveal-note { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font: 700 calc(26px * var(--font-scale))/1.2 var(--font-display); color: #f3ead6; text-shadow: 0 2px 6px #000; animation: fade-in 240ms; }
+
 /* Glows (§6.6): each kind distinct; animate opacity/scale only */
 .card .aura { position: absolute; inset: -10px; border-radius: 14px; pointer-events: none; z-index: -1; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--aura) 75%, transparent) 30%, transparent 70%); }
 :root[data-glow='subtle'] .card .aura { opacity: 0.55 !important; }

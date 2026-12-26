@@ -84,7 +84,7 @@ register('window', (ctx, raw) => {
     ask(ctx, {
       seat,
       kind: 'priority',
-      label: t.point === 'battlePower' ? 'Power-card window' : s.stack.length > t.stackBase ? 'Respond?' : 'Play a Trap?',
+      label: t.point === 'battlePower' ? 'Power-card window' : s.stack.length > t.stackBase ? 'Respond?' : 'Play a Power?',
       allowed: t.allowed,
       info: { point: t.point, stack: s.stack.map((x) => ({ uid: x.uid, cardId: card(s, x.uid).cardId, controller: x.controller, target: x.target })) },
       resume: t,

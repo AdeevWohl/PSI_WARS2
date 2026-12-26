@@ -74,6 +74,16 @@ export interface Deadline {
   at: number; // server epoch ms
 }
 
+/** Attackers or blockers being picked, not yet confirmed. Everyone may watch; nothing depends on it. */
+export interface Plan {
+  /** The view's command count it belongs to: older plans are ignored. */
+  n: number;
+  attacks: [unit: string, target: Seat][];
+  blocks: [attack: string, blocker: string][];
+  /** A blocker picked up, with no attacker chosen for it yet. */
+  held: string | null;
+}
+
 // ---------- client -> server ----------
 
 export type ClientMsg =
@@ -87,6 +97,12 @@ export type ClientMsg =
   | { t: 'kick'; seat: Seat }
   | { t: 'start' }
   | { t: 'cmd'; cid: number; command: Command }
+  /** My screen has caught up with command count `n` and shows the question: the response countdown starts now. */
+  | { t: 'shown'; n: number }
+  /** I am looking at a card, or want more time: hold the response window open a while longer (once per window). */
+  | { t: 'hold'; n: number }
+  /** The attackers or blockers I am picking, before I confirm them. */
+  | ({ t: 'plan' } & Plan)
   | { t: 'replaceWithAi'; seat: Seat; level: AiLevelName }
   | { t: 'resync' }
   /** Host, in the lobby: play this room under a balance overlay from the card editor (null = standard). */
@@ -108,6 +124,8 @@ export type ServerMsg =
   | { t: 'update'; seq: number; events: GameEvent[]; patch: ViewPatch; legal: unknown | null; deadline: Deadline | null; serverTime: number }
   | { t: 'deadline'; seq: number; deadline: Deadline | null; serverTime: number }
   | { t: 'graceExpired'; seat: Seat; name: string }
+  /** What another player is picking right now. Not part of the game: carries no seq. */
+  | ({ t: 'plan'; seat: Seat } & Plan)
   | { t: 'pong'; at: number; serverTime: number }
   | { t: 'log'; log: unknown };
 

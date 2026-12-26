@@ -1,6 +1,6 @@
 import { numericValue, rollSide } from './dice';
 import { seedRng, shuffleInPlace } from './rng';
-import { emit, player } from './state';
+import { emit, moveCard, player } from './state';
 import { push, run } from './tasks';
 import { drawBattleCard } from './turn';
 import type { CardDef, CardInstance, Ctx, DiceVariant, GameEvent, GameState, PlayerState, RulesData, Seat } from './types';
@@ -118,6 +118,16 @@ export function createGame(setup: GameSetup): { state: GameState; events: GameEv
   s.turn.firstPlayer = first;
   s.turn.active = first;
   emit(ctx, { type: 'FirstPlayerChosen', seat: first, name: player(s, first).name });
+  const ft = s.rules.setup.firstTurn ?? {};
+  for (const p of s.players) if (p.seat !== first) {
+    for (let i = 0; i < (ft.othersExtraCards ?? 0); i++) drawBattleCard(ctx, p.seat);
+    for (let i = 0; i < (ft.othersExtraCreationUnits ?? 0); i++) {
+      const uid = p.resourceDeck.find((u) => s.defs[s.cards[u]!.cardId]!.cardType === 'CreationUnit');
+      if (!uid) break;
+      moveCard(ctx, uid, 'cus');
+      emit(ctx, { type: 'CUEntered', seat: p.seat, uid, cardId: s.cards[uid]!.cardId, via: 'draw' });
+    }
+  }
   push(ctx, { k: 'startTurn', seat: first });
   run(ctx);
   return { state: s, events: ctx.events };

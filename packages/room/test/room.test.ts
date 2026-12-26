@@ -220,12 +220,102 @@ describe('Room game', () => {
     }
     expect(room.game!.prompt!.kind).toBe('priority');
     const before = room.game!.commandCount;
-    host.t += 2_000;
+    const c = [a, b][room.game!.prompt!.seat]!;
+    const other = [a, b][1 - room.game!.prompt!.seat]!;
+    const len = ['battlePower', 'afterAttackersDeclared'].includes((room.game!.prompt!.info as any).point) ? 9_000 : 3_000;
+    // While their screen is still playing out what happened, no countdown runs and none is announced.
+    host.t += 20_000;
     room.tick();
-    expect(room.game!.commandCount).toBe(before); // 3 s not yet up
+    expect(room.game!.commandCount).toBe(before);
+    // Only the player being asked can start it, and only for this question.
+    other.send({ t: 'shown', n: before });
+    c.send({ t: 'shown', n: before - 1 });
+    expect(c.messages().filter((m) => m.t === 'deadline' && (m as any).deadline)).toHaveLength(0);
+    c.send({ t: 'shown', n: before });
+    const dl = c.messages().filter((m) => m.t === 'deadline').pop() as any;
+    expect(dl.deadline).toMatchObject({ seat: c.seat, kind: 'response' });
+    expect(dl.deadline.at - host.t).toBe(len);
+    host.t += len - 1_000;
+    room.tick();
+    expect(room.game!.commandCount).toBe(before); // not yet up
     host.t += 1_500;
     room.tick();
     expect(room.game!.commandCount).toBeGreaterThan(before);
+  });
+
+  /** Two players, driven until someone may respond with a Power. */
+  const atPriority = (seed: string) => {
+    const s = startTwo();
+    const rng = seedRng(seed);
+    for (let i = 0; i < 500 && s.room.game!.prompt!.kind !== 'priority'; i++) {
+      const c = [s.a, s.b][s.room.game!.prompt!.seat]!;
+      c.drain();
+      c.send({ t: 'cmd', cid: ++c.cid, command: chooseCommand('easy', c.view!, c.legal!, roomOptions().rules, rng) });
+    }
+    expect(s.room.game!.prompt!.kind).toBe('priority');
+    return { ...s, c: [s.a, s.b][s.room.game!.prompt!.seat]!, n: s.room.game!.commandCount };
+  };
+
+  it('picking up a card (or "More time") holds the window open 20 s, once', () => {
+    const { room, host, c, n } = atPriority('h');
+    c.send({ t: 'shown', n });
+    c.send({ t: 'hold', n });
+    const at = (c.messages().filter((m) => m.t === 'deadline').pop() as any).deadline.at;
+    expect(at - host.t).toBe(20_000);
+    c.send({ t: 'hold', n });
+    c.send({ t: 'shown', n });
+    host.t += 18_000;
+    room.tick();
+    expect(room.game!.commandCount).toBe(n);
+    host.t = at + 1;
+    room.tick();
+    expect(room.game!.commandCount).toBeGreaterThan(n);
+  });
+
+  it('a screen that never answers, or a player who is gone, does not stall the game', () => {
+    const { room, host, n } = atPriority('g');
+    host.t += 61_000;
+    room.tick();
+    expect(room.game!.commandCount).toBeGreaterThan(n);
+    const two = atPriority('g2');
+    two.room.onClose(two.c.connId);
+    // The question they left open keeps its limit; the next one to them runs the normal time.
+    two.host.t += 61_000;
+    two.room.tick();
+    expect(two.room.game!.commandCount).toBeGreaterThan(two.n);
+  });
+
+  it('shows the others which attackers are being picked, and nothing that is not on the table', () => {
+    const { a, b, room } = startTwo();
+    const rng = seedRng('p');
+    let guard = 0;
+    while (room.game!.prompt!.kind !== 'declareAttackers' && guard++ < 800) {
+      const c = [a, b][room.game!.prompt!.seat]!;
+      c.drain();
+      if (!c.legal) break;
+      c.send({ t: 'cmd', cid: ++c.cid, command: chooseCommand('easy', c.view!, c.legal, roomOptions().rules, rng) });
+    }
+    const g = room.game!;
+    expect(g.prompt!.kind).toBe('declareAttackers');
+    const me = [a, b][g.prompt!.seat]!;
+    const foe = [a, b][1 - g.prompt!.seat]!;
+    const seat = g.prompt!.seat;
+    const unit = g.players[seat]!.lab[0]!;
+    const hidden = g.players[seat]!.battleDeck[0]!;
+    const plans = (c: Client) => c.messages().filter((m) => m.t === 'plan') as any[];
+    const seqs = foe.seqs.length;
+    me.send({ t: 'plan', n: g.commandCount, attacks: [[unit, 1 - seat], [hidden, 1 - seat], [unit, seat], ['nope', 9]] as any, blocks: [['x', unit]], held: hidden });
+    expect(plans(foe)).toEqual([{ t: 'plan', seat, n: g.commandCount, attacks: [[unit, 1 - seat]], blocks: [], held: null }]);
+    expect(plans(me)).toHaveLength(0);
+    foe.drain();
+    expect(foe.seqs.length).toBe(seqs); // not a game message
+    // Not from the other player, not for an older position, not garbage
+    foe.send({ t: 'plan', n: g.commandCount, attacks: [], blocks: [], held: null });
+    me.send({ t: 'plan', n: g.commandCount - 1, attacks: [], blocks: [], held: null });
+    me.send({ t: 'plan', n: g.commandCount, attacks: 'x', blocks: null, held: 3 } as any);
+    expect(plans(me)).toHaveLength(0);
+    expect(plans(foe)).toHaveLength(2);
+    expect(room.game!.commandCount).toBe(g.commandCount);
   });
 
   it('reconnects to the same seat; grace expiry lets the host hand the seat to the computer', () => {

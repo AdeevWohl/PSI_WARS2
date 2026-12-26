@@ -7,6 +7,7 @@ import type { Command, Seat } from '@psi-wars/shared';
 import { aimStyle } from '../anim/spell-fx';
 import { defaultCommandFor, type GameView, type LegalView, type PlayOption } from '@psi-wars/engine';
 import type { CardCtx } from '../render/board';
+import type { AimKind } from './arrows';
 import { costPips, pipEl, richText } from '../render/card';
 import { settings } from '../settings';
 import { changeChip, moveCost, type TableChoice } from './choice-panel';
@@ -25,6 +26,8 @@ export interface DragSpec {
   zone?: 'board' | 'battlefield';
   /** Already sent forward: dropping it on your own side calls it back. */
   recall?: boolean;
+  /** Nothing to do with this unit now: aim it at an enemy to see how a fight would go. */
+  odds?: boolean;
 }
 
 export interface ActionButton {
@@ -626,7 +629,7 @@ export class Controller {
     this.popover = null;
   }
 
-  /** Power and Trap cards with a target use the spell staging area (Confirm before casting). */
+  /** Powers with a target use the spell staging area (Confirm before casting). */
   private isSpell(play: PlayOption): boolean {
     const t = this.view?.defs[play.cardId]?.cardType;
     return t === 'Power' || t === 'Trap';
@@ -680,6 +683,14 @@ export class Controller {
   // ---------- drag-and-drop (same actions as clicking) ----------
 
   dragSpec(ctx: CardCtx): DragSpec | null {
+    const spec = this.playSpec(ctx);
+    if (spec || !this.view || this.mode.k !== 'none' || this.choice() || ctx.def.cardType !== 'BattleUnit' || !['lab', 'battle', 'hand'].includes(ctx.zone)) return spec;
+    const v = this.view;
+    const targets = v.players.flatMap((p) => p.lab).filter((u) => v.cards[u]!.owner !== ctx.owner && (ctx.owner === v.viewer || v.cards[u]!.owner === v.viewer));
+    return targets.length ? { targets, odds: true } : null;
+  }
+
+  private playSpec(ctx: CardCtx): DragSpec | null {
     const la = this.legal;
     if (!la || ctx.owner !== la.seat || this.mode.k !== 'none') return null;
     const choice = this.choice();
@@ -715,7 +726,7 @@ export class Controller {
   }
 
   /** What an arrow from this unit would do at `uid`. */
-  aimKind(ctx: CardCtx, uid: string | null): 'attack' | 'block' | 'stack' {
+  aimKind(ctx: CardCtx, uid: string | null): AimKind {
     if (uid && this.legal?.stacks.some((p) => (p.a === ctx.uid && p.b === uid) || (p.b === ctx.uid && p.a === uid))) return 'stack';
     return this.legal?.prompt.kind === 'declareBlockers' ? 'block' : 'attack';
   }
@@ -785,7 +796,7 @@ export class Controller {
       case 'main': return 'Play your cards';
       case 'declareAttackers': return '';
       case 'declareBlockers': return 'Choose blockers';
-      case 'priority': return ((la.prompt.info ?? {}) as { stack?: unknown[] }).stack?.length ? 'Respond?' : la.prompt.allowed === 'powers' ? 'Play a Power card?' : 'Play a Trap?';
+      case 'priority': return ((la.prompt.info ?? {}) as { stack?: unknown[] }).stack?.length ? 'Respond?' : 'Play a Power?';
       default: return this.modal ? '' : la.prompt.label;
     }
   }

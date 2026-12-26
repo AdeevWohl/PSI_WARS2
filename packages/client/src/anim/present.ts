@@ -70,7 +70,9 @@ export interface BatchStart {
 const ROUTINE = new Set(['CardDrawn', 'CUEntered', 'CUDepleted', 'CUDestroyed', 'CardDiscarded', 'CardMilled', 'StatModified', 'ResourceFortified', 'CUFortified']);
 /** How long the first, second and later fights of a battle take. */
 const PACE = [1, 0.7, 0.55];
-const LASTING = new Set(['mutation', 'permanent', 'reanimated']);
+/** What a lasting gain is called as it lands. */
+const GROWTH: Record<string, string> = { mutation: 'MUTATE', feast: 'FEAST' };
+const LASTING = new Set(['mutation', 'feast', 'permanent', 'reanimated']);
 /** Landing tint and light by unit type. */
 const TYPE_COLOR: Record<string, string> = { Robot: '#4fd1ff', Creature: '#ff8a4c', Cyborg: '#c77dff' };
 /** How big a unit lands, by printed total cost. */
@@ -671,10 +673,10 @@ export class Presenter {
       for (const u of undo) u();
       if (tl.instant) return;
     }
-    for (const { box, el, n, lasts } of changes) {
+    for (const { e, box, el, n, lasts } of changes) {
       const r = this.centre(box ?? el);
       this.sfx(n > 0 ? 'charge' : 'down');
-      this.floatNumber(r.cx, r.cy - r.h, `${n > 0 ? '+' : '−'}${Math.abs(n)} ${lasts ? 'FOR GOOD' : 'THIS TURN'}`, `stat-num ${lasts ? 'lasts' : n > 0 ? 'gain' : 'loss'}`);
+      this.floatNumber(r.cx, r.cy - r.h, `${n > 0 ? '+' : '−'}${Math.abs(n)} ${lasts ? GROWTH[String(e.kind)] ?? 'FOR GOOD' : 'THIS TURN'}`, `stat-num ${lasts ? 'lasts' : n > 0 ? 'gain' : 'loss'}`);
       if (box) {
         tl.animate(box, [{ transform: 'scale(1)' }, { transform: 'scale(1.55)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 520, easing: EASE.outBack });
         this.env.fx.burst(r.cx, r.cy, { color: lasts ? '#5affaa' : n > 0 ? '#ffc857' : '#b9a4ff', count: 7, speed: 2.2, size: 2.5, life: 26 });
@@ -989,7 +991,12 @@ export class Presenter {
   private floatNumber(x: number, y: number, text: string, cls = 'dmg-num'): void {
     if (this.tl.instant) return;
     const num = this.temp(h('div', { class: cls }, text));
-    Object.assign(num.style, { left: `${x}px`, top: `${y}px` });
+    Object.assign(num.style, { position: 'absolute', left: `${x}px`, top: `${y}px` });
+    // Words stay long enough to be read; a number is taken in at a glance.
+    if (!cls.startsWith('dmg-num')) {
+      this.tl.done(this.tl.animate(num, [{ transform: 'translate(-50%, -50%) scale(0.5)', opacity: 0, easing: EASE.outBack }, { transform: 'translate(-50%, -70%) scale(1.15)', opacity: 1, offset: 0.16 }, { transform: 'translate(-50%, -85%) scale(1.15)', opacity: 1, offset: 0.75 }, { transform: 'translate(-50%, -150%) scale(1)', opacity: 0 }], { duration: 1300, fill: 'forwards' })).then(() => num.remove());
+      return;
+    }
     this.tl.done(this.tl.animate(num, [{ transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0 }, { transform: 'translate(-50%, -80%) scale(1.4)', opacity: 1, offset: 0.2 }, { transform: 'translate(-50%, -220%) scale(1)', opacity: 0 }], { duration: 1200, easing: EASE.outQuint, fill: 'forwards' })).then(() => num.remove());
   }
 
@@ -1764,9 +1771,11 @@ export class Presenter {
         return;
       }
       case 'CardsRevealed': {
-        const cards = (e.cards as { uid: string; cardId: string }[]) ?? [];
-        if (tl.instant || !cards.length) return;
-        const row = this.temp(h('div', { class: 'reveal-row' }));
+        const cards = (e.cards as { uid: string; cardId: string; fits?: boolean }[]) ?? [];
+        // The one who chooses sees the same cards laid out in the picker, and nothing before it that could vanish
+        if (tl.instant || !cards.length || (e.chosenNext && e.seat === this.viewer)) return;
+        const wanted = e.wanted ? String(e.wanted) : '';
+        const row = this.temp(h('div', { class: `reveal-row${wanted ? ' searching' : ''}` }));
         const els = cards.slice(0, 6).map((c) => {
           const el = createCardEl(null, v.defs[c.cardId] ?? null, { size: 'md' });
           el.classList.add('face-down');
@@ -1780,7 +1789,13 @@ export class Presenter {
           el.classList.remove('face-down');
           flipFace(tl, el, DUR.flip);
         }
-        await tl.wait(DUR.flip + 1100);
+        if (wanted) {
+          // Looking for something: say which cards count, and long enough to read it
+          await tl.wait(DUR.flip + 250);
+          els.forEach((el, i) => el.classList.add(cards[i]!.fits ? 'fits' : 'misses'));
+          row.append(h('div', { class: 'reveal-note' }, e.chosenNext ? `${this.env.names(e.seat)} may take a ${wanted}` : `No ${wanted} among them. ${cards.length === 1 ? 'It goes' : `All ${cards.length === 2 ? 'two' : 'three'} go`} to the bottom of the deck.`));
+          await tl.wait(e.chosenNext ? 1300 : 2600);
+        } else await tl.wait(DUR.flip + 1100);
         await tl.done(tl.animate(row, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.std, fill: 'forwards' }));
         row.remove();
         this.temps.delete(row);

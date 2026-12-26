@@ -1,4 +1,4 @@
-import type { Command, GameEvent, Seat } from '@psi-wars/shared';
+import type { Command, GameEvent, Plan, Seat } from '@psi-wars/shared';
 import { battleOdds, chooseCommand, seedRng, waveBonuses, type GameView, type LegalView, type RngState } from '@psi-wars/engine';
 import { artUrl } from '../assets';
 import { Fx } from '../anim/fx';
@@ -18,6 +18,7 @@ import type { GameSource } from '../game/source';
 import { Controller } from './controller';
 import { choicePanel } from './choice-panel';
 import { DragManager } from './drag';
+import { OddsHud, sideOf } from './odds-hud';
 import { Aim, type AimKind } from './arrows';
 import { h, toast, whose } from './dom';
 import { cardChoice, cardList, openModal } from './modals';
@@ -71,6 +72,8 @@ export class GameScreen {
   /** Last battle and log: there when asked for. */
   private history = h('aside', { class: 'history panel', 'aria-label': 'History' }, this.breakdownHost, this.logEl);
   private historyBtn = h('button', { class: 'btn small ghost history-btn', title: 'Battle log and last battle (H)', 'aria-expanded': 'false', onclick: () => this.toggleHistory() }, 'History');
+  private odds = new OddsHud(() => this.markOdds());
+  private oddsBtn = h('button', { class: 'btn small ghost odds-btn', title: 'Battle odds: who would win? (O)', 'aria-expanded': 'false', onclick: () => this.toggleOdds() }, 'Odds');
   private layer = h('div', { class: 'anim-layer', 'aria-hidden': 'true' });
   private tethers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   private aim = new Aim();
@@ -84,6 +87,7 @@ export class GameScreen {
   private logCap: number | null = null;
   private unsub: () => void;
   private unsubSettings: () => void;
+  private unsubPlans: () => void;
   private resultsShown = false;
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
   private tl = new Timeline();
@@ -131,6 +135,7 @@ export class GameScreen {
       decorate: (el, ctx) => this.controller.decorate(el, ctx),
       click: (ctx, ev) => {
         if (this.drag.consumeClick()) return;
+        if (this.odds.picking && ['lab', 'battle', 'hand', 'equip'].includes(ctx.zone)) return this.odds.take(ctx.uid, ctx.owner === (this.viewer ?? 0));
         // A click while an animation is finishing skips it AND still counts as the choice.
         if (this.playing) {
           // The press before this click has just skipped one moment: leave it at that
@@ -145,23 +150,26 @@ export class GameScreen {
       },
       hover: (ctx, el) => this.hover(ctx, el),
       openDiscard: (seat) => this.openDiscard(seat),
-      tentativeBlocks: () => this.controller.tentativeBlocks(),
-      tentativeAttacks: () => this.controller.tentativeAttacks(),
+      tentativeBlocks: () => this.pickedBlocks(),
+      tentativeAttacks: () => this.pickedAttacks(),
+      considered: () => !!this.watching(),
       socket: (uid) => !this.drag.consumeClick() && this.controller.socket(uid),
       blocking: () => this.controller.blocking(),
       forecast: (a, b) => this.forecastBar(a, b),
-      note: () => this.controller.note(),
+      note: () => this.controller.note() ?? this.watchNote(),
       alwaysChips: () => settings().alwaysChips,
     });
     this.tethers.classList.add('tether-layer');
     const menuBtn = h('button', { class: 'btn small ghost game-menu-btn', 'aria-label': 'Game menu', onclick: () => this.openMenu() }, '☰ Menu');
-    this.el = h('div', { class: 'game-screen' }, this.board.root, this.dock, h('div', { class: 'corner' }, this.historyBtn, menuBtn), this.history, this.tethers, this.fx.canvas, this.power.canvas, this.layer, this.pending.el, this.aim.el, this.preview.el);
+    this.el = h('div', { class: 'game-screen' }, this.board.root, this.dock, h('div', { class: 'corner' }, this.oddsBtn, this.historyBtn, menuBtn), this.history, this.odds.el, this.tethers, this.fx.canvas, this.power.canvas, this.layer, this.pending.el, this.aim.el, this.preview.el);
     const bg = artUrl('ui/menu-bg', '1920');
     if (bg) this.el.style.setProperty('--menu-bg', `url(${bg})`);
     this.controller = new Controller(this.el, (cmd) => this.send(cmd), () => this.refreshMoving(), (s) => this.nameOf(s));
     this.drag = new DragManager(this.el, this.board, this.controller, this.tl, {
       aim: (from, x, y, target, kind) => this.drawAim(from, x, y, target, kind),
       done: () => this.aim.hide(),
+      peek: (uid, over) => this.peek(uid, over),
+      odds: (a, b) => this.dropOdds(a, b),
       busy: () => this.busy,
     });
     this.presenter = new Presenter({
@@ -194,6 +202,10 @@ export class GameScreen {
       this.queue.push({ events: u.events, view: source.view(this.curtainFor !== null ? null : this.viewer) });
       void this.pump();
     });
+    this.unsubPlans = source.onPlan?.((seat, plan) => {
+      this.watch = { seat, plan };
+      if (!this.playing) this.refreshMoving();
+    }) ?? (() => {});
     this.unsubSettings = onSettings(() => this.applyLocalSettings());
     this.applyLocalSettings();
     document.addEventListener('keydown', this.keyHandler);
@@ -210,6 +222,7 @@ export class GameScreen {
         e.preventDefault();
       }
     }, true);
+    this.el.addEventListener('pointerdown', (e) => (e.target as Element).closest('.card') && this.holdOpen());
     // Hold any face-up card on the table to read it. (A press while something is playing skips it instead.)
     readable(this.el, {
       drags: true,
@@ -266,7 +279,7 @@ export class GameScreen {
   private spellStage: HTMLElement | null = null;
 
   /**
-   * A targeted Power/Trap card waits large at the right of the battlefield: hover a target to aim
+   * A targeted Power card waits large at the right of the battlefield: hover a target to aim
    * (red lightning), click to lock it in, then Confirm — or Cancel back to aiming / to the hand.
    */
   private renderSpellStage(view: GameView): void {
@@ -356,6 +369,8 @@ export class GameScreen {
     clearTimeout(this.aiTimer);
     clearTimeout(this.hoverTimer);
     this.unsub();
+    this.unsubPlans();
+    clearTimeout(this.watchTimer);
     this.unsubSettings();
     this.tl.skip();
     this.presenter.finish();
@@ -584,7 +599,7 @@ export class GameScreen {
 
   /** While attackers are being picked, each shows the strength it will have if exactly these attack. */
   private planned(view: GameView): GameView {
-    const picked = [...this.controller.tentativeAttacks().keys()].flatMap((u) => [u, view.cards[u]?.stackPartner ?? u]);
+    const picked = [...this.pickedAttacks().keys()].flatMap((u) => [u, view.cards[u]?.stackPartner ?? u]);
     const seat = view.cards[picked[0] ?? '']?.owner;
     if (seat === undefined) return view;
     const unitStats = { ...view.unitStats };
@@ -618,10 +633,87 @@ export class GameScreen {
     this.renderSide(shown, legal);
     this.board.root.toggleAttribute('inert', curtained);
     this.syncTimer(view, legal);
+    this.tellServer(view, legal);
     this.maybeRunAi();
     if (this.opts.tutorial && !this.playing && !curtained && viewer !== null) {
       this.opts.tutorial.update({ view, legal, events: this.source.eventsFor(this.events, viewer), me: viewer });
     }
+  }
+
+  // ---------- online: when my countdown starts, and what everyone is picking ----------
+
+  /** The question on screen now, and since when: a press meant for the animation before it must not answer it. */
+  private asked = { key: '', at: 0, told: 0 };
+  private heldOpen = '';
+
+  private tellServer(view: GameView, legal: LegalView | null): void {
+    const key = legal ? `${view.commandCount}:${legal.prompt.kind}` : '';
+    const now = performance.now();
+    if (key !== this.asked.key) this.asked = { key, at: now, told: 0 };
+    if (!legal) return;
+    // The countdown to respond starts when the question is really on this screen. (Asked again if that got lost.)
+    if (legal.prompt.kind === 'priority' && this.source.shown && !this.source.deadline?.() && now - this.asked.told > 2000) {
+      this.asked.told = now || 1;
+      this.source.shown(view.commandCount);
+      setTimeout(() => this.asked.key === key && !this.playing && this.tellServer(view, this.controller.legal), 2100);
+    }
+    this.sharePicks(view, legal);
+  }
+
+  /** Too soon after the question appeared to be an answer to it? */
+  private tooSoon(): boolean {
+    const since = performance.now() - this.asked.at;
+    return since < (this.controller.legal?.prompt.kind === 'priority' ? 550 : performance.now() - this.hurried < 900 ? 400 : 0);
+  }
+
+  /** Looking at a card while the countdown runs stops it from running out under your hands (once per window). */
+  private holdOpen(): void {
+    const la = this.controller.legal;
+    if (!la || la.prompt.kind !== 'priority' || this.heldOpen === this.asked.key || !this.source.hold || !this.source.deadline?.()) return;
+    this.heldOpen = this.asked.key;
+    this.source.hold(this.lastView!.commandCount);
+  }
+
+  private sharedPicks = '';
+  private sharePicks(view: GameView, legal: LegalView): void {
+    const k = legal.prompt.kind;
+    if (!this.source.sharePlan || (k !== 'declareAttackers' && k !== 'declareBlockers')) return;
+    const plan: Plan = { n: view.commandCount, attacks: [...this.controller.tentativeAttacks()], blocks: [...this.controller.tentativeBlocks()], held: k === 'declareBlockers' ? this.controller.aiming : null };
+    const key = JSON.stringify(plan);
+    if (key === this.sharedPicks) return;
+    this.sharedPicks = key;
+    this.source.sharePlan(plan);
+  }
+
+  /** What another player is picking at this moment (attackers or blockers they have not confirmed). */
+  private watch: { seat: Seat; plan: Plan } | null = null;
+  private watchTimer = 0;
+  private watching(): Plan | null {
+    const v = this.lastView;
+    const w = this.watch;
+    return w && v && !this.reel && v.commandCount === w.plan.n && v.prompt?.seat === w.seat && w.seat !== v.viewer ? w.plan : null;
+  }
+
+  private pickedAttacks(): Map<string, Seat> {
+    const w = this.watching();
+    return w ? new Map(w.attacks.filter(([u]) => this.lastView!.cards[u]?.zone === 'lab')) : this.controller.tentativeAttacks();
+  }
+
+  private pickedBlocks(): Map<string, string> {
+    const w = this.watching();
+    return w ? new Map(w.blocks.filter(([, u]) => this.lastView!.cards[u]?.zone === 'lab')) : this.controller.tentativeBlocks();
+  }
+
+  /** Is somebody else choosing attackers or blockers right now? */
+  private chooser(): { seat: Seat; what: 'attackers' | 'blockers' } | null {
+    const p = this.playing ? null : this.lastView?.prompt;
+    if (!p || p.seat === this.lastView!.viewer || this.lastView!.result) return null;
+    return p.kind === 'declareAttackers' ? { seat: p.seat, what: 'attackers' } : p.kind === 'declareBlockers' ? { seat: p.seat, what: 'blockers' } : null;
+  }
+
+  private watchNote(): { title: string; text: string } | null {
+    const c = this.chooser();
+    return c?.what === 'attackers' ? { title: `${this.nameOf(c.seat)} is choosing attackers`, text: 'You see each one as it is picked. Nothing is final until they confirm.' } : null;
   }
 
   private orderKey = '';
@@ -682,13 +774,35 @@ export class GameScreen {
     const base = p.kind === 'priority' ? 260 : p.kind === 'main' ? 650 : 480;
     this.aiTimer = window.setTimeout(() => {
       const legal = this.source.legal(p.seat);
-      if (!legal || this.source.view(null).commandCount !== pub.commandCount) return;
+      const current = () => this.source.view(null).commandCount === pub.commandCount;
+      if (!legal || !current()) return;
       const next = p.kind === 'battleOrder' ? legal.prompt.options?.find((o) => o !== null) : null;
       const cmd: Command = next ? { type: 'ChooseFromList', choice: next } : chooseCommand(seat.aiLevel ?? 'normal', this.source.view(p.seat), legal, rules, this.aiRng);
-      void this.source.send(p.seat, cmd).then((r) => {
-        if (!r.ok) console.warn('AI command rejected', r.error, cmd);
+      this.showPicks(p.seat, pub.commandCount, cmd, () => {
+        if (current()) void this.source.send(p.seat, cmd).then((r) => {
+          if (!r.ok) console.warn('AI command rejected', r.error, cmd);
+        });
       });
     }, Math.round(base * speedFactor()));
+  }
+
+  /** A computer player lines up its attackers or blockers one by one, as a person would, then confirms. */
+  private showPicks(seat: Seat, n: number, cmd: Command, done: () => void): void {
+    const attacks = cmd.type === 'DeclareAttackers' ? cmd.attacks.map((a): [string, Seat] => [a.uid, a.target]) : [];
+    const blocks = cmd.type === 'AssignBlockers' ? cmd.blocks.map((b): [string, string] => [b.attacker, b.blocker]) : [];
+    const count = attacks.length + blocks.length;
+    if (!count || !speedFactor()) return done();
+    const gap = Math.min(420, 1500 / count) * speedFactor();
+    let i = 0;
+    const step = () => {
+      if (this.source.view(null).commandCount !== n) return;
+      if (i === count) return done();
+      i++;
+      this.watch = { seat, plan: { n, attacks: attacks.slice(0, i), blocks: blocks.slice(0, i), held: null } };
+      this.refreshMoving();
+      this.watchTimer = window.setTimeout(step, i === count ? gap + 260 * speedFactor() : gap);
+    };
+    step();
   }
 
   /**
@@ -748,6 +862,7 @@ export class GameScreen {
         const pair = (u: string) => { const p = this.lastView!.cards[u]?.stackPartner; return p ? [u, p] : [u]; };
         if (atk) tip = this.forecastBar(atk.units, pair(me));
       } else if (kind === 'stack') tip = h('span', { class: 'fc-note' }, 'Fight as one');
+      else if (kind === 'odds') tip = this.versus(me, uid);
     } else if (target?.classList.contains('area') && kind === 'attack') {
       const seat = Number(target.dataset.seat);
       if (seat !== this.viewer) {
@@ -761,16 +876,8 @@ export class GameScreen {
   private laneOdds(att: string[], def: string[]): { attDestroyed: number; defDestroyed: number } | null {
     const view = this.lastView;
     if (!view) return null;
-    const side = (uids: string[]) => {
-      const one = (k: 'cyber' | 'psionic' | 'physical'): number | 'X' => {
-        const all = uids.map((u) => view.unitStats[u]?.[k] ?? 0);
-        if (all.length === 1) return all[0]!;
-        return all.reduce<number>((n, s) => n + (s === 'X' ? 3 : (s as number)), 0);
-      };
-      return { cyber: one('cyber'), psionic: one('psionic'), physical: one('physical'), types: uids.map((u) => view.defs[view.cards[u]?.cardId ?? '']?.unitType ?? '') };
-    };
-    const a = side(att);
-    const d = side(def);
+    const a = sideOf(view, att);
+    const d = sideOf(view, def);
     const key = JSON.stringify([a, d, view.config.diceVariant]);
     let o = this.oddsMemo.get(key);
     if (!o) this.oddsMemo.set(key, (o = battleOdds(rules, view.config.diceVariant, a, d)));
@@ -778,17 +885,75 @@ export class GameScreen {
   }
 
   /** "62% destroys it / 21% is destroyed" from the viewer's side, as a small meter between the two units. */
-  private forecastBar(att: string[], def: string[]): Node | null {
+  private forecastBar(att: string[], def: string[], minePlaysFirst = false): Node | null {
     const o = this.laneOdds(att, def);
     const view = this.lastView;
     if (!o || !view) return null;
-    const mineAttacks = view.cards[att[0]!]?.owner === view.viewer;
+    const mineAttacks = minePlaysFirst || view.cards[att[0]!]?.owner === view.viewer;
     const good = Math.round((mineAttacks ? o.defDestroyed : o.attDestroyed) * 100);
     const bad = Math.round((mineAttacks ? o.attDestroyed : o.defDestroyed) * 100);
     return h('div', { class: 'forecast', title: `Chance your unit destroys the other: about ${good}%. Chance yours is destroyed: about ${bad}%. Cards and abilities can change this.` },
       h('span', { class: 'fc-good' }, `${good}%`),
       h('span', { class: 'fc-bar', 'aria-hidden': 'true' }, h('i', { class: 'g', style: { width: `${good}%` } }), h('i', { class: 'b', style: { width: `${bad}%` } })),
       h('span', { class: 'fc-bad' }, `${bad}%`));
+  }
+
+  // ---------- what if these two fought? ----------
+
+  private pairOf(uid: string): string[] {
+    const p = this.lastView?.cards[uid]?.stackPartner;
+    return p ? [uid, p] : [uid];
+  }
+
+  /** The odds of one unit against another, from my side, whoever would attack. */
+  private versus(a: string, b: string): Node | null {
+    const v = this.lastView;
+    if (!v) return null;
+    const mine = v.cards[a]?.owner === v.viewer || v.cards[b]?.owner !== v.viewer;
+    return this.forecastBar(this.pairOf(mine ? a : b), this.pairOf(mine ? b : a), true);
+  }
+
+  private peekTip = h('div', { class: 'peek-tip', 'aria-hidden': 'true' });
+  /** Carrying a unit across an enemy one: how a fight between them would go. */
+  private peek(uid: string, over: HTMLElement | null): void {
+    const bar = over && this.versus(uid, over.dataset.uid!);
+    if (!over || !bar) return this.peekTip.remove();
+    if (this.peekTip.dataset.key === `${uid}:${over.dataset.uid}` && this.peekTip.isConnected) return;
+    this.peekTip.dataset.key = `${uid}:${over.dataset.uid}`;
+    const r = toStage(over.getBoundingClientRect());
+    this.peekTip.replaceChildren(h('small', null, 'If they fight'), bar);
+    this.peekTip.style.left = `${r.cx}px`;
+    this.peekTip.style.top = `${r.cy + r.h / 2 + 8}px`;
+    this.el.append(this.peekTip);
+  }
+
+  private dropOdds(a: string, b: string): void {
+    const v = this.tableView();
+    const mine = v.cards[a]?.owner === (v.viewer ?? 0) || v.cards[b]?.owner !== (v.viewer ?? 0);
+    this.openOdds(() => this.odds.pair(v, mine ? a : b, mine ? b : a));
+  }
+
+  private openOdds(show: () => void): void {
+    if (this.history.classList.contains('open')) this.toggleHistory();
+    this.preview.hide();
+    show();
+  }
+
+  private toggleOdds(): void {
+    if (this.odds.open) this.odds.close();
+    else this.openOdds(() => this.odds.show(this.tableView(), true));
+  }
+
+  /** On the table: which units are in the calculator, and that clicks go there. */
+  private markOdds(): void {
+    this.oddsBtn.classList.toggle('active', this.odds.open);
+    this.oddsBtn.setAttribute('aria-expanded', String(this.odds.open));
+    this.el.classList.toggle('odds-picking', this.odds.picking);
+    for (const [uid, el] of this.board.elements()) {
+      const side = this.odds.sideWith(uid);
+      el.classList.toggle('odds-a', side === 0);
+      el.classList.toggle('odds-b', side === 1);
+    }
   }
 
   /** On each Lab: how much is on its way if nothing else is blocked. */
@@ -803,9 +968,9 @@ export class GameScreen {
       }
       sum.set(seat, s);
     };
-    const blocks = this.controller.tentativeBlocks();
+    const blocks = this.pickedBlocks();
     for (const a of view.battle?.attacks ?? []) if (a.status === 'pending' && !a.blockers.length && !blocks.has(a.id)) add(a.target, a.units.filter((u) => view.cards[u]?.zone === 'lab'));
-    for (const [u, seat] of this.controller.tentativeAttacks()) {
+    for (const [u, seat] of this.pickedAttacks()) {
       const p = view.cards[u]?.stackPartner;
       add(seat, p ? [u, p] : [u]);
     }
@@ -842,15 +1007,23 @@ export class GameScreen {
       };
       this.pending.show(edge(a, b), edge(b, a), top.controller === this.viewer ? 'block' : 'attack', true);
     } else this.pending.hide();
-    // Several opponents: mark the area of whoever must decide. With one, the action box says it.
-    if (view.players.length > 2) for (const p of view.players) {
-      const area = this.board.areaFor(p.seat)?.root;
+    // Whose turn it is, and (when that is someone else) who has to decide something right now
+    for (const p of view.players) {
+      const area = this.board.areaFor(p.seat);
       if (!area) continue;
-      area.querySelector(':scope > .wait-pill')?.remove();
-      if (view.prompt && view.prompt.seat === p.seat && p.seat !== view.viewer && !view.result) {
-        area.appendChild(h('div', { class: 'wait-pill' }, `Waiting for ${this.nameOf(p.seat)}…`));
-      }
+      const you = p.seat === view.viewer;
+      const active = view.turn.active === p.seat && !view.result;
+      const deciding = !this.playing && !view.result && view.prompt?.seat === p.seat && !active;
+      const what = view.prompt?.kind === 'declareBlockers' ? 'blocking' : view.prompt?.kind === 'priority' ? 'responding' : 'deciding';
+      area.root.classList.toggle('deciding', deciding);
+      area.flag.textContent = active ? (you ? 'Your turn' : 'Their turn') : deciding ? (you ? 'Your move' : what) : '';
+      area.flag.classList.toggle('on', active || deciding);
     }
+    const c = this.chooser();
+    const picking = c ? this.watching() : null;
+    if (c) this.board.root.style.setProperty('--watch-color', SEAT_COLORS[c.seat]!);
+    const held = picking?.held;
+    for (const el of this.board.elements().values()) el.classList.toggle('eyed', !!held && el.dataset.uid === held);
     const els = this.board.elements();
     const tethers: string[] = [];
     const attacking = new Set((view.battle?.attacks ?? []).filter((a) => a.status === 'pending').flatMap((a) => a.units));
@@ -884,10 +1057,12 @@ export class GameScreen {
     this.tethers.innerHTML = tethers.join('');
 
     this.showIncoming(view);
+    this.odds.update(view);
+    this.markOdds();
 
     // Danger rim: a side likely (>= 55%) to be destroyed in its battle as currently assigned.
     for (const el of els.values()) el.classList.remove('danger');
-    const tentative = this.controller.tentativeBlocks();
+    const tentative = this.pickedBlocks();
     for (const atk of view.battle?.attacks ?? []) {
       if (atk.status !== 'pending') continue;
       let blockers = atk.blockers;
@@ -950,13 +1125,20 @@ export class GameScreen {
           // The glow keeps its place in its breath when the button is redrawn
           style: b.color ? ({ '--seat-color': b.color } as any) : ({ '--phase': `-${Math.round(performance.now() % 2800)}ms` } as any),
           'aria-pressed': b.color ? String(!!b.active) : undefined,
-          disabled: b.disabled, onclick: b.onClick,
+          disabled: b.disabled, onclick: () => !(b.primary && this.tooSoon()) && b.onClick(),
         }, h('span', { class: fresh ? 'btn-label swap' : 'btn-label' }, b.label), b.key ? h('kbd', null, b.key) : null);
       });
+      if (legal.prompt.kind === 'priority' && this.source.hold && this.source.deadline?.() && this.heldOpen !== `${view.commandCount}:priority`) {
+        btns.unshift(h('button', { class: 'btn', title: 'Give yourself 20 seconds. Picking up a card does the same.', onclick: () => { this.holdOpen(); this.render(); } }, h('span', { class: 'btn-label' }, 'More time')));
+      }
       if (btns.length) kids.push(h('div', { class: 'prompt-actions' }, ...btns));
     } else if (view.prompt && view.prompt.seat !== view.viewer) {
       const s = view.prompt.seat;
-      kids.push(h('div', { class: 'waiting', style: { '--seat-color': SEAT_COLORS[s] } as any }, h('span', { class: 'dot' }), `Waiting for ${this.nameOf(s)}…`));
+      const c = this.chooser();
+      const plan = this.watching();
+      const n = plan ? plan.attacks.length + plan.blocks.length : 0;
+      kids.push(h('div', { class: 'waiting', style: { '--seat-color': SEAT_COLORS[s] } as any }, h('span', { class: 'dot' }), c ? `${this.nameOf(s)} is choosing ${c.what}…` : `Waiting for ${this.nameOf(s)}…`));
+      if (c) kids.push(h('div', { class: 'prompt-hint' }, n ? `${n} picked so far, not confirmed.` : plan?.held ? 'Looking at the unit marked with a dashed line.' : 'Nothing picked yet.'));
     } else if (view.result && !this.playing) {
       kids.push(h('div', { class: 'prompt-label' }, 'Game over'));
     }
@@ -986,6 +1168,7 @@ export class GameScreen {
   }
 
   private toggleHistory(): void {
+    if (this.odds.open) this.odds.close();
     const open = this.history.classList.toggle('open');
     this.historyBtn.setAttribute('aria-expanded', String(open));
     this.historyBtn.classList.toggle('active', open);
@@ -1168,6 +1351,9 @@ export class GameScreen {
       return;
     }
     if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest?.('input, textarea, select, .modal')) return this.toggleHistory();
+    if (e.key.toLowerCase() === 'o' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest?.('input, textarea, select, .modal')) return this.toggleOdds();
+    if (e.key === 'Escape' && this.odds.open) return this.odds.close();
+    if ((e.key === ' ' || e.key === 'Enter') && (e.repeat || this.tooSoon()) && !(e.target as Element).closest?.('input, textarea, select, .modal, .popover')) return e.preventDefault();
     if (this.controller.onKey(e)) {
       e.preventDefault();
       this.refresh();

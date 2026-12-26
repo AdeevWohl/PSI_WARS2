@@ -188,7 +188,7 @@
     "ROOM_IDLE_EXPIRY_SEC": 7200
   },
   "instantWindows": {
-    "comment": "Points at which every player gets a priority window to play instants (Traps). Responses to a Trap on the stack are always allowed.",
+    "comment": "Points at which every player gets a priority window to play Reactive Powers. Responses to a Power on the stack are always allowed.",
     "afterCardPlayed": true,
     "endOfDraw": true,
     "endOfCreation": true,

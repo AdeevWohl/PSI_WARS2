@@ -4,7 +4,7 @@
  */
 import { h, svg } from './dom';
 
-export type AimKind = 'attack' | 'block' | 'stack' | 'gear' | 'free';
+export type AimKind = 'attack' | 'block' | 'stack' | 'gear' | 'odds' | 'free';
 type Pt = { x: number; y: number };
 
 export class Aim {

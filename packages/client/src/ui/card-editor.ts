@@ -14,7 +14,7 @@ import { h, toast } from './dom';
 import { backdrop } from './menu-kit';
 import { openModal } from './modals';
 
-const TYPE_LABEL: Record<string, string> = { BattleUnit: 'Battle Unit', Equipment: 'Equipment', Power: 'Power', Trap: 'Trap', CreationUnit: 'Creation Unit', Resource: 'Resource' };
+const TYPE_LABEL: Record<string, string> = { BattleUnit: 'Battle Unit', Equipment: 'Equipment', Power: 'Power', Trap: 'Power', CreationUnit: 'Creation Unit', Resource: 'Resource' };
 const TYPE_ORDER: Record<string, number> = { BattleUnit: 0, Equipment: 1, Power: 2, Trap: 3, Resource: 4, CreationUnit: 5 };
 const COSTS = [['G', 'Digital Splicing (green)'], ['B', 'Neurogenesis (blue)'], ['R', 'Bio-Acceleration (red)'], ['P', 'Material Animation (purple)'], ['W', 'Creation Units to destroy']] as const;
 const STATS = [['cyber', 'Cyber'], ['psionic', 'Psionic'], ['physical', 'Physical']] as const;

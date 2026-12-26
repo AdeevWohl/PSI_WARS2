@@ -723,11 +723,11 @@ export function afterEngagement(ctx: Ctx, t: Task): Task[] {
     for (const u of survivors) {
       if (b) (b.survivors ??= {})[u] = lostPsi || !!b.survivors?.[u];
       // Chitin Weaver hardens where it was hurt.
-      if (hasEffect(s, u, 'MutateOnPsiLoss')) addMod(ctx, u, lostPsi ? 'psionic' : 'physical', 1, 'mutation', u, `${name(s, u)} Mutation`);
+      if (hasEffect(s, u, 'MutateOnPsiLoss')) addMod(ctx, u, lostPsi ? 'psionic' : 'physical', 1, 'mutation', u, `${name(s, u)}: Mutate`);
       // Psi Hatchling hatches once.
       if (hasEffect(s, u, 'Hatch') && !card(s, u).flags?.hatched) {
         (card(s, u).flags ??= {}).hatched = true;
-        for (const ab of ['psionic', 'physical'] as const) addMod(ctx, u, ab, 1, 'mutation', u, `${name(s, u)} Mutation`);
+        for (const ab of ['psionic', 'physical'] as const) addMod(ctx, u, ab, 1, 'mutation', u, `${name(s, u)}: Mutate`);
       }
       // Neural Interface: a won battle of minds draws a card.
       if (hasEffect(s, u, 'DrawOnMindWin') && (t.winners.psionic === side || t.winners.cyber === side) && !usedThisTurn(s, `mind:${u}`)) {
@@ -743,7 +743,7 @@ export function afterEngagement(ctx: Ctx, t: Task): Task[] {
           const opts = theirs.filter((v) => snap[v]).map((v) => ({ victim: v, reward: reward(snap[v]!) }));
           // A destroyed Stack: its controller chooses which member to compare with (when it matters).
           if (new Set(opts.map((o) => o.reward)).size > 1) tasks.push({ k: 'marrow', uid: u, opts });
-          else if (opts[0]?.reward) addMod(ctx, u, opts[0].reward as Ability, 1, 'mutation', u, `${name(s, u)} Mutation`);
+          else if (opts[0]?.reward) addMod(ctx, u, opts[0].reward as Ability, 1, 'feast', u, `${name(s, u)}: Feast`);
         }
       }
     }
@@ -770,11 +770,11 @@ register('marrow', (ctx, t) => {
   const opts = t.opts as { victim: string; reward: Ability | null }[];
   const ans = answerOf(t);
   if (ans === undefined) {
-    return decide(ctx, card(s, t.uid).owner, 'Marrow Parasite: Mutation', 'You destroyed a Stack: choose which destroyed member to compare with.',
-      opts.map((o) => ({ token: o.victim, label: `${s.defs[s.cards[o.victim]!.cardId]!.name}: ${o.reward ? `+1 permanent ${o.reward}` : 'no Mutation'}`, score: o.reward === 'physical' ? 1.5 : o.reward ? 1 : 0 })), t, { uid: t.uid });
+    return decide(ctx, card(s, t.uid).owner, 'Marrow Parasite: Feast', 'You destroyed a Stack: choose which destroyed member to compare with.',
+      opts.map((o) => ({ token: o.victim, label: `${s.defs[s.cards[o.victim]!.cardId]!.name}: ${o.reward ? `+1 permanent ${o.reward}` : 'nothing'}`, score: o.reward === 'physical' ? 1.5 : o.reward ? 1 : 0 })), t, { uid: t.uid });
   }
   const pick = opts.find((o) => o.victim === ans) ?? opts[0]!;
-  if (pick.reward) addMod(ctx, t.uid, pick.reward, 1, 'mutation', t.uid, 'Marrow Parasite Mutation');
+  if (pick.reward) addMod(ctx, t.uid, pick.reward, 1, 'feast', t.uid, 'Marrow Parasite: Feast');
 });
 
 register('drawFor', (ctx, t) => {
@@ -996,11 +996,11 @@ register('siana', (ctx, t) => {
   if (!opts.length) return;
   const ans = answerOf(t);
   if (ans === undefined && opts.length > 1) {
-    return decide(ctx, t.seat, 'Siana Commander: Mutation', 'Choose a Creature that survived a blocked battle this phase. It gains +1 permanent Psionic if it lost a Psionic battle, otherwise +1 permanent Physical.',
+    return decide(ctx, t.seat, 'Siana Commander: Mutate', 'Choose a Creature that survived a blocked battle this phase. It gains +1 permanent Psionic if it lost a Psionic battle, otherwise +1 permanent Physical.',
       opts.map((u) => ({ token: u, label: `${name(s, u)} (+1 ${t.lost?.[u] ? 'Psionic' : 'Physical'})`, score: t.lost?.[u] ? 1 : 1.5 })), t);
   }
   const pick = ans && opts.includes(ans) ? ans : opts[0]!;
-  addMod(ctx, pick, t.lost?.[pick] ? 'psionic' : 'physical', 1, 'mutation', t.source, 'Siana Commander Mutation');
+  addMod(ctx, pick, t.lost?.[pick] ? 'psionic' : 'physical', 1, 'mutation', t.source, 'Siana Commander: Mutate');
 });
 
 // ---------------------------------------------------------------- Stacks
@@ -1478,7 +1478,7 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
     },
   },
 
-  /** Forced Evolution: a Mutation of your choice, for good. */
+  /** Forced Evolution: Mutate at once, without surviving a battle first. */
   ForceMutation: {
     targets: (s, seat) => player(s, seat).lab.filter((u) => defOf(s, u).unitType === 'Creature' && selectable(s, u)),
     run(ctx, t) {
@@ -1488,12 +1488,12 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       const ans = answerOf(t);
       if (ans === undefined) {
         const psi = unitStrength(s, e.target, 'psionic', false);
-        return decide(ctx, e.controller, `${name(s, e.source)}: choose the Mutation`, `${name(s, e.target)} changes permanently.`, [
+        return decide(ctx, e.controller, `${name(s, e.source)}: choose how it mutates`, `${name(s, e.target)} changes permanently.`, [
           { token: 'physical', label: '+1 permanent Physical', score: 1.5 },
           { token: 'psionic', label: '+1 permanent Psionic', score: psi === 0 ? 1.7 : 1 },
         ], t, { uid: e.target });
       }
-      if (ans === 'physical' || ans === 'psionic') addMod(ctx, e.target, ans, 1, 'mutation', e.source, `${name(s, e.source)} Mutation`);
+      if (ans === 'physical' || ans === 'psionic') addMod(ctx, e.target, ans, 1, 'mutation', e.source, `${name(s, e.source)}: Mutate`);
     },
   },
 
@@ -1527,8 +1527,8 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
     run(ctx, t) {
       const e = t as EffectTask;
       const s = ctx.s;
-      const n = player(s, e.controller).lab.filter((u) => u !== e.source && defOf(s, u).unitType === 'Creature' && card(s, u).modLog?.some((m) => m.kind === 'mutation')).length;
-      addMod(ctx, e.source, 'physical', n, 'mutation', e.source, `${name(s, e.source)} Mutation`);
+      const n = player(s, e.controller).lab.filter((u) => u !== e.source && defOf(s, u).unitType === 'Creature' && card(s, u).modLog?.some((m) => m.kind === 'mutation' || m.kind === 'feast')).length;
+      addMod(ctx, e.source, 'physical', n, 'permanent', e.source, name(s, e.source));
     },
   },
 
@@ -1792,9 +1792,10 @@ const V04_EFFECTS: Record<string, EffectImpl> = {
       const a = t.answer as Command | undefined;
       const opts = top.filter((u) => matchesV04(defOf(s, u), { unitType: 'Creature', exactCost: 1 }));
       if (!a) {
-        emit(ctx, { type: 'CardsRevealed', seat, cards: top.map((u) => ({ uid: u, cardId: card(s, u).cardId })), source: e.source });
+        const cards = top.map((u) => ({ uid: u, cardId: card(s, u).cardId, fits: opts.includes(u) }));
+        emit(ctx, { type: 'CardsRevealed', seat, cards, source: e.source, wanted: 'Creature with total cost 1', chosenNext: opts.length > 0 });
         if (opts.length) {
-          ask(ctx, { seat, kind: 'chooseCard', label: 'Swarm Caller: choose a Creature with total cost 1 to answer the call (created for free)', options: [...opts, null], info: { source: e.source, zone: 'battleDeck', optional: true }, resume: strip(t) });
+          ask(ctx, { seat, kind: 'chooseCard', label: 'Swarm Caller: choose a Creature with total cost 1 to answer the call (created for free)', options: [...opts, null], info: { source: e.source, zone: 'battleDeck', optional: true, revealed: cards, wanted: 'Creature with total cost 1' }, resume: strip(t) });
           return;
         }
       }

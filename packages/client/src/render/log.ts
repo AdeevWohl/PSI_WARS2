@@ -79,7 +79,7 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
     case 'UnitTrapped':
       return { text: `${n.cardName(e.cardId)} was trapped!`, kind: 'big' };
     case 'TrapFizzled':
-      return { text: `A Trap fizzled — its target was no longer legal.` };
+      return { text: `A Power fizzled: its target was no longer legal.` };
     case 'UnitsDisabled':
       return { text: `${(e.uids as string[]).length} unit(s) cannot attack or defend this turn.` };
     case 'RemovedFromBattle':
@@ -151,7 +151,12 @@ export function eventLine(e: GameEvent, names: (s: unknown) => string, n: Namer,
       return full ? { text: `${who(e.seat)} could not draw: deck empty.` } : null;
     // ---- v0.4 ----
     case 'StatModified':
-      return { text: `${n.name(e.uid as string)}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} ${e.stat}${e.kind === 'mutation' ? ' (Mutation, permanent)' : e.kind === 'reanimated' ? ' (Reanimated, permanent)' : e.kind === 'permanent' ? ' (permanent)' : e.kind === 'stack' ? ' (until the Stack separates)' : ' (this turn)'} — ${e.label}.` };
+      if (e.kind === 'mutation' || e.kind === 'feast') {
+        const name = n.name(e.uid as string);
+        const cause = String(e.label ?? '').split(':')[0]!; // another card made it grow: say which
+        return { text: `${name} ${e.kind === 'feast' ? 'feasts' : 'mutates'}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} permanent ${String(e.stat).replace(/^./, (c) => c.toUpperCase())}${cause && cause !== name ? ` (${cause})` : ''}.` };
+      }
+      return { text: `${n.name(e.uid as string)}: ${Number(e.amount) > 0 ? '+' : ''}${e.amount} ${e.stat}${e.kind === 'reanimated' ? ' (Reanimated, permanent)' : e.kind === 'permanent' ? ' (permanent)' : e.kind === 'stack' ? ' (until the Stack separates)' : ' (this turn)'} — ${e.label}.` };
     case 'LockOn':
       return { text: `${n.name(e.uid as string)} uses Lock-On: ${n.name(e.target as string)}'s ${e.die === 'physical' ? 'Physical die is fixed on face 1 (+1)' : `ability roll is set to face ${e.side}`}.` };
     case 'Calibrated':

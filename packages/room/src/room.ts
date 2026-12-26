@@ -93,6 +93,10 @@ interface Pending {
   seat: Seat;
   kind: 'response' | 'turn' | 'ai';
   at: number;
+  /** Response windows: the player's screen has not shown the question yet (`at` is then only a safety limit). */
+  waiting?: boolean;
+  /** Already held open once. */
+  held?: boolean;
 }
 
 export interface RoomData {
@@ -122,6 +126,12 @@ interface GameRecord {
 
 const DEFAULT_CONFIG: RoomConfig = { seats: 2, startingHP: 15, diceVariant: 'standard', trapWindowSec: 3, fastWindows: false, turnTimerSec: 0 };
 const RATE = { burst: 60, perSec: 25 };
+/** A response window waits this long for the player's screen to finish playing out what happened. */
+const SHOW_LIMIT_MS = 60_000;
+/** Holding a response window open (a card in hand, or "More time") gives this long. */
+const HOLD_MS = 20_000;
+/** The windows of a battle, where most Powers are played, are this many times longer. */
+const BATTLE_WINDOW = 3;
 const LOG_CAP = 600;
 
 export class Room {
@@ -294,6 +304,11 @@ export class Room {
         return this.start(connId);
       case 'cmd':
         return this.command(c, slot, msg.cid, msg.command);
+      case 'shown':
+      case 'hold':
+        return this.respond(slot, msg.t, msg.n);
+      case 'plan':
+        return this.sharePlan(c, slot, msg);
       case 'replaceWithAi': {
         if (!isHost || this.phase !== 'game') return;
         const s = this.seats[msg.seat];
@@ -473,7 +488,7 @@ export class Room {
 
   private publicDeadline(): Deadline | null {
     const p = this.pending;
-    if (!p || p.kind === 'ai') return null;
+    if (!p || p.kind === 'ai' || p.waiting) return null;
     return { seat: p.seat, kind: p.kind, at: p.at };
   }
 
@@ -511,15 +526,55 @@ export class Room {
         this.pending = { key, seat: p.seat, kind: 'ai', at: now + delay };
       } else if (p.kind === 'priority') {
         // House rule M: every player gets the same short window, so a pause reveals nothing.
-        this.pending = { key, seat: p.seat, kind: 'response', at: now + this.config.trapWindowSec * 1000 };
+        // The countdown starts once that player's screen shows the question, not while the battle is still playing out on it.
+        const wait = this.config.trapWindowSec > 0 && this.isConnected(slot.clientId);
+        this.pending = { key, seat: p.seat, kind: 'response', at: now + (wait ? SHOW_LIMIT_MS : this.windowMs()), waiting: wait };
       } else if (this.config.turnTimerSec > 0) {
         this.pending = { key, seat: p.seat, kind: 'turn', at: now + this.config.turnTimerSec * 1000 };
       }
     }
-    if (broadcast && this.pending?.key !== before && this.pending && this.pending.kind !== 'ai') {
-      this.seq++;
-      for (const c of this.conns.values()) if (c.clientId) this.host.send(c.connId, { t: 'deadline', seq: this.seq, deadline: this.publicDeadline(), serverTime: this.host.now() });
+    if (broadcast && this.pending?.key !== before && this.pending && this.pending.kind !== 'ai') this.announceDeadline();
+  }
+
+  private windowMs(): number {
+    const point = String(((this.game?.prompt?.info ?? {}) as { point?: string }).point ?? '');
+    return this.config.trapWindowSec * 1000 * (point === 'battlePower' || point === 'afterAttackersDeclared' ? BATTLE_WINDOW : 1);
+  }
+
+  /** A player's screen shows the question ('shown'), or they want longer to think ('hold'). */
+  private respond(slot: SeatSlot | undefined, what: 'shown' | 'hold', n: unknown): void {
+    const p = this.pending;
+    if (!p || p.kind !== 'response' || !slot || p.seat !== slot.seat || n !== this.game?.commandCount) return;
+    const now = this.host.now();
+    if (what === 'shown') {
+      if (!p.waiting) return;
+      p.at = now + this.windowMs();
+    } else {
+      if (p.held) return;
+      p.held = true;
+      p.at = Math.max(p.waiting ? 0 : p.at, now + HOLD_MS);
     }
+    p.waiting = false;
+    this.announceDeadline();
+  }
+
+  private announceDeadline(): void {
+    this.seq++;
+    for (const c of this.conns.values()) if (c.clientId) this.host.send(c.connId, { t: 'deadline', seq: this.seq, deadline: this.publicDeadline(), serverTime: this.host.now() });
+  }
+
+  /** Pass on which attackers or blockers a player is picking. Only what everyone can already see on the table. */
+  private sharePlan(c: Conn, slot: SeatSlot | undefined, msg: Extract<ClientMsg, { t: 'plan' }>): void {
+    const g = this.game;
+    const p = g?.prompt;
+    if (!g || !p || !slot || p.seat !== slot.seat || msg.n !== g.commandCount || (p.kind !== 'declareAttackers' && p.kind !== 'declareBlockers')) return;
+    const mine = (u: unknown): u is string => typeof u === 'string' && g.players[slot.seat]!.lab.includes(u);
+    const pairs = (x: unknown): [unknown, unknown][] => (Array.isArray(x) ? x.slice(0, 40).filter((y): y is [unknown, unknown] => Array.isArray(y)) : []);
+    const attacking = p.kind === 'declareAttackers';
+    const attacks = attacking ? pairs(msg.attacks).filter((x): x is [string, Seat] => mine(x[0]) && !!g.players[x[1] as number] && x[1] !== slot.seat) : [];
+    const blocks = attacking ? [] : pairs(msg.blocks).filter((x): x is [string, string] => mine(x[1]) && !!g.battle?.attacks.some((a) => a.id === x[0] && a.target === slot.seat));
+    const held = !attacking && mine(msg.held) ? msg.held : null;
+    for (const o of this.conns.values()) if (o.clientId && o !== c) this.host.send(o.connId, { t: 'plan', seat: slot.seat, n: g.commandCount, attacks, blocks, held });
   }
 
   nextDeadline(): number | null {

@@ -145,8 +145,8 @@ export class LobbyScreen {
       row('Players', host ? segmented([2, 3, 4].map((n) => ({ value: n, label: String(n) })), cfg.seats, (n) => setCfg({ seats: n }), 'Players') : h('div', { class: 'dim' }, String(cfg.seats))),
       row('Starting Lab HP', sel(cfg.startingHP, Array.from({ length: 11 }, (_, k) => [10 + k, String(10 + k)] as [number, string]), (v) => setCfg({ startingHP: Number(v) }), !host)),
       row('Dice', sel(cfg.diceVariant, [['standard', 'Standard'], ['noModifier', 'No modifier dice']], (v) => setCfg({ diceVariant: v as RoomConfig['diceVariant'] }), !host)),
-      row('Trap response window', sel(cfg.trapWindowSec, Array.from({ length: 11 }, (_, k) => [k, `${k} s`] as [number, string]), (v) => setCfg({ trapWindowSec: Number(v) }), !host)),
-      row('Fast windows', h('input', { type: 'checkbox', class: 'toggle', checked: cfg.fastWindows ? true : undefined, disabled: host ? undefined : true, onchange: (e: Event) => setCfg({ fastWindows: (e.target as HTMLInputElement).checked }) }), 'Skips players who cannot play anything — faster, but a pause then reveals that someone holds a Trap.'),
+      row('Time to respond with a Power', sel(cfg.trapWindowSec, Array.from({ length: 11 }, (_, k) => [k, `${k} s`] as [number, string]), (v) => setCfg({ trapWindowSec: Number(v) }), !host)),
+      row('Fast windows', h('input', { type: 'checkbox', class: 'toggle', checked: cfg.fastWindows ? true : undefined, disabled: host ? undefined : true, onchange: (e: Event) => setCfg({ fastWindows: (e.target as HTMLInputElement).checked }) }), 'Skips players who cannot play anything — faster, but a pause then reveals that someone holds a Power.'),
       row('Turn timer', sel(cfg.turnTimerSec, [[0, 'Off'], [30, '30 s'], [60, '60 s'], [120, '120 s']], (v) => setCfg({ turnTimerSec: Number(v) }), !host)),
       this.balanceRow(lobby, host),
     );

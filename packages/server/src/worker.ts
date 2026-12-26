@@ -120,10 +120,12 @@ export class RoomDO extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (!this.room) return;
     const att = ws.deserializeAttachment() as Attachment;
-    this.room.onMessage(att.connId, typeof message === 'string' ? message : new TextDecoder().decode(message));
+    const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    this.room.onMessage(att.connId, text);
     const clientId = this.room.clientIdOf(att.connId);
     if (clientId !== att.clientId) ws.serializeAttachment({ connId: att.connId, clientId } satisfies Attachment);
-    await this.persist();
+    // What a player is picking changes nothing worth saving
+    if (!text.startsWith('{"t":"plan"')) await this.persist();
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {

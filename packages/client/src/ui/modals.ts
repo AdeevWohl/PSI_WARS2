@@ -189,8 +189,19 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
         if (n > 1) tile.append(h('b', { class: 'copies', title: `${n} copies` }, `×${n}`));
         return tile;
       });
-      const actions = (p.options ?? []).includes(null) ? [{ label: 'Decline', onClick: () => { m.close(); answer(null); } }] : [];
-      const sub = info.reveal ? 'Your opponent won the battle: choose one Power card to show them. It stays in your hand.' : info.zone === 'battleDeck' ? 'Only you can see these cards. The deck is shuffled afterwards.' : null;
+      // Everything that was turned over stays in sight; what cannot be taken says so
+      const revealed = info.revealed as { uid: string; cardId: string; fits: boolean }[] | undefined;
+      if (revealed) {
+        const tiles = new Map(opts.map((o, i) => [o, choices[i]!]));
+        choices.splice(0, choices.length, ...revealed.map((r) => {
+          if (tiles.has(r.uid)) return tiles.get(r.uid)!;
+          const tile = cardChoice(view.defs[r.cardId] ?? null, null, `Not a ${info.wanted}`, null, view);
+          tile.classList.add('off');
+          return tile;
+        }));
+      }
+      const actions = (p.options ?? []).includes(null) ? [{ label: revealed ? 'Take none' : 'Decline', onClick: () => { m.close(); answer(null); } }] : [];
+      const sub = info.reveal ? 'Your opponent won the battle: choose one Power to show them. It stays in your hand.' : revealed ? `Click a glowing card to create it for free. ${revealed.length > 1 ? 'The others go' : 'Otherwise it goes'} to the bottom of your deck. Everyone can see these cards.` : info.zone === 'battleDeck' ? 'Only you can see these cards. The deck is shuffled afterwards.' : null;
       m = openModal(host, p.label, sub, cardList(choices), actions, { className: 'modal-cards' });
       return m;
     }

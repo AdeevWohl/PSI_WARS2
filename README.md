@@ -46,6 +46,7 @@ New players: **How to Play → Start the tutorial** is a guided game against an 
 | Cancel a half-made choice | Click the selected card again, or **Cancel** | **Esc** |
 | Read a card in full | Hover over it, or hold it down (or right-click) for the largest size. This works in every card list too, and never picks the card | **Tab** to it |
 | Skip the current animation | Click anywhere | **Space**, **Enter** or **Esc** |
+| See the odds of a fight before it happens | Drag one of your units onto an enemy unit, or press **Odds** (top right) and click cards. Every number can be changed | **O** |
 | Rules, settings, export log, concede, quit | **☰ Menu** (top right) | **Tab** to the Menu button |
 
 Only legal choices light up. A dimmed card says what it is missing when you hover it (for example "Needs 1 more Neurogenesis"). Settings (animation speed, effects, sound, text size, high contrast, colourblind-safe mode and more) are on the main menu and in the in-game Menu, and apply immediately.
@@ -109,7 +110,7 @@ Run the same command again to publish an update. Each room is one Durable Object
 - **Server-authoritative.** The server holds the one true game, rolls all dice and shuffles all decks. Players send commands; the server checks every one against the rules for that seat and rejects anything else (rejections are logged). Each player receives only what their seat may know. Opponents' hands and deck order never leave the server, so they can't be read from the network tab.
 - **Room codes.** Codes are 6 characters with no `0/O` or `1/I/L`. The invite link pre-fills the code.
 - **Reconnect.** If a player's connection drops, the game reconnects automatically. Reloading the page puts them straight back in their seat. Seats are held for 2 minutes; after that the host can hand the seat to the computer or keep waiting.
-- **Response windows.** When a Trap could be played, every player gets the same short window (3 s by default), so a pause never reveals who holds one. "Fast windows" skips players with nothing to play. It's quicker, but leaks that information.
+- **Response windows.** When a Reactive Power could be played, every player gets the same short window (3 s by default, three times that in a battle), so a pause never reveals who holds one. The countdown starts when the question is on that player's screen, not while the battle is still playing out there. Picking up a card, or "More time", holds the window open for 20 s, once. "Fast windows" skips players with nothing to play. It's quicker, but leaks that information.
 - **Same protocol everywhere.** Both servers (`packages/server` on Cloudflare, `packages/server-local` on Node) run the identical room code from `packages/room`. A protocol version check refuses mismatched clients with a plain message.
 
 ## Balance tools

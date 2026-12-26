@@ -91,8 +91,8 @@ export function settingsPanel(onClose?: () => void): HTMLElement {
           row('Dice variant', select('diceVariant', [{ value: 'standard', label: 'Standard' }, { value: 'noModifier', label: 'No modifier dice' }])),
           row('Auto-pass when no legal Power play', toggle('autoPass'), 'hot-seat and solo games'),
           row('Confirm before ending a phase', toggle('confirmEndPhase')),
-          row('Trap response window', range('trapWindowSec', 0, 10, 1, (v) => `${v} s`), 'online games'),
-          row('Fast windows', toggle('fastWindows'), 'skips players with no legal play — faster, but a pause then reveals that someone holds a Trap'),
+          row('Time to respond with a Power', range('trapWindowSec', 0, 10, 1, (v) => `${v} s`), 'online games'),
+          row('Fast windows', toggle('fastWindows'), 'skips players with no legal play — faster, but a pause then reveals that someone holds a Power'),
           row('Turn timer', select('turnTimer', [{ value: 0, label: 'Off' }, { value: 30, label: '30 s' }, { value: 60, label: '60 s' }, { value: 120, label: '120 s' }])),
     ] },
   ];

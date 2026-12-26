@@ -16,6 +16,8 @@ import { hasEffect, hooks, isRestricted, markUsed, usedThisTurn } from './mods';
 
 /** One uid per fighter: ready, untrapped, not disabled; both units of an attacking stack must be ready (§A8). */
 export function eligibleAttackers(s: GameState, seat: Seat): string[] {
+  const ft = s.rules.setup.firstTurn ?? {};
+  if (ft.noAttack && s.turn.number === 1) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const uid of player(s, seat).lab) {
@@ -24,7 +26,7 @@ export function eligibleAttackers(s: GameState, seat: Seat): string[] {
     units.forEach((u) => seen.add(u));
     // Scrap Hulk has no engine: it only attacks while equipped or carried in a Stack.
     const stuck = units.length === 1 && !card(s, uid).equipment && defOf(s, uid).effects.some((x) => x.effect === 'DeadWeight');
-    if (!stuck && units.every((u) => !card(s, u).depleted && !isDisabled(s, u) && !isRestricted(s, u, 'attack'))) out.push(uid);
+    if (!stuck && units.every((u) => !(ft.newUnitsWait && card(s, u).enteredThisTurn) && !card(s, u).depleted && !isDisabled(s, u) && !isRestricted(s, u, 'attack'))) out.push(uid);
   }
   return out;
 }

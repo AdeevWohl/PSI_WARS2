@@ -2,7 +2,7 @@
  * Fast balance arena: every pairing of the chosen decks, spread over all processor cores.
  *
  *   npx esbuild tools/sim/arena.ts --bundle --platform=node --format=esm --outfile=<tmp>/arena.mjs
- *   node <tmp>/arena.mjs --games 200 [--ai normal|hard] [--decks a,b,c] [--focus deck] [--data path] [--seed s] [--json out.json]
+ *   node <tmp>/arena.mjs --games 200 [--ai normal|hard] [--decks a,b,c] [--focus deck] [--data path] [--first '{"noAttack":true}'] [--seed s] [--json out.json]
  *
  * --focus plays only the pairings of one deck, for testing a change to its cards.
  *
@@ -20,9 +20,11 @@ type Row = Record<string, number>;
 interface Out { games: { a: number; b: number; win: number | null; first: number; turns: number; reason: string; hp: number }[]; cards: Record<string, Row>; mech: Record<string, Row>; errors: string[] }
 interface Job { a: number; b: number; seed: string }
 
-function play(jobs: Job[], names: string[], data: string, ai: AiLevel): Out {
+function play(jobs: Job[], names: string[], data: string, ai: AiLevel, first: string): Out {
   const defs = buildDefs(read(data));
   const rules = read('data/rules.json') as RulesData;
+  // --first: try other rules for going first (setup.firstTurn; skipDraw overrides firstPlayerSkipsBattleDraw)
+  if (first) { const { skipDraw, ...ft } = JSON.parse(first); rules.setup.firstTurn = ft; if (skipDraw !== undefined) rules.setup.firstPlayerSkipsBattleDraw = skipDraw; }
   const decks = names.map((n) => read(`data/decks/${n}.json`));
   const out: Out = { games: [], cards: {}, mech: {}, errors: [] };
   const inc = (m: Record<string, Row>, k: string, f: string, n = 1) => { const r = (m[k] ??= {}); r[f] = (r[f] ?? 0) + n; };
@@ -34,11 +36,14 @@ function play(jobs: Job[], names: string[], data: string, ai: AiLevel): Out {
       const rngs = line.map((_, k) => seedRng(`${job.seed}:ai${k}`));
       const played = [new Set<string>(), new Set<string>()];
       const drawn = [new Set<string>(), new Set<string>()];
+      let turn = 1;
       const see = (evs: GameEvent[]) => {
         for (const e of evs as (GameEvent & Record<string, any>)[]) {
           const id = String(e.cardId ?? '');
           if (e.type === 'CardPlayed') { played[Number(e.seat)]!.add(id); inc(out.cards, id, 'played'); }
           else if (e.type === 'UnitDestroyed') inc(out.cards, id, 'deaths');
+          else if (e.type === 'TurnStarted') turn = Number(e.turn);
+          else if (e.type === 'LabDamaged' && turn <= 2) inc(out.mech, `Lab damage on turn ${turn}`, 'n', Number(e.amount));
           else if (e.type === 'StatModified') inc(out.mech, `${e.label} (${e.kind})`, 'n');
           else if (e.type === 'UnblockedHit') { for (const u of e.units as string[]) { const c = state.cards[u]?.cardId; if (c) inc(out.cards, c, 'lab', Number(e.damage) / (e.units as string[]).length); } }
           else if (e.type === 'BattleResolved') {
@@ -76,8 +81,8 @@ function play(jobs: Job[], names: string[], data: string, ai: AiLevel): Out {
 }
 
 if (!isMainThread) {
-  const w = workerData as { jobs: Job[]; names: string[]; data: string; ai: AiLevel };
-  parentPort!.postMessage(play(w.jobs, w.names, w.data, w.ai));
+  const w = workerData as { jobs: Job[]; names: string[]; data: string; ai: AiLevel; first: string };
+  parentPort!.postMessage(play(w.jobs, w.names, w.data, w.ai, w.first));
 } else {
   const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
   const N = Number(arg('games', '100'));
@@ -89,7 +94,7 @@ if (!isMainThread) {
   const cores = Math.max(1, Math.min(Number(arg('cores', '0')) || cpus().length - 4, jobs.length));
   const t0 = Date.now();
   const parts = await Promise.all(Array.from({ length: cores }, (_, k) => new Promise<Out>((ok, no) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % cores === k), names, data: arg('data', 'data/cards.json'), ai: arg('ai', 'normal') } });
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % cores === k), names, data: arg('data', 'data/cards.json'), ai: arg('ai', 'normal'), first: arg('first', '') } });
     w.on('message', ok); w.on('error', no);
   })));
   const defs = buildDefs(read(arg('data', 'data/cards.json')));

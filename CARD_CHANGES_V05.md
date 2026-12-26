@@ -52,6 +52,21 @@ Robot Control plays a third Countermeasure Array instead of its second Signal Ja
 
 The computer players now count these bonuses when they choose attackers. Before this they did not, which hid how strong Creature Swarm was: planning alone was worth about 8 points of win rate, with the old cards.
 
+## Mutate and Feast (keywords)
+
+- **Mutate**: after this unit survives a blocked battle, it gets the effect that follows. Winning is not needed.
+- **Feast**: when this unit or its Stack destroys an enemy unit in a blocked battle, it gets the effect that follows.
+
+| Card | Keyword | Was |
+|---|---|---|
+| Psi Hatchling, Chitin Weaver | Mutate | "Mutation", same effect |
+| Siana Commander, Forced Evolution | make a Creature mutate | same effect |
+| Marrow Parasite | Feast | "Mutation", although it needed a kill |
+| Veydran Executioner, Kyler Revenant, Lodner Predator, Carrion Foundress | Feast | written out in full, same effect |
+| Apex Aberration | counts Creatures grown from Mutate or Feast | counted "Mutations", which included Marrow Parasite |
+
+No strengths or costs changed. One effect did: an Apex Aberration no longer counts another Apex Aberration's own bonus, because that bonus comes from neither word.
+
 ## Round 2: strengths moved so that every pairing is close
 
 Cyber only matters against Robots and Cyborgs, and Psionic only against Creatures and Cyborgs. Moving a point between them changes some pairings and leaves the others alone. No card text changed in this round, and the strengths here replace the ones further down.

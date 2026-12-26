@@ -1,4 +1,4 @@
-import type { Command, GameEvent, Seat } from '@psi-wars/shared';
+import type { Command, GameEvent, Plan, Seat } from '@psi-wars/shared';
 import type { GameView, LegalView } from '@psi-wars/engine';
 
 export type SeatKind = 'local' | 'remote' | 'ai';
@@ -28,6 +28,13 @@ export interface GameSource {
   onUpdate(cb: (u: Update) => void): () => void;
   /** Events filtered for a viewer (redacts private information). */
   eventsFor(events: GameEvent[], viewer: Seat | null): GameEvent[];
+  /** Online: this screen now shows the question at command count `n` (its countdown starts here). */
+  shown?(n: number): void;
+  /** Online: ask for more time to respond. */
+  hold?(n: number): void;
+  /** Online: what I am picking, and what the others are. */
+  sharePlan?(plan: Plan): void;
+  onPlan?(cb: (seat: Seat, plan: Plan) => void): () => void;
   /** Server-enforced countdown (online games), in local clock ms. */
   deadline?(): { seat: Seat; kind: string; at: number } | null;
   /** Full replayable log (seed + commands + card data), for export. Online: only after the game ends. */

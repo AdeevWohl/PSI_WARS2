@@ -1,4 +1,4 @@
-// v0.4 card set: payment solver, Power timing, Calibrate, Lock-On, Mutation, Cannibalize, feeding.
+// v0.4 card set: payment solver, Power timing, Calibrate, Lock-On, Mutate, Feast, Cannibalize, Swarm Caller.
 import { describe, expect, it } from 'vitest';
 import { canAfford, chooseCommand, enumeratePayments, getLegalActions, getLegalView, seedRng, viewFor, type Cost } from '../src/index';
 import { defsV04, drive, rules, scenario } from './helpers';
@@ -90,7 +90,7 @@ describe('v0.4 Calibrate and Lock-On', () => {
   });
 });
 
-describe('v0.4 Mutation and permanent strength', () => {
+describe('v0.4 Mutate and Feast', () => {
   it('Chitin Weaver mutates after surviving a blocked battle it lost on Psionic, and keeps it after Cleanup', () => {
     // Chitin 0/2/2 attacks Jingwa 0/3/1 with +1 on the Physical die for Jingwa: Jingwa wins Psionic, Physical ties.
     const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_CW'] }, { lab: ['BU_TI'] }], dice: [1, 1, 1, 1] });
@@ -106,6 +106,62 @@ describe('v0.4 Mutation and permanent strength', () => {
     const d = drive(sc);
     d.do({ type: 'DeclareAttackers', attacks: [{ uid: sc.ids[0]!.lab[0]!, target: 1 }] });
     expect(d.ofType('StatModified').filter((e) => e.kind === 'mutation')).toHaveLength(0);
+  });
+
+  it('Marrow Parasite feasts: only when it destroys a unit, and that is not Mutate', () => {
+    // Physical 1 (+2 on a 6) against Scout Drone 2/0/1
+    const win = blocked(sc4({ at: 'battle', seats: [{ lab: ['BU_LS'] }, { lab: ['BU_SD'] }], dice: [6, 1] }));
+    win.passUntil(['main']);
+    expect(win.ofType('UnitDestroyed')).toHaveLength(1);
+    expect(win.ofType('StatModified').filter((e) => e.kind === 'feast')).toHaveLength(1);
+    expect(win.ofType('StatModified').filter((e) => e.kind === 'mutation')).toHaveLength(0);
+    const tie = blocked(sc4({ at: 'battle', seats: [{ lab: ['BU_LS'] }, { lab: ['BU_SD'] }], dice: [1, 1] }));
+    tie.passUntil(['main']);
+    if (!tie.ofType('UnitDestroyed').length) expect(tie.ofType('StatModified')).toHaveLength(0);
+  });
+
+  it('every card that says Mutate or Feast lists the keyword, and none still says Mutation', () => {
+    for (const c of Object.values(defsV04)) {
+      expect(c.text ?? '', c.id).not.toMatch(/Mutation/);
+      for (const k of ['Mutate', 'Feast']) if ((c.text ?? '').includes(`${k}`)) expect(c.keywords ?? [], `${c.id} ${k}`).toContain(k);
+    }
+  });
+});
+
+describe('v0.4 Swarm Caller', () => {
+  const call = (battleDeck: string[]) => {
+    const sc = sc4({ at: 'creation', seats: [{ hand: ['BU_SC2'], cus: { B: 1, R: 1 }, battleDeck }, {}] });
+    const d = drive(sc);
+    d.do({ type: 'PlayCard', uid: sc.ids[0]!.hand[0]! });
+    if (d.prompt!.kind === 'priority') d.passUntil(['chooseCard', 'main']);
+    return { d, deck: sc.ids[0]!.battleDeck };
+  };
+
+  it('offers the revealed Creatures with total cost 1, shows all three, creates the one chosen for free', () => {
+    const { d, deck } = call(['BU_PH', 'BU_SD', 'BU_CW', 'BU_HB']);
+    d.expectPrompt('chooseCard', 0);
+    expect(d.prompt!.options).toEqual([deck[0], null]);
+    const shown = (d.prompt!.info as { revealed: { uid: string; fits: boolean }[] }).revealed;
+    expect(shown.map((x) => [x.uid, x.fits])).toEqual([[deck[0], true], [deck[1], false], [deck[2], false]]);
+    expect(d.ofType('CardsRevealed')[0]).toMatchObject({ chosenNext: true });
+    d.do({ type: 'ChooseFromList', choice: deck[0]! });
+    d.passUntil(['main']);
+    expect(d.state.cards[deck[0]!]!.zone).toBe('lab');
+    expect(d.state.players[0]!.battleDeck).toEqual([deck[3], deck[1], deck[2]]);
+  });
+
+  it('may take none: all three go to the bottom', () => {
+    const { d, deck } = call(['BU_PH', 'BU_SD', 'BU_CW', 'BU_HB']);
+    d.do({ type: 'ChooseFromList', choice: null });
+    d.passUntil(['main']);
+    expect(d.state.players[0]!.battleDeck).toEqual([deck[3], deck[0], deck[1], deck[2]]);
+  });
+
+  it('with nothing to take it does not ask, and says so', () => {
+    const { d, deck } = call(['BU_SD', 'BU_CW', 'BU_SD', 'BU_PH']);
+    d.expectPrompt('main', 0);
+    expect(d.ofType('CardsRevealed')[0]).toMatchObject({ chosenNext: false, wanted: 'Creature with total cost 1' });
+    expect(d.state.players[0]!.battleDeck).toEqual([deck[3], deck[0], deck[1], deck[2]]);
   });
 });
 

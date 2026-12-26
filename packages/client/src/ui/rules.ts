@@ -146,7 +146,7 @@ export function rulesReference(onClose: (() => void) | null, startAt?: string): 
   const nav = h('nav', { class: 'rr-nav', 'aria-label': 'Rule sections' });
   const content = h('div', { class: 'rr-content', tabindex: '0' });
   const count = h('div', { class: 'rr-count dim' });
-  const search = h('input', { class: 'text-input rr-search', type: 'search', placeholder: 'Search the rules (e.g. obliterate, stack, trap)…', 'aria-label': 'Search the rules' }) as HTMLInputElement;
+  const search = h('input', { class: 'text-input rr-search', type: 'search', placeholder: 'Search the rules (e.g. obliterate, stack, mutate)…', 'aria-label': 'Search the rules' }) as HTMLInputElement;
   let current = startAt ?? sections[0]!.id;
 
   const show = () => {

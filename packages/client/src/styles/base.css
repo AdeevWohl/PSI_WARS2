@@ -60,6 +60,9 @@ img { user-select: none; -webkit-user-drag: none; }
 .choice:active > .card { transform: scale(0.97); }
 .choice > span { font-size: calc(17px * var(--font-scale)); font-weight: 600; }
 .choice.look { cursor: zoom-in; }
+.choice.off > .card { filter: grayscale(0.75) brightness(0.55); }
+.choice.off > span { color: var(--text-dim); font-weight: 500; }
+.modal:has(.choice.off) .choice:not(.off) > .card { box-shadow: 0 0 0 3px #f0dca8, 0 0 34px rgba(240, 200, 110, 0.5); border-radius: 14px; }
 .choice .copies { position: absolute; right: 0; top: 0; min-width: 46px; padding: 4px 10px; border-radius: 9px; background: #10131b; border: 2px solid var(--gold); color: #ffe6ad; font: 800 calc(22px * var(--font-scale)) / 1.1 var(--font-display); text-align: center; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6); }
 /* In a list the full text of a wordy card opens by holding it, not by pointing at it */
 .choice .lf-desc-hint { font-size: 0; }

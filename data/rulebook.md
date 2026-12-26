@@ -215,13 +215,18 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 
 **Limits and interactions:** Lock-On only on an unit under enemy control-owned special roll in the same blocked battle. Reanimated X may become zero. No normal Cyber/Psionic die if its resolved stat is 0.
 
-### Mutation
-*Creature signature.* A Mutation is a permanent strength gain, printed on the card that causes it: usually for surviving a blocked battle, sometimes forced by a Power (Forced Evolution). It lasts while the unit stays in play. Several cards care how many of your Creatures have mutated (Apex Aberration).
+### Mutate
+*Creature signature.* **Mutate:** after this unit survives a blocked battle, it gets the effect written after the word. It only has to survive; it does not have to win. Attacking without being blocked does not count. A strength gained this way is permanent: it lasts while the unit stays in play. A few cards make a Creature mutate without the battle (Forced Evolution).
+
+### Feast
+*Creature and Cyborg signature.* **Feast:** when this unit, or the Stack it is in, destroys an enemy unit in a blocked battle, it gets the effect written after the word. Surviving is not enough. If a whole Stack was destroyed, choose one of its members. Carrion Foundress feasts by creating a Creature from hand: its printed total cost may not be higher than the destroyed unit's; its depletion costs are waived and its printed burn costs are paid.
+
+**Limits and interactions:** One unit can both survive and destroy, so a Stack can mutate and feast in the same battle. Total cost = all printed required Creation Units (a burn counts as 1); Equipment and permanent modifiers never add to it. Apex Aberration counts Creatures that have grown from either word.
 
 ### Reading a unit's strength
 - **Damage** is the only thing shown in red: the Physical box empties like a health bar and a red burst shows how much was taken, for example "−2". It heals at the end of the turn.
 - **Temporary change** (an ability roll, a boost, a Stack bonus): a dashed frame with the borrowed part beside the number, for example "+2 now". Amber for more, violet for less.
-- **Lasting change** (a Mutation, Equipment): a solid frame with a small arrow. Green for more, violet for less.
+- **Lasting change** (Mutate, Feast, Equipment): a solid frame with a small arrow. Green for more, violet for less.
 
 ### Cannibalize
 *Creature signature.* Destroy another Creature or Cyborg under your control as the cost of the printed ability or Power. It goes to discard with Equipment. Follow the card’s stated payoff; Cannibalize itself does not automatically grant stats.
@@ -259,7 +264,7 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 **Limits and interactions:** Separate burn and deplete pools: Burn R/P 1 + Mixed B/G 1 means destroy red or purple and deplete blue or green. Never reuse one CU for two payments. Empty AC uses original rule: W matches printed colored/split costs, or any if none. Any is explicit unrestricted pool. Total cost counts all required CUs once, including W. No dual-type CU cards added in this pass.
 
 ### Power — Reactive
-*Shared.* Fast Power: may be played in normal priority windows on any turn, including responses. A card can have a narrower printed trigger. "Trap" is a description, not a card type.
+*Shared.* Fast Power: may be played in normal priority windows on any turn, including responses. A card can have a narrower printed trigger. (Older texts call some of them "Traps"; they are ordinary Powers.)
 
 **Limits and interactions:** No automatic window after dice; all normal instant rules and target legality apply. Pay at declaration; costs not refunded if countered.
 
@@ -283,13 +288,8 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 
 **Limits and interactions:** Physical 3 is strong; test Rupture Brute/Scrap Hulk vs cheap Cyborgs and specialists.
 
-### Feeding / free creation
-*Creature signature.* Carrion Foundress: after surviving and destroying Battle Unit under enemy control(s) in Physical combat, choose ONE destroyed card. Create one Creature from hand with printed total cost ≤ that card’s printed total cost. Waive depletion; pay every burn from its printed pool.
-
-**Limits and interactions:** Total cost = all printed required CUs (burn counts as 1). Equipment, permanent modifiers and Stack partner costs never add to victim cost. A killed Stack provides a choice of one member, not combined cost. Once per Battle phase across all copies; no extra attack or block after assignment.
-
 ### Reanimated
-*Creature signature.* Creature Regenerate returns an eligible Creature or Cyborg as a ready unit at printed strengths with a permanent modifier: +2 Physical / −2 Psionic, floor 0. Reanimated is a marker, not a Mutation or a new faction.
+*Creature signature.* Creature Regenerate returns an eligible Creature or Cyborg as a ready unit at printed strengths with a permanent modifier: +2 Physical / −2 Psionic, floor 0. Reanimated is a marker, not Mutate, and not a new faction.
 
 **Limits and interactions:** Printed Psionic >0 or X, total cost ≤3; no carried Equipment or old permanent modifiers. Reactive can create a surprise defender before declaration, not after assignment. X modifier applies after X roll.
 
@@ -299,9 +299,9 @@ These rules come from the v0.4 card set workbook (Rules and Keywords sheet) and 
 **Limits and interactions:** 15 HP baseline; no extra faction limits. More flexible costs trade raw efficiency or paid movement for easier construction.
 
 ### Permanent strength / modifiers
-*Shared.* Permanent strength means printed strength plus all permanent stat increases and decreases currently on that individual unit, including Mutations, reanimation and mechanical upgrades. For effects comparing or copying permanent strength, printed X counts as 1 before permanent modifiers.
+*Shared.* Permanent strength means printed strength plus all permanent stat increases and decreases currently on that individual unit, including Mutate, Feast, reanimation and mechanical upgrades. For effects comparing or copying permanent strength, printed X counts as 1 before permanent modifiers.
 
-**Limits and interactions:** Ignore Equipment, temporary modifiers, damage, dice bonuses, auras and Stack partner strengths. Snapshot the value when specified; floor at 0. A permanent buff is not automatically a Mutation. All permanent changes reset when the unit leaves play.
+**Limits and interactions:** Ignore Equipment, temporary modifiers, damage, dice bonuses, auras and Stack partner strengths. Snapshot the value when specified; floor at 0. A permanent buff does not automatically come from Mutate. All permanent changes reset when the unit leaves play.
 
 ## v0.4.1 — Battle Unit readiness
 

@@ -175,9 +175,9 @@
      "params": {}
     }
    ],
-   "text": "Mutation — When this or its Stack destroys a Battle Unit in combat, it feeds: gain +1 permanent Psionic if that unit’s permanent Psionic was higher than its Physical, otherwise +1 permanent Physical. For a destroyed Stack, choose one member.",
+   "text": "Feast: gain +1 permanent Psionic if the destroyed unit’s permanent Psionic was higher than its Physical, otherwise +1 permanent Physical. For a destroyed Stack, choose one member.",
    "keywords": [
-    "Mutation"
+    "Feast"
    ],
    "implementation": "v0.4: AfterEngagement → MarrowMutation",
    "art": "cards/BU_LS",
@@ -228,7 +228,7 @@
      "params": {}
     }
    ],
-   "text": "Mutation — Hatch: the first time this survives a blocked battle, it gains +1 permanent Psionic and +1 permanent Physical.",
+   "text": "Mutate (first time only): gain +1 permanent Psionic and +1 permanent Physical.",
    "implementation": "v0.5: AfterEngagement → Hatch",
    "enabled": true,
    "origin": "Change Request 1 (new card; no art yet - the client draws a generated face)",
@@ -237,7 +237,7 @@
    "art": "cards/BU_PH",
    "artSource": "painting: 02_Psi_Hatchling.jpg",
    "keywords": [
-    "Mutation"
+    "Mutate"
    ]
   },
   {
@@ -321,9 +321,9 @@
      "params": {}
     }
    ],
-   "text": "Mutation — At the end of each Battle phase, choose one Creature under your control that survived a blocked battle this phase. It gains +1 permanent Psionic if it lost a Psionic battle, otherwise +1 permanent Physical. Once per phase across your Siana Commanders.",
+   "text": "At the end of each Battle phase, choose one Creature under your control that survived a blocked battle this phase. It mutates: +1 permanent Psionic if it lost a Psionic battle, otherwise +1 permanent Physical. Once per phase across your Siana Commanders.",
    "keywords": [
-    "Mutation"
+    "Mutate"
    ],
    "implementation": "v0.4: EndOfBattle → SianaMutation",
    "art": "cards/BU_SC",
@@ -495,7 +495,10 @@
      }
     }
    ],
-   "text": "When this or its Stack destroys an Battle Unit under enemy control in Physical combat, deal 1 damage to that opponent’s Lab. Once per battle.",
+   "keywords": [
+    "Feast"
+   ],
+   "text": "Feast (once per battle): deal 1 damage to that opponent’s Lab.",
    "implementation": "v0.4: OnDestroyEnemyUnit → DamageLab",
    "art": "cards/BU_BM",
    "artSource": "13_Blade Master.psd",
@@ -595,7 +598,10 @@
      "params": {}
     }
    ],
-   "text": "Once per turn, when this Stack destroys an unit under enemy control in Physical combat, draw a Battle card.",
+   "keywords": [
+    "Feast"
+   ],
+   "text": "Feast (once per turn): draw a Battle card.",
    "implementation": "v0.4: AfterEngagement → DrawOnKill",
    "art": "cards/BU_KC",
    "artSource": "16_Kyler Cyborg.psd",
@@ -645,7 +651,10 @@
      "params": {}
     }
    ],
-   "text": "Once per turn, when this or its Stack destroys an unit under enemy control in Physical combat, deplete one ready CU of that opponent, if any.",
+   "keywords": [
+    "Feast"
+   ],
+   "text": "Feast (once per turn): deplete one ready Creation Unit of that opponent, if any.",
    "implementation": "v0.4: AfterEngagement → DepleteOpponentCU",
    "art": "cards/BU_LP",
    "artSource": "14_Lodner Predator.psd",
@@ -1654,7 +1663,7 @@
    "enabled": true,
    "origin": "partB; Change Request 1",
    "role": "Evolution",
-   "designNote": "Pulse-speed zombie reanimation; a permanent modification, not a Mutation. No old modifiers or Equipment; cannot enter an already assigned engagement."
+   "designNote": "Pulse-speed zombie reanimation; a permanent modification, not Mutate. No old modifiers or Equipment; cannot enter an already assigned engagement."
   },
   {
    "id": "PW_EH",
@@ -2269,7 +2278,7 @@
    "enabled": true,
    "origin": "ruleBook+art",
    "role": "Swarm / evolution",
-   "designNote": "A permanent feeding buff, not a Mutation; the destroyed body is the cost."
+   "designNote": "A permanent feeding buff, neither Mutate nor Feast; the destroyed body is the cost."
   },
   {
    "id": "BU_BC",
@@ -3461,9 +3470,9 @@
      "params": {}
     }
    ],
-   "text": "Mutation — After this survives a blocked battle, it hardens where it was hurt: +1 permanent Psionic if it lost the Psionic battle, otherwise +1 permanent Physical.",
+   "text": "Mutate: gain +1 permanent Psionic if it lost the Psionic battle, otherwise +1 permanent Physical.",
    "keywords": [
-    "Mutation"
+    "Mutate"
    ],
    "implementation": "v0.4: AfterEngagement → MutateOnPsiLoss",
    "enabled": true,
@@ -3544,7 +3553,7 @@
      "params": {}
     }
    ],
-   "text": "Psionic X. Mutation — When created, gain +1 permanent Physical for each other Creature under your control that has a Mutation.",
+   "text": "Psionic X. When created, gain +1 permanent Physical for each other Creature under your control that has grown from Mutate or Feast.",
    "implementation": "v0.5: RollX → RollX; OnCreate → ApexHarvest",
    "enabled": true,
    "origin": "v0.4",
@@ -3553,7 +3562,8 @@
    "art": "cards/BU_AA",
    "artSource": "painting: 11_Apex_Aberration_Paint.png",
    "keywords": [
-    "Mutation"
+    "Mutate",
+    "Feast"
    ]
   },
   {
@@ -3946,9 +3956,9 @@
      "params": {}
     }
    ],
-   "text": "Choose a Creature under your control. It mutates: choose +1 permanent Psionic or +1 permanent Physical.",
+   "text": "Choose a Creature under your control. It mutates at once, without a battle: choose +1 permanent Psionic or +1 permanent Physical.",
    "keywords": [
-    "Mutation",
+    "Mutate",
     "Reactive"
    ],
    "implementation": "v0.5: OnPlay → ForceMutation",
@@ -4432,9 +4442,9 @@
      "params": {}
     }
    ],
-   "text": "Once per Battle phase across your Carrion Foundresses, when this or its Stack survives and destroys one or more Battle Units under enemy control in Physical combat, choose one of those destroyed cards. You may create one Creature from your hand with printed total cost no greater than that card’s printed total cost. Waive its depletion costs; pay all its printed burn costs.",
+   "text": "Feast (once per Battle phase across your Carrion Foundresses): you may create one Creature from your hand with printed total cost no greater than the destroyed unit’s. Waive its depletion costs; pay all its printed burn costs. For a destroyed Stack, choose one member.",
    "keywords": [
-    "Feeding"
+    "Feast"
    ],
    "implementation": "v0.4: AfterEngagement → Feeding",
    "enabled": true,

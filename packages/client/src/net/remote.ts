@@ -17,6 +17,7 @@ import {
   type DeckPayload,
   type GameEvent,
   type LobbyState,
+  type Plan,
   type Seat,
   type ServerMsg,
 } from '@psi-wars/shared';
@@ -216,6 +217,9 @@ export class RemoteGame implements GameSource {
       case 'graceExpired':
         this.notice({ kind: 'graceExpired', seat: m.seat, name: m.name });
         return;
+      case 'plan':
+        for (const l of this.planListeners) l(m.seat, m);
+        return;
       case 'pong':
         return;
       case 'log':
@@ -261,6 +265,36 @@ export class RemoteGame implements GameSource {
     return () => this.listeners.delete(cb);
   }
 
+  shown(n: number): void {
+    this.raw({ t: 'shown', n });
+  }
+
+  hold(n: number): void {
+    this.raw({ t: 'hold', n });
+  }
+
+  private planListeners = new Set<(seat: Seat, plan: Plan) => void>();
+  private planTimer = 0;
+  private planNext: Plan | null = null;
+  /** At most a few times a second, always ending on the latest. */
+  sharePlan(plan: Plan): void {
+    this.planNext = plan;
+    if (this.planTimer) return;
+    const flush = () => {
+      this.planTimer = 0;
+      if (!this.planNext) return;
+      this.raw({ t: 'plan', ...this.planNext });
+      this.planNext = null;
+      this.planTimer = window.setTimeout(flush, 120);
+    };
+    flush();
+  }
+
+  onPlan(cb: (seat: Seat, plan: Plan) => void): () => void {
+    this.planListeners.add(cb);
+    return () => this.planListeners.delete(cb);
+  }
+
   eventsFor(events: GameEvent[]): GameEvent[] {
     return events; // the server already filtered them for our seat
   }
@@ -294,6 +328,8 @@ export class RemoteGame implements GameSource {
     this.closedByUs = true;
     clearInterval(this.pingTimer);
     this.ws?.close();
+    clearTimeout(this.planTimer);
+    this.planListeners.clear();
     this.listeners.clear();
   }
 }
