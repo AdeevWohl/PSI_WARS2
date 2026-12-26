@@ -46,7 +46,7 @@ export function renderBreakdown(ev: GameEvent | null, n: Namer, names: (s: unkno
   for (const nt of notes) box.appendChild(h('div', { class: 'bd-note' }, nt));
   const fallen = [a, d].filter((s) => s.destroyed).map((s) => s.units.map((u: string) => n.name(u)).join(' + '));
   const result = [
-    fallen.length === 2 ? `${winners.physical ? '' : 'Tie: '}both destroyed` : fallen.length ? `${fallen[0]} destroyed` : 'Nothing destroyed',
+    fallen.length === 2 ? winners.physical ? `both destroyed: the winner took ${(winners.physical === 'att' ? d : a).physical.strength} damage` : 'Tie: both destroyed' : fallen.length ? `${fallen[0]} destroyed` : 'Nothing destroyed',
     ...struck.map((x) => `${n.name(String(x.uid))} takes ${x.amount} damage (${x.physicalAfter} Physical left)`),
   ].join('. ').replace(/^./, (c) => c.toUpperCase());
   box.appendChild(h('div', { class: 'bd-result' }, result));

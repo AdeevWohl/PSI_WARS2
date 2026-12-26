@@ -10,18 +10,18 @@ Win rate of the first deck, computer players on normal (about 700 games per pair
 
 | Pairing | After round 1 | After round 2 | After round 3 | 20 Lab HP | New mutations | Battle damage |
 |---|---|---|---|---|---|---|
-| Control against Industrial | 67% | 54% | 52% | 56% | 57% | 54% |
-| Control against Swarm | 27% | 45% | 42% | 44% | 45% | 44% |
-| Control against Evolution | 45% | 59% | 54% | 53% | 58% | 50% |
-| Control against Mixed | 62% | 57% | 59% | 60% | 54% | 53% |
-| Industrial against Swarm | 47% | 54% | 47% | 51% | 52% | 43% |
-| Industrial against Evolution | 57% | 50% | 51% | 48% | 49% | 45% |
+| Control against Industrial | 67% | 54% | 52% | 56% | 57% | 51% |
+| Control against Swarm | 27% | 45% | 42% | 44% | 45% | 43% |
+| Control against Evolution | 45% | 59% | 54% | 53% | 58% | 57% |
+| Control against Mixed | 62% | 57% | 59% | 60% | 54% | 57% |
+| Industrial against Swarm | 47% | 54% | 47% | 51% | 52% | 51% |
+| Industrial against Evolution | 57% | 50% | 51% | 48% | 49% | 53% |
 | Industrial against Mixed | 50% | 54% | 54% | 55% | 46% | 53% |
-| Swarm against Evolution | 31% | 47% | 51% | 47% | 46% | 47% |
-| Swarm against Mixed | 39% | 48% | 55% | 52% | 44% | 48% |
-| Evolution against Mixed | 53% | 47% | 48% | 47% | 46% | 50% |
+| Swarm against Evolution | 31% | 47% | 51% | 47% | 46% | 45% |
+| Swarm against Mixed | 39% | 48% | 55% | 52% | 44% | 49% |
+| Evolution against Mixed | 53% | 47% | 48% | 47% | 46% | 47% |
 
-- Going first wins about 53% (59% before the first-turn rules).
+- Going first wins about 54% (59% before the first-turn rules).
 - These are computer players. People will find combinations they miss, so treat the numbers as a starting point.
 - To measure again: `npx tsx tools/sim/arena.ts --games 700`. To measure skill against deck choice: `npx tsx tools/sim/skill.ts --levels search:normal --games 40`
 
@@ -74,24 +74,25 @@ How often, per copy played (computer players on normal, Evolution against the ot
 
 ## Round 5: battle damage
 
-A unit that wins a fight now pays for it: it keeps only the difference between the two Physical totals until the end of the turn, and a tie destroys both. A unit that Disoriented its enemy takes nothing. This makes winning the mind battle worth something even when the body would have won anyway, lets small units wear down a big one, and gives Powers a wounded target.
+A unit that wins a fight now pays for it: it takes damage equal to the loser's Physical, without dice, until the end of the turn, and a tie destroys both. A unit that Disoriented its enemy takes nothing. This makes winning the mind battle worth something even when the body would have won anyway, lets small units wear down a big one, and gives Powers a wounded target.
 
-What it does to a game (computer players): 3.7 winners are hurt per game, 0.7 ties destroy both, and the length stays at 13 turns.
+What it does to a game (computer players): 4.2 winners are hurt per game, 0.6 winners fall with the loser, 0.6 ties destroy both, and the length stays at 13 turns.
 
 | Card | Before | Now | Why |
 |---|---|---|---|
 | Psi Hatchling | B1, 0/2/1 | B1 R1, 0/2/2 | Hatch 2 needs two survived fights. As a 1-drop it was either dead or too good. Swarm Caller and Brood Carrier can no longer fetch it |
 | Chitin Weaver | 0/1/2 | 0/1/3 | Harden needs both sides to live, which now happens about half as often |
 | Grid Marshal | 2/0/2 | 2/0/3 | The weakest card of all. Control had fallen to 36% against Swarm |
+| Assembly Wisp | 0/0/1 | 0/0/2 | Swarm beat Industrial 60% of the time once damage counted the loser's Physical |
 | Carrion Sprinter | +1 Physical per dead Creature | The same, and Fester | The first card whose damage does not heal |
 | Shadow Assassin | Fade by Physical, up to 3 | Fade by card name, no limit | See below |
 | Morphic Adept | Awaken | Defy | Only the word changed |
 
 - **Fade** now learns the name of each card that blocked it and failed to stop it. That card can never block it again. It asks the defender for different cards instead of bigger ones.
 - **Fester**: combat damage from this unit does not heal at the end of the turn. It always leaves at least 1 Physical at the end of a turn.
-- Harden, Defy, Feast and Fade now happen about half as often, because fewer units survive a fight or stay unhurt. Hatching dropped by about a fifth, even though Psi Hatchling is stronger.
+- Harden, Defy, Feast and Fade now happen about half as often, because fewer units survive a fight or stay unhurt. Hatching dropped by about a third, even though Psi Hatchling is stronger.
 - Mixed Integration plays a third Scout Drone instead of Forced Evolution.
-- Another way to count, where the winner takes only the number the loser rolled, is in `data/rules.json` (`battleDamage: "die"`). With the cards as they were, Swarm beat the two Robot decks 63% and 68% of the time with it (300 games each, a rough reading), so it is off.
+- Two other ways to count are in `data/rules.json` (`battleDamage`). `leftover`: the winner keeps the difference between the two totals; the cards were balanced for it first and it plays about as evenly. `die`: the winner takes only the number the loser rolled. With the cards as they were, Swarm beat the two Robot decks 63% and 68% of the time with it (300 games each, a rough reading), so it is off.
 
 ## Mutate and Feast (keywords)
 

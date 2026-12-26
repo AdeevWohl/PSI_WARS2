@@ -249,6 +249,6 @@ export class OddsHud {
       (row.querySelector('.r') as HTMLElement).style.width = `${d / 2}%`;
       row.title = off ? `No ${AB_NAME[ab]} battle: one side has none` : `Chance to win the ${AB_NAME[ab]} battle: yours ${a}%, theirs ${d}%`;
     }
-    p.note.textContent = 'Equal Physical totals destroy both. Losing Cyber or Psionic means you cannot destroy or hurt anything in that fight. Powers, abilities and re-rolls can still change the result.';
+    p.note.textContent = 'The winner takes damage equal to the loser’s Physical, without dice. A tie destroys both. Losing Cyber or Psionic means you cannot destroy or hurt anything in that fight. Powers, abilities and re-rolls can still change the result.';
   }
 }

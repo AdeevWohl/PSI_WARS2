@@ -176,8 +176,9 @@ describe('AI relocates Equipment from a unit that cannot fight', () => {
 describe('Marrow Parasite: choosing the destroyed Stack member', () => {
   it('asks which member to compare with when the rewards differ', () => {
     // Stack Third I (1/3/2, higher Psionic) + Rupture Brute (0/0/2) attacks Marrow Parasite (0/2/2, Kranthard Armour).
-    // Dice: att Psionic 2, att Physical 1, def Psionic 4, def Physical 5 -> Marrow wins both, Stack destroyed.
-    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_TI', 'BU_BB'] }, { lab: [{ id: 'BU_LS', equip: 'EQ_KA' }] }], dice: [2, 1, 4, 5] });
+    // Dice: att Psionic 5 (+1, Physical +1), att Physical 1, def Psionic 4, def Physical 5 -> Marrow wins both: the Stack
+    // is Disoriented (4 against 5), so it is destroyed without hurting Marrow.
+    const sc = sc4({ at: 'battle', seats: [{ lab: ['BU_TI', 'BU_BB'] }, { lab: [{ id: 'BU_LS', equip: 'EQ_KA' }] }], dice: [5, 1, 4, 5] });
     const [pi, bb] = sc.ids[0]!.lab as [string, string];
     const ls = sc.ids[1]!.lab[0]!;
     const d = drive(sc);

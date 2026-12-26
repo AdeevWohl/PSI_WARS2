@@ -360,11 +360,15 @@ export class BattleStage {
     const w = winners.physical;
     const total = damaged.reduce((n, x) => n + Number(x.amount), 0);
     const cost = total ? `takes ${total} damage${damaged[0]!.festers ? ' that will not heal' : ''}` : '';
+    /** What a winner takes: the Physical of the loser, without dice. */
+    const dealt = (side: 'att' | 'def') => (side === 'att' ? def : att).physical?.strength;
     let text: string;
-    if (att.destroyed && def.destroyed) text = w ? 'Both are destroyed' : 'A tie on Physical — both are destroyed';
-    else if (att.destroyed || def.destroyed) {
+    if (att.destroyed && def.destroyed) {
+      text = w ? `${names(w)} wins, but takes ${dealt(w)} damage — both are destroyed` : 'A tie on Physical — both are destroyed';
+    } else if (att.destroyed || def.destroyed) {
       const [lives, dies] = def.destroyed ? (['att', 'def'] as const) : (['def', 'att'] as const);
-      text = w ? `${names(lives)} destroys ${names(dies)}${cost && ` and ${cost}`}` : `A tie on Physical, but ${names(dies)} is Disoriented — only it is destroyed`;
+      text = w === dies ? `${names(dies)} wins on Physical but is Disoriented, and takes ${dealt(dies)} damage — only it is destroyed`
+        : w ? `${names(lives)} destroys ${names(dies)}${cost && ` and ${cost}`}` : `A tie on Physical, but ${names(dies)} is Disoriented — only it is destroyed`;
     } else if (att.disoriented && def.disoriented) text = 'Both are Disoriented — nothing is destroyed';
     else if (w) text = `${names(w)} wins on Physical but is Disoriented — it can’t destroy${cost && `, and ${cost}`}`;
     else text = 'A tie on Physical — nothing is destroyed';

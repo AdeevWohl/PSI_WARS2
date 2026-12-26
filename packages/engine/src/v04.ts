@@ -784,7 +784,7 @@ register('marrow', (ctx, t) => {
   const ans = answerOf(t);
   if (ans === undefined) {
     return decide(ctx, card(s, t.uid).owner, 'Marrow Parasite: Feast', 'You destroyed a Stack: choose which destroyed member to compare with.',
-      opts.map((o) => ({ token: o.victim, label: `${s.defs[s.cards[o.victim]!.cardId]!.name}: ${o.reward ? `+1 permanent ${o.reward}` : 'nothing'}`, score: o.reward === 'physical' ? 1.5 : o.reward ? 1 : 0 })), t, { uid: t.uid });
+      opts.map((o) => ({ token: o.victim, label: `${s.defs[s.cards[o.victim]!.cardId]!.name}: ${o.reward ? `+1 permanent ${o.reward[0]!.toUpperCase()}${o.reward.slice(1)}` : 'nothing'}`, score: o.reward === 'physical' ? 1.5 : o.reward ? 1 : 0 })), t, { uid: t.uid });
   }
   const pick = opts.find((o) => o.victim === ans) ?? opts[0]!;
   if (pick.reward) addMod(ctx, t.uid, pick.reward, 1, 'feast', t.uid, 'Marrow Parasite: Feast');

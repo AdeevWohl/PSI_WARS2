@@ -76,6 +76,10 @@ img { user-select: none; -webkit-user-drag: none; }
 .modal-low .decide-box:has(> .choice) { display: contents; }
 .modal-low .decide-box > .choice { grid-column: 1; grid-row: 1 / -1; align-self: center; }
 .modal-low .decide-box > .choice .card { --w: 214px; }
+/* The card you were shown is the whole question: big enough to read without holding it */
+.modal-low .decide-box > .choice.seen .card { --w: 330px; }
+/* ...and your hand and Lab stay in view under it: they decide the answer */
+.modal-backdrop:has(.decide-box > .choice.seen) { place-items: start center; padding-top: 96px; }
 .modal-low .decide-box > .cost-line { grid-column: 2; margin: 0; }
 .modal-low:has(.decide-box > .choice) > h2 { margin-top: 10px; }
 .modal-low:has(.decide-box > .choice) > .sub { font-size: calc(18px * var(--font-scale)); line-height: 1.45; margin-bottom: 8px; }

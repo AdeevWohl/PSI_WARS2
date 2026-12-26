@@ -98,7 +98,7 @@ const STEPS: Step[] = [
     id: 'battle', title: 'How battles work', target: '.history-btn',
     when: (c) => evBy(c, 'UnblockedHit', (e) => e.seat === c.me) || evBy(c, 'BattleResolved', (e) => (e.att as { seat: number }).seat === c.me),
     skip: (c) => c.view.turn.number > 10,
-    text: 'Defenders may block one attacker each; an unblocked attacker hits their Lab for its Physical strength. In a blocked battle both sides roll: Cyber decides who is Disoriented (can’t destroy), Psionic gives "Psionic win" effects, and the higher Physical total destroys the other. A tie destroys both, and the winner keeps only the difference as its Physical until end of turn. History keeps the last battle’s numbers.',
+    text: 'Defenders may block one attacker each; an unblocked attacker hits their Lab for its Physical strength. In a blocked battle both sides roll: Cyber decides who is Disoriented (can’t destroy), Psionic gives "Psionic win" effects, and the higher Physical total destroys the other. A tie destroys both, and the winner takes damage equal to the loser’s Physical (without dice) until end of turn. History keeps the last battle’s numbers.',
   },
   {
     id: 'cleanup', title: 'Cleanup',

@@ -49,7 +49,8 @@ describe('AI', () => {
   };
 
   it('Normal beats Easy more often than not (mirror matches)', () => {
-    expect(mirror('normal', 'easy', 60)).toBeGreaterThan(0.55);
+    // About 68% over 1,000 games: 60 games were few enough to miss the mark by luck
+    expect(mirror('normal', 'easy', 200)).toBeGreaterThan(0.55);
   }, 120_000);
 
   it('Hard beats Easy more often than not (mirror matches)', () => {

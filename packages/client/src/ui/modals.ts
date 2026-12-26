@@ -222,8 +222,20 @@ export function promptModal(host: HTMLElement, view: GameView, legal: LegalView,
       const def = info.uid ? defOfUid(info.uid) : null;
       const opts = (p.options ?? []).filter((o): o is string => o !== null);
       const faces = !!info.lockOn;
+      // Choosing between cards that are not on the table: show them, a name is not enough to go by
+      const shown = opts.map((o) => (view.cards[o]?.zone === 'lab' ? null : defOfUid(o) ?? view.defs[o.split(':')[1] ?? ''] ?? null));
+      if (opts.length > 1 && shown.every(Boolean)) {
+        const tiles = opts.map((o, i) => cardChoice(shown[i]!, null, labels[o]?.replace(`${shown[i]!.name}: `, '').replace(`${shown[i]!.name} `, '') ?? null, () => { m.close(); answer(o); }));
+        const none = (p.options ?? []).includes(null) ? [{ label: String(info.noneLabel ?? 'No'), onClick: () => { m.close(); answer(null); } }] : [];
+        m = openModal(host, p.label, String(info.text ?? ''), cardList(tiles), none, { className: 'modal-cards' });
+        return m;
+      }
+      // A card only you were shown (Scout Drone) is what the question is about, not the unit that asks it
+      const seen = info.seen ? view.defs[String(info.seen)] ?? null : null;
+      const asked = seen ? cardChoice(seen, null, 'Top of your Battle Deck', null) : def ? cardChoice(def, info.uid, null, null, view) : null;
+      if (seen) asked!.classList.add('seen');
       const body = h('div', { class: 'decide-box' },
-        def ? cardChoice(def, info.uid, null, null, view) : null,
+        asked,
         faces ? h('p', { class: 'dim cost-line' }, 'Cost: ', h('span', { class: 'lf-pips row' }, costPips(info.cost as Cost | undefined).map(pipEl)), ' Raw face 6 counts as numeric 4.') : null,
       );
       const actions = [

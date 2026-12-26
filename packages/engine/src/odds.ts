@@ -44,7 +44,7 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
   const f = (die: Ability, side: number) => table[die][String(side)]!;
   const combat = rules.combat ?? {};
   const psionicDisorients = combat.psionicLossDisorients ?? true;
-  const damage = combat.battleDamage ?? 'leftover';
+  const damage = combat.battleDamage ?? 'strength';
   const zero = combat.zeroStrengthDisorients ?? { psionic: ['Creature', 'Cyborg'], cyber: ['Robot', 'Cyborg'] };
   const helpless = (side: SideStrength, ab: 'cyber' | 'psionic') => (side.types ?? []).some((t) => (zero[ab] ?? []).includes(t));
   const [zeroA, zeroD] = [att, def].map((s) => ({ cyber: helpless(s, 'cyber'), psionic: helpless(s, 'psionic') })) as [Record<'cyber' | 'psionic', boolean>, Record<'cyber' | 'psionic', boolean>];
@@ -108,7 +108,7 @@ export function battleOdds(rules: RulesData, variant: 'standard' | 'noModifier',
       const pd = D.physical + bonus('physical', dhs, dhX) + plus('cyber', dcs, dcX) + plus('psionic', dps, dpX);
       if (pa > pd) acc.aph++;
       else if (pd > pa) acc.dph++;
-      const falls = (mine: number, theirs: number, had: number, foeHad: number) => mine < theirs || (damage !== 'none' && mine === theirs) || (damage === 'die' && theirs - foeHad >= had);
+      const falls = (mine: number, theirs: number, had: number, foeHad: number) => mine < theirs || (damage !== 'none' && mine === theirs) || (damage === 'strength' && foeHad > 0 && foeHad >= had) || (damage === 'die' && theirs - foeHad >= had);
       const attFalls = !defDis && falls(pa, pd, A.physical, D.physical);
       const defFalls = !attDis && falls(pd, pa, D.physical, A.physical);
       if (attFalls) acc.ad++;
